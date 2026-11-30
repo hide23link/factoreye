@@ -321,7 +321,9 @@ async def get_sensor_readings(
     workspace_id: Annotated[UUID | None, Depends(get_current_workspace_id)],
     from_: AwareDatetime | None = Query(default=None, alias="from"),
     to: AwareDatetime | None = Query(default=None),
-    limit: int = Query(default=1000, ge=1, le=10000),
+    # 上限 20000: 受信の帯（TargetStrip）が、5 秒間隔のセンサーの 24 時間分（17,280 件）を
+    # 1 回で読むため
+    limit: int = Query(default=1000, ge=1, le=20000),
 ) -> Response:
     await _get_active_sensor(session, sensor_id, workspace_id)
 

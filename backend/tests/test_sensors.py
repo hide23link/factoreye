@@ -204,3 +204,14 @@ async def test_sensor_readings_filtered_by_from_and_to(client: httpx.AsyncClient
         f"/api/sensors/{sensor_id}/readings", params={"from": past, "to": future}
     )
     assert some_resp.json()["total"] == 1
+
+
+async def test_sensor_readings_limit_allows_up_to_20000(client: httpx.AsyncClient) -> None:
+    """受信の帯が 5 秒間隔の 24 時間分（17,280 件）を読めるよう、上限は 20000。超えると 422。"""
+    resp = await client.post(
+        "/api/sensors", json={"name": "上限確認", "ingestKey": "limit-check", "unit": "回"}
+    )
+    sensor_id = resp.json()["id"]
+    url = f"/api/sensors/{sensor_id}/readings"
+    assert (await client.get(url, params={"limit": 20000})).status_code == 200
+    assert (await client.get(url, params={"limit": 20001})).status_code == 422

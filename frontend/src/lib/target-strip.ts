@@ -266,10 +266,17 @@ export function buildIntervalCells(
 
   const schedule = scheduleFromConfig(config);
   const cells: StripCell[] = [];
+  // times は古い順。マスも古い順なので、先頭から 1 回なめて数える（マスごとに全件を見直さない）
+  let next = 0;
   for (let i = 0; i < window.bucketCount; i++) {
     const startMs = window.from + i * window.bucketMs;
     const endMs = startMs + window.bucketMs;
-    const count = times.filter((t) => t >= startMs && t < endMs).length;
+    while (next < times.length && times[next] < startMs) next++;
+    let count = 0;
+    while (next < times.length && times[next] < endMs) {
+      count++;
+      next++;
+    }
     const beforeSensor = createdAtMs !== null && startMs < createdAtMs;
     const beforeKnown = truncatedFromMs !== null && endMs <= truncatedFromMs;
     let outsideWork = false;

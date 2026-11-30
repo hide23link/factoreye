@@ -133,8 +133,11 @@ function CountRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProp
   );
 }
 
-/** 1 回の取得で読む最大件数（API の上限）。受信が多くて上限に達したときは、古い側を「対象外」にする */
-const MAX_READINGS = 10000;
+/**
+ * 1 回の取得で読む最大件数（API の上限）。受信が多くて上限に達したときは、古い側を「対象外」にする。
+ * 20000 件は、5 秒間隔のセンサーの 24 時間分（17,280 件）が入る数（1 万件では約 14 時間で切れていた）
+ */
+const MAX_READINGS = 20000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** 受信間隔の判定（受信の確認）。前回の受信から上限を超えて受信が無い時間にかかるマスを赤にする。 */
@@ -149,7 +152,8 @@ function IntervalRow({ widget, sensor, sensorId, window, settings, nowMs }: RowP
 
   const times = data.readings.map((r) => new Date(r.recordedAt).getTime());
   // 取得は新しい順。上限に達したときは、古い側が欠けているので、読めた最も古い受信より前は判定しない
-  const truncatedFrom = data.readings.length >= MAX_READINGS ? Math.min(...times) : null;
+  // 新しい順なので、末尾がいちばん古い（2 万件を Math.min の引数に広げない）
+  const truncatedFrom = data.readings.length >= MAX_READINGS ? times[times.length - 1] : null;
   const createdAtMs = sensor ? new Date(sensor.createdAt).getTime() : null;
   const cells = buildIntervalCells(times, window, nowMs, settings, widget.config, createdAtMs, fetchRange.from, truncatedFrom);
   return (
