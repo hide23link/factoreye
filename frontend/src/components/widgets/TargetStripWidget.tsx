@@ -152,7 +152,8 @@ function IntervalRow({ widget, sensor, sensorId, window, settings, nowMs }: RowP
 
   const times = data.readings.map((r) => new Date(r.recordedAt).getTime());
   // 取得は新しい順。上限に達したときは、古い側が欠けているので、読めた最も古い受信より前は判定しない
-  const truncatedFrom = data.readings.length >= MAX_READINGS ? Math.min(...times) : null;
+  // 新しい順なので、末尾がいちばん古い（2 万件を Math.min の引数に広げない）
+  const truncatedFrom = data.readings.length >= MAX_READINGS ? times[times.length - 1] : null;
   const createdAtMs = sensor ? new Date(sensor.createdAt).getTime() : null;
   const cells = buildIntervalCells(times, window, nowMs, settings, widget.config, createdAtMs, fetchRange.from, truncatedFrom);
   return (
