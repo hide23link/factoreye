@@ -3,7 +3,7 @@
  *
  * - 目盛りの範囲と色の帯は、ゲージ（lib/gauge.ts）と同じ決め方
  * - 目盛りの数字は、範囲を切りのよい間隔で区切る（lib/trend-stack.ts の niceScale と同じ考え方）
- * - 1 時間の変化と 15 分後の予測は、直近 1 時間の測定値から求める
+ * - 1 時間の変化は、直近 1 時間の測定値から求める
  *
  * 【誰が使うか】components/widgets/TapeGaugeWidget.tsx。
  */
@@ -19,8 +19,6 @@ export interface TapeTick {
 
 // 変化を求めるのに要る、測定値の幅の最短（これより短いと、変化を出さない）
 const MIN_TREND_SPAN_MS = 20 * 60_000;
-// 予測の先の長さ（分）
-export const PREDICT_MINUTES = 15;
 // 目盛りの数字どうしが、これより近い（範囲に対する割合）と、片方を省く（文字が重ならないように）
 const MIN_TICK_GAP = 0.16;
 
@@ -83,9 +81,4 @@ export function hourlyTrend(readingsNewestFirst: ReadonlyArray<Pick<Reading, "va
   const span = new Date(newest.recordedAt).getTime() - new Date(oldest.recordedAt).getTime();
   if (span < MIN_TREND_SPAN_MS) return null;
   return ((newest.value - oldest.value) / span) * 3_600_000;
-}
-
-/** PREDICT_MINUTES 分後の予測値（今の傾きが続くとした場合）。変化が分からなければ null */
-export function predictedValue(value: number, trendPerHour: number | null): number | null {
-  return trendPerHour === null ? null : value + (trendPerHour * PREDICT_MINUTES) / 60;
 }

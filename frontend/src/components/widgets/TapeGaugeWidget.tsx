@@ -3,7 +3,6 @@
  * その下の目盛りの帯で「しきい値までの余裕」を読む。
  *
  * - 帯: 目盛りの数字・しきい値の印（水色の縦線）・色の帯（橙＝軽故障の外、赤＝重故障の外）・今の値の印（▼）
- * - 桃色の短い線: 今の傾きが 15 分続いたときの位置（予測）
  * - 数字の横: 1 時間あたりの変化（↑ 0.6/h）
  * 目盛りの範囲は、しきい値と今の値のまわり（lib/tape-gauge.ts の tapeRange）。色の帯は、ゲージと同じ決め方（lib/gauge.ts）。
  * 設定で範囲を固定することもできる。
@@ -14,11 +13,11 @@
 import { useSensorReadings, useSensors } from "../../hooks/queries";
 import { gaugeFraction, gaugeZones } from "../../lib/gauge";
 import { classifySeverity, type Severity } from "../../lib/severity";
-import { hourlyTrend, predictedValue, tapeRange, tapeTicks } from "../../lib/tape-gauge";
+import { hourlyTrend, tapeRange, tapeTicks } from "../../lib/tape-gauge";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 
-// 直近 1 時間の測定値を取る件数の上限（変化と予測に使う。新しい順）
+// 直近 1 時間の測定値を取る件数の上限（1 時間の変化に使う。新しい順）
 const TREND_READINGS = 200;
 
 // 最後の受信がこれより古いと「受信なし」とみなす（全体監視の札と同じ 15 分）
@@ -50,9 +49,7 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   // 最後の受信が 15 分より古ければ「受信なし」（値は最後の値のまま出す）
   const stale = data.readings[0] !== undefined && Date.now() - new Date(data.readings[0].recordedAt).getTime() > STALE_MS;
   const trend = latest === undefined ? null : hourlyTrend(data.readings);
-  const predicted = latest === undefined ? null : predictedValue(latest, trend);
   const pointer = latest === undefined ? null : gaugeFraction(latest, range);
-  const predictedAt = predicted === null ? null : gaugeFraction(predicted, range);
   const percent = (fraction: number) => `${fraction * 100}%`;
   const limits = [sensor.thresholdMinCritical, sensor.thresholdMinWarning, sensor.thresholdMaxWarning, sensor.thresholdMaxCritical].filter(
     (value): value is number => value !== null,
@@ -110,13 +107,6 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
             <span key={value} className="absolute top-[3px] -ml-px h-[19px] w-0.5" style={{ left: percent(fraction), background: "var(--fe-cy)" }} aria-hidden="true" />
           ) : null;
         })}
-        {pointer !== null && predictedAt !== null && Math.abs(predictedAt - pointer) > 0.004 && (
-          <span
-            className="absolute top-[11px] h-[3px]"
-            style={{ left: percent(Math.min(pointer, predictedAt)), width: percent(Math.abs(predictedAt - pointer)), background: "var(--fe-mag)" }}
-            aria-hidden="true"
-          />
-        )}
         {pointer !== null && (
           <span
             className="absolute top-0 -ml-1.5 h-0 w-0"

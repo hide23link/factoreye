@@ -181,7 +181,7 @@ export function AlarmAlertWidget() {
 const COLOR_MEANINGS: ReadonlyArray<{ color: string; text: string }> = [
   { color: "var(--fe-ink)", text: "白・黒　今の値" },
   { color: "var(--fe-cy)", text: "水色　しきい値" },
-  { color: "var(--fe-mag)", text: "桃　目標・予測" },
+  { color: "var(--fe-mag)", text: "桃　目標" },
   { color: "var(--fe-amb)", text: "橙　注意" },
   { color: "var(--fe-red)", text: "赤　警報" },
   { color: "var(--fe-mut)", text: "灰　止まっている" },
