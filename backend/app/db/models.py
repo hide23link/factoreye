@@ -273,7 +273,8 @@ class Alarm(SQLModel, table=True):
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    sensor_id: UUID = Field(foreign_key="sensors.id", ondelete="CASCADE", index=True)
+    # sensor_id だけの索引は持たない（下の ix_alarms_sensor_resolved の先頭の列で足りる）
+    sensor_id: UUID = Field(foreign_key="sensors.id", ondelete="CASCADE")
     triggered_at: datetime = Field(default_factory=_utcnow)
     resolved_at: datetime | None = None
     acknowledged_at: datetime | None = None

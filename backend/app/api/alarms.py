@@ -88,8 +88,20 @@ async def list_alarms(
     total = (await session.exec(select(func.count()).select_from(query.subquery()))).one()
 
     # 並びは新しい順。同時刻のものが並び替わって、ページの境界で重複・抜けが出ないように id も並べる
-    # SQLModelのクラス属性はmypyには素のPython型に見えるため.desc()はattr-definedで誤検知される
-    page = query.order_by(Alarm.triggered_at.desc(), Alarm.id.desc()).offset(offset)  # type: ignore[attr-defined]
+    if workspace_id is None:
+        # SQLModelのクラス属性はmypyには素のPython型に見えるため.desc()はattr-definedで誤検知される
+        page = query.order_by(Alarm.triggered_at.desc(), Alarm.id.desc()).offset(offset)  # type: ignore[attr-defined]
+    else:
+        # ワークスペースで絞るときは、先に自分のアラームだけを取り出してから並べる（MATERIALIZED）。
+        # そのまま書くと DB は「どのワークスペースにも同じくらいある」と見込み、新しい順の索引を
+        # 先頭から読み進めて探す。アラームの少ないワークスペースでは表のほぼ全部を読み、
+        # 0.3 ms で済むものが 100 ms ほどになる（30 万件・1000 センサーで実測）
+        mine = query.cte("mine").prefix_with("MATERIALIZED")
+        page = (
+            select(*mine.c)
+            .order_by(mine.c.triggered_at.desc(), mine.c.id.desc())
+            .offset(offset)
+        )
     if limit is not None:
         page = page.limit(limit)
 

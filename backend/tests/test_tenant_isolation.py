@@ -373,3 +373,47 @@ async def test_saas_responses_never_include_the_device(
     for item in (listed[0], detail, updated):
         assert item["deviceId"] is None and item["deviceName"] is None
         assert item["deviceLine"] is None
+
+
+# ──────────────────────────────────────────────────────────────
+# アラームの一覧（ワークスペースで絞る。先に取り出してから並べる形）
+# ──────────────────────────────────────────────────────────────
+async def test_alarm_list_only_shows_own_workspace_newest_first(
+    client: httpx.AsyncClient, session: AsyncSession, as_workspace: Any
+) -> None:
+    """自分のワークスペースのアラームだけを、新しい順・状態の絞り込み・ページ分けどおりに返す。"""
+    from app.db.models import Alarm, AlarmStatus, MinMax
+
+    mine_ws = await _make_workspace(session)
+    other_ws = await _make_workspace(session)
+    mine = await _make_sensor(session, mine_ws, "自分")
+    other = await _make_sensor(session, other_ws, "他人")
+    t0 = datetime(2026, 11, 30, 3, 0, tzinfo=UTC)
+    for i in range(5):
+        session.add(
+            Alarm(
+                sensor_id=mine.id, triggered_at=t0 + timedelta(minutes=i), value=i,
+                status=AlarmStatus.RESOLVED if i < 3 else AlarmStatus.ACTIVE,
+                threshold_breached=MinMax.MAX,
+            )
+        )
+        session.add(
+            Alarm(
+                sensor_id=other.id, triggered_at=t0 + timedelta(minutes=i, seconds=30),
+                value=100 + i,
+                status=AlarmStatus.RESOLVED, threshold_breached=MinMax.MAX,
+            )
+        )
+    await session.commit()
+
+    as_workspace(mine_ws)
+    body = (await client.get("/api/alarms")).json()
+    assert [a["value"] for a in body["alarms"]] == [4, 3, 2, 1, 0]
+    assert body["total"] == 5
+
+    body = (await client.get("/api/alarms", params={"status": "resolved", "limit": 2})).json()
+    assert [a["value"] for a in body["alarms"]] == [2, 1]
+    assert body["total"] == 3
+
+    body = (await client.get("/api/alarms", params={"limit": 2, "offset": 2})).json()
+    assert [a["value"] for a in body["alarms"]] == [2, 1]

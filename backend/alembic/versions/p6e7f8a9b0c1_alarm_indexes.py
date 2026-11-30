@@ -7,8 +7,9 @@
  - ix_alarms_status_triggered (status, triggered_at DESC, id DESC): 状態で絞った一覧
  - ix_alarms_triggered (triggered_at DESC, id DESC): 絞らない一覧（全体監視の記録）
  - ix_alarms_sensor_resolved (sensor_id, resolved_at): 評価の max(resolved_at)
+ - ix_alarms_sensor_id (sensor_id) を消す（上の索引の先頭の列と同じなので要らない。書き込みの負担を 1 つ減らす）
 
-表のデータは変えない。【downgrade】3 つの索引を消すだけ。
+表のデータは変えない。【downgrade】3 つの索引を消し、ix_alarms_sensor_id を作り直す。
 
 Revision ID: p6e7f8a9b0c1
 Revises: o5d6e7f8a9b0
@@ -38,9 +39,11 @@ def upgrade() -> None:
         'ix_alarms_triggered', 'alarms', [sa.text('triggered_at DESC'), sa.text('id DESC')]
     )
     op.create_index('ix_alarms_sensor_resolved', 'alarms', ['sensor_id', 'resolved_at'])
+    op.drop_index('ix_alarms_sensor_id', table_name='alarms')
 
 
 def downgrade() -> None:
+    op.create_index('ix_alarms_sensor_id', 'alarms', ['sensor_id'])
     op.drop_index('ix_alarms_sensor_resolved', table_name='alarms')
     op.drop_index('ix_alarms_triggered', table_name='alarms')
     op.drop_index('ix_alarms_status_triggered', table_name='alarms')

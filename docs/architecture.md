@@ -89,7 +89,7 @@ flowchart LR
 | GET | `/api/sensors/{id}/readings/gaps` | 受信の途切れだけ（`from` / `to` / `min_gap_seconds`）。前の受信（範囲の始めを含む）から指定秒を超えて次が無かった所を `{"gaps": [{"start", "end"}], "lastAt", "truncated"}` で返す。5000 を超えたら新しい側だけ。まとめた行は 1 分の始めと最後の受信を受信とみなす。受信の帯の間隔の判定が使う |
 | GET | `/api/sensors/latest` | 全センサーの最新の測定値を 1 件ずつ（受信の無いセンサーは含めない。全体監視の画面が使う）。`?before=<ISO 時刻>` を付けると、その時刻以前でいちばん新しい値（1 時間前の値を 1 回で取り、「1 時間の変化」に使う） |
 | GET | `/api/readings` | 全センサーの直近測定値 |
-| GET | `/api/alarms` | 一覧（`status` / `sensor_id` / `limit` / `offset`）。アラームは消さずに溜まるので、新しい順の一覧（状態で絞る・絞らない）と評価の直近の解決時刻に索引がある（件数が増えても速い。30 万件で約 10 ms → 1 ms） |
+| GET | `/api/alarms` | 一覧（`status` / `sensor_id` / `limit` / `offset`）。アラームは消さずに溜まるので、新しい順の一覧（状態で絞る・絞らない）と評価の直近の解決時刻に索引がある（30 万件で、一覧の行の読み出しは約 10 ms → 1 ms。件数 `total` は状態で絞らない・解除済みのとき全件を数えるので、そこは速くならない）。SaaS でワークスペースで絞るときは、先に自分のアラームを取り出してから並べる（索引を新しい順に読み進めると、アラームの少ないワークスペースで表のほぼ全部を読むため） |
 | GET / PATCH | `/api/alarms/{id}` `/ack` | 詳細・確認 |
 | GET / POST | `/api/dashboards` | 一覧・作成 |
 | GET / PUT / DELETE | `/api/dashboards/{id}` | 詳細・更新・削除 |
