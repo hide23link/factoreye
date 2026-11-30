@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hourlyTrend, predictedValue, tapeRange, tapeTicks } from "./tape-gauge";
+import { hourlyTrend, tapeRange, tapeTicks } from "./tape-gauge";
 
 const at = (minutesAgo: number, value: number) => ({ value, recordedAt: new Date(Date.UTC(2026, 10, 18, 1, 0) - minutesAgo * 60_000).toISOString() });
 
@@ -49,14 +49,5 @@ describe("hourlyTrend（1 時間あたりの変化）", () => {
   it("間が 20 分未満・1 件だけなら null", () => {
     expect(hourlyTrend([at(0, 21), at(10, 20)])).toBeNull();
     expect(hourlyTrend([at(0, 21)])).toBeNull();
-  });
-});
-
-describe("predictedValue（15 分後）", () => {
-  it("今の傾きが続くとした値", () => {
-    expect(predictedValue(21, 1.2)).toBeCloseTo(21.3);
-  });
-  it("変化が分からなければ null", () => {
-    expect(predictedValue(21, null)).toBeNull();
   });
 });
