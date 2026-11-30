@@ -9,6 +9,7 @@ SaaS（multi_tenant）では、各 API が「自分のワークスペースの�
 - GET /api/sensors/{sensor_id}/readings              → 測定値の履歴
 - GET /api/sensors/{sensor_id}/readings/aggregate     → 期間の合計と件数
 - GET /api/sensors/{sensor_id}/readings/downsampled   → グラフ用に間引いた値（downsample ＝ 間引き）
+- GET /api/sensors/{sensor_id}/readings/gaps          → 受信の途切れだけ（受信の帯の間隔の判定）
 - POST /api/sensors/readings/downsampled → 上の間引きを複数分まとめて 1 回で（最大 50 件）
 
 【引数】session（DB との会話）と workspace_id（SaaS のとき、ログイン中の利用者のワークスペース。

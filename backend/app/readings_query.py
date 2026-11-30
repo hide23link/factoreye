@@ -758,29 +758,41 @@ MAX_RECEIPT_GAPS = 5000
 # 受信の時刻（生の行 ＋ まとめた行）を時刻順に並べ、前の受信との差が :gap 秒を超えたところを拾う。
 # まとめた行（OSS 版の古い分）は、1 分の始めと最後の受信（last_at）の 2 点を受信とみなす
 # （1 分の中の細かい途切れは分からない）。範囲の始め（:lo）も「受信があった」点として入れる
-# （real = false。最後の受信には数えない）。1 つの文で読むので、生の行とまとめた行を二重に数えない。
+# （最後の受信には数えない）。1 つの文で読むので、生の行とまとめた行を二重に数えない。
 _RECEIPT_GAPS_SQL = """
 WITH t AS (
-    SELECT recorded_at AS at, true AS real FROM readings
+    SELECT recorded_at AS at FROM readings
      WHERE sensor_id = :sid AND recorded_at >= :lo AND recorded_at <= :hi
     UNION ALL
-    SELECT bucket_start, true FROM readings_rollup
+    SELECT bucket_start FROM readings_rollup
      WHERE sensor_id = :sid AND bucket_start >= :lo AND bucket_start <= :hi
     UNION ALL
-    SELECT last_at, true FROM readings_rollup
-     WHERE sensor_id = :sid AND last_at >= :lo AND last_at <= :hi
+    -- last_at に索引は無いので、主キー（sensor_id, bucket_start）で絞ってから見る
+    -- （last_at はその分の中にあるので、分の始めを 1 分前まで広げれば取りこぼさない）
+    SELECT last_at FROM readings_rollup
+     WHERE sensor_id = :sid
+       AND bucket_start >= CAST(:lo AS timestamptz) - interval '1 minute' AND bucket_start <= :hi
+       AND last_at >= :lo AND last_at <= :hi
     UNION ALL
-    SELECT CAST(:lo AS timestamptz), false
+    SELECT CAST(:lo AS timestamptz)
 ), g AS (
     SELECT lag(at) OVER (ORDER BY at) AS prev, at FROM t
-), gaps AS (
+)
+SELECT 'gap' AS kind, prev, at FROM (
     SELECT prev, at FROM g
      WHERE at - prev > make_interval(secs => CAST(:gap AS double precision))
      ORDER BY at DESC LIMIT :lim
-)
-SELECT 'gap' AS kind, prev, at FROM gaps
+) gaps
 UNION ALL
-SELECT 'last', NULL, max(at) FROM t WHERE real
+-- 最後の受信は、索引から 1 件ずつ取る（t をもう一度なめない）。GREATEST は NULL を無視する
+SELECT 'last', NULL, GREATEST(
+    (SELECT max(recorded_at) FROM readings
+      WHERE sensor_id = :sid AND recorded_at >= :lo AND recorded_at <= :hi),
+    (SELECT max(last_at) FROM readings_rollup
+      WHERE sensor_id = :sid
+        AND bucket_start >= CAST(:lo AS timestamptz) - interval '1 minute'
+        AND bucket_start <= :hi AND last_at >= :lo AND last_at <= :hi)
+)
 """
 
 

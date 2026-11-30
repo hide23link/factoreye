@@ -105,7 +105,6 @@ export interface DisplaySettings {
   defaultTheme: "dark" | "light" | "system";
 }
 
-/** 測定値1件（時刻と値）。 */
 /**
  * 受信の途切れの一覧（GET /api/sensors/{id}/readings/gaps）。受信の帯の「間隔」判定に使う。
  * gaps は古い順。start = 途切れる前の最後の受信（範囲の始めのこともある）、end = 次の受信。
@@ -117,6 +116,7 @@ export interface ReceiptGaps {
   truncated: boolean;
 }
 
+/** 測定値1件（時刻と値）。 */
 export interface Reading {
   sensorId: string;
   value: number;

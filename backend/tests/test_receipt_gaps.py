@@ -128,3 +128,35 @@ async def test_bad_requests(client: httpx.AsyncClient) -> None:
     assert (await client.get(_url(sensor_id), params=_params(T0, T0))).status_code == 400
     assert (await client.get(_url(sensor_id), params=_params(T0, T0 + SEC, 0))).status_code == 422
     assert (await client.get(_url(uuid4()), params=_params(T0, T0 + SEC))).status_code == 404
+
+
+async def test_exactly_the_threshold_is_not_a_gap(client: httpx.AsyncClient) -> None:
+    """ちょうど min_gap_seconds の間隔は途切れにしない（超えたときだけ）。画面の旧判定と同じ。"""
+    sensor_id = await _create_sensor()
+    await _add_times(sensor_id, [T0 + 90 * SEC, T0 + 180 * SEC, T0 + 271 * SEC])
+
+    body = (await client.get(_url(sensor_id), params=_params(T0, T0 + 300 * SEC))).json()
+    assert [(g["start"], g["end"]) for g in body["gaps"]] == [
+        ("2026-11-29T12:03:00Z", "2026-11-29T12:04:31Z")
+    ]
+
+
+async def test_raw_and_rolled_rows_together(client: httpx.AsyncClient) -> None:
+    """古い分はまとめた行、新しい分は生の行のとき、つなぎ目もまとめて判定する。"""
+    sensor_id = await _create_sensor()
+    async with AsyncSession(engine) as session:
+        session.add(
+            ReadingRollup(
+                sensor_id=sensor_id, bucket_start=T0, count=12, sum=12, min=1, max=1,
+                last_value=1, last_at=T0 + 55 * SEC,
+            )
+        )
+        await session.commit()
+    # まとめた分の最後（12:00:55）から 125 秒後に生の行
+    await _add_times(sensor_id, [T0 + 180 * SEC, T0 + 240 * SEC])
+
+    body = (await client.get(_url(sensor_id), params=_params(T0, T0 + 300 * SEC))).json()
+    assert [(g["start"], g["end"]) for g in body["gaps"]] == [
+        ("2026-11-29T12:00:55Z", "2026-11-29T12:03:00Z")
+    ]
+    assert body["lastAt"] == "2026-11-29T12:04:00Z"

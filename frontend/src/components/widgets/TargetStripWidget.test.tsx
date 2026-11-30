@@ -165,10 +165,10 @@ describe("TargetStripWidget", () => {
     const strip = await screen.findByRole("img", { name: /atom01-heartbeat: 表示期間/ });
     const cells = Array.from(strip.children);
     expect(cells).toHaveLength(W1.bucketCount);
-    // 途切れた時間 = [cutAt + 90 秒, cutAt + 180 秒)。90 秒なので 2 マス
+    // 途切れた時間 = 表示の始めから [61 分 40 秒, 63 分 10 秒)。61・62・63 分目の 3 マスにかかる
     const reds = cells.filter((c) => c.className.includes("bg-red-400"));
-    expect(reds.length).toBeGreaterThanOrEqual(1);
-    expect(reds.length).toBeLessThanOrEqual(3);
+    expect(reds).toHaveLength(3);
+    expect(cells.indexOf(reds[0])).toBe(61);
     expect(cells.filter((c) => c.className.includes("bg-green-500")).length).toBe(cells.length - reds.length);
     expect(screen.getByText(/前回の受信から 90 秒以内に次の受信があれば緑/)).toBeInTheDocument();
     // 途切れは表示の始めより少し前から、最大間隔の秒数で頼む
