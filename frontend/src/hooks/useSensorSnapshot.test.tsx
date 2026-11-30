@@ -90,6 +90,17 @@ describe("useSensorSnapshot", () => {
     expect(off.result.current.dotClass).toBe("bg-red-600");
   });
 
+  it("生産数: 推移線は区間の合計（平均 × 件数）", async () => {
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(readings(3));
+    const bucket = (start: string, avg: number, count: number) => ({ start, avg, min: avg, max: avg, count });
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
+      bucketSeconds: 600,
+      buckets: [bucket("2026-10-23T00:00:00Z", 2, 5), bucket("2026-10-23T00:10:00Z", 3, 4)],
+    });
+    const { result } = run(sensor("ライン1 生産数", "個"));
+    await waitFor(() => expect(result.current.series).toEqual([10, 12]));
+  });
+
   it("生産数: 最新の値ではなく、本日の累計を出す", async () => {
     vi.mocked(api.fetchSensorReadings).mockResolvedValue(readings(3));
     const { result } = run(sensor("ライン1 生産数", "個"));

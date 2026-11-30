@@ -14,6 +14,9 @@ import { type DownsampledBucket } from "../lib/api";
 import { LIVE_CHART_INTERVAL_MS, useDownsampledReadings } from "./queries";
 import { useNow } from "./useNow";
 
+// 取得しないあいだの時計の間隔（setInterval の上限。実際には動かない）
+const IDLE_MS = 2 ** 31 - 1;
+
 export interface SparklineData {
   /** 区間の平均（古い順）。測定値が無い区間は含めない */
   values: number[];
@@ -30,7 +33,8 @@ export function useSparkline(
   points: number,
   refreshMs: number = LIVE_CHART_INTERVAL_MS,
 ): SparklineData {
-  const now = useNow(refreshMs);
+  // 取得しないあいだ（見えていない行）は、時計も止める（描き直しを増やさない）
+  const now = useNow(sensorId === null ? IDLE_MS : refreshMs);
   const bucketMs = (hours * 60 * 60 * 1000) / points;
   const to = Math.ceil(now / bucketMs) * bucketMs;
   const from = to - hours * 60 * 60 * 1000;

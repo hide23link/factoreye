@@ -73,6 +73,6 @@ describe("TapeGaugeWidget（計器）", () => {
     expect(await screen.findByText("1050")).toBeInTheDocument();
     expect(screen.getByText(/重故障のしきい値の外/)).toBeInTheDocument();
     // 58 分で +150 → 約 +155/h
-    expect(screen.getByText(/↑155/)).toBeInTheDocument();
+    expect(await screen.findByText(/↑155/)).toBeInTheDocument();
   });
 });
