@@ -297,7 +297,7 @@ Zapier・Make・n8n などへ JSON を `POST` する。タイムアウト 10 秒
 - **画面の明るさ**: 設定 › 表示 › 画面の明るさで、暗い（初期値）・明るい・端末に合わせる。保存先は選べる: 「この端末だけ」（既定。この端末のブラウザの `localStorage` の `factoreye.theme`）か、「全員の初期値にする」（サーバーの `display_settings`。`PUT /api/settings/display`。ほかの設定と同じ権限で、SaaS はワークスペースごと）。この端末で選んでいない画面は、ログイン後（self-hosted はすぐ）に全員の初期値を取って使う（取った値は `localStorage` の `factoreye.theme.default` に控え、次に開くときは `public/theme-init.js` が端末の選択 → 控え → 暗い の順で最初から正しい色を付ける。ちらつき防止）。全員の初期値で保存したこの端末は、自分の選択を消して、その値に従う。`GET` は行が無ければ既定（暗い）を返すだけで行を作らず、`PUT` で初めて作る（同時の最初の保存で一意制約にぶつかったら、先にできた行を更新する）
 - **画面表示モード（壁掛け）は常に暗い**: キオスクに入っている間は、選んだ明るさ（端末の選択・全員の初期値）に関係なく `<html data-theme>` を dark に固定し（`useThemeStore` の `kioskLock`）、抜けると選んだ明るさに戻る。`mode`・`saved` は変えない
 - **「全員の初期値」を管理者だけにしない（2026-11-18、見送り）**: このアプリには、利用者の区別（設定を変えてよい人）が無い。通知・Webhook など他の設定も、ログイン中の利用者（SaaS はそのワークスペース）なら誰でも変えられる。それと同じ権限にそろえ、明るさだけ別の仕組みを足さない。注意: OSS（self-hosted）を外部公開すると、認証を付けていない限り（`AUTH_MODE=disabled`）、誰でも `PUT /api/settings/display` で全員の初期値を変えられる。変えられるのは明るさ（暗い・明るい・端末に合わせる）だけで、各端末の選択が優先されるため被害は小さい。外部公開するときは、通知設定などと同じく、手前（Cloudflare Access・VPN など）で守る
-- 色は CSS 変数（`frontend/src/theme.css`）。Tailwind の gray・blue・red などを変数に向け（`tailwind.config.js`）、`<html data-theme>` で切り替える。色の意味は両方で同じ（白／黒＝今の値、水色＝しきい値、桃＝目標、橙＝注意、赤＝警報）
+- 色は CSS 変数（`frontend/src/theme.css`）。Tailwind の gray・blue・red などを変数に向け（`tailwind.config.js`）、`<html data-theme>` で切り替える。色の意味は両方で同じ（白／黒＝今の値、水色＝しきい値、橙＝注意、赤＝警報）
 - 数字は B612 Mono（操作室の表示用に作られた等幅の字体。OFL-1.1。`@fontsource/b612-mono` で同梱し、外部から読み込まない）
 
 **TargetStrip**: センサーごとに 1 行。一定の間隔（1・5・10 分）を 1 マスにした帯。
