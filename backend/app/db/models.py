@@ -263,6 +263,14 @@ class ReadingDirtyMinute(SQLModel, table=True):
 # ──────────────────────────────────────────────────────────────
 class Alarm(SQLModel, table=True):
     __tablename__ = "alarms"
+    # アラームは消さずに溜まる（監査の記録）ので、よく読む形に索引を付ける（件数が増えても速いまま）
+    # - 一覧（新しい順）: 状態で絞るもの（発生中・確認済み・解除）と、絞らないもの（全体監視の記録）
+    # - 評価（1 秒ごと）: センサーごとの直近の解決時刻 max(resolved_at)
+    __table_args__ = (
+        Index("ix_alarms_status_triggered", "status", text("triggered_at DESC"), text("id DESC")),
+        Index("ix_alarms_triggered", text("triggered_at DESC"), text("id DESC")),
+        Index("ix_alarms_sensor_resolved", "sensor_id", "resolved_at"),
+    )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     sensor_id: UUID = Field(foreign_key="sensors.id", ondelete="CASCADE", index=True)

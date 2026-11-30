@@ -20,7 +20,8 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlmodel import col, func, select
+from sqlalchemy import text
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.models import (
@@ -124,10 +125,15 @@ async def evaluate_alarms(
 
     # センサーごとの、直近の解決時刻。解決より前の超過（溜めて後から届いた値）で、
     # 新しい発生中のアラームを作らないために使う（機器の時刻のとき。受信時刻では起きない）
-    resolved_result = await session.exec(
-        select(Alarm.sensor_id, func.max(Alarm.resolved_at))
-        .where(Alarm.sensor_id.in_(sensor_ids), col(Alarm.resolved_at).is_not(None))  # type: ignore[attr-defined]
-        .group_by(Alarm.sensor_id)  # type: ignore[arg-type]
+    # センサーごとに max を 1 件ずつ取る形にする。索引（sensor_id, resolved_at）の末尾を
+    # 1 件読むだけで済む（GROUP BY だと、そのセンサーの解決済みを全部読む。アラームは溜まり続ける）
+    # （センサーの表は読まない。センサーは呼び出し側が 1 回だけ読む）
+    resolved_result = await session.execute(
+        text(
+            "SELECT u.id, (SELECT max(a.resolved_at) FROM alarms a WHERE a.sensor_id = u.id)"
+            " FROM unnest(CAST(:ids AS uuid[])) AS u(id)"
+        ),
+        {"ids": list(sensor_ids)},
     )
     last_resolved: dict[UUID, datetime] = {
         sensor_id: resolved_at
