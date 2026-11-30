@@ -177,11 +177,10 @@ export function AlarmAlertWidget() {
   );
 }
 
-/** 色の意味の凡例（計器盤の色は、この 6 つの意味だけ） */
+/** 色の意味の凡例（計器盤の色は、この 5 つの意味だけ） */
 const COLOR_MEANINGS: ReadonlyArray<{ color: string; text: string }> = [
   { color: "var(--fe-ink)", text: "白・黒　今の値" },
   { color: "var(--fe-cy)", text: "水色　しきい値" },
-  { color: "var(--fe-mag)", text: "桃　目標" },
   { color: "var(--fe-amb)", text: "橙　注意" },
   { color: "var(--fe-red)", text: "赤　警報" },
   { color: "var(--fe-mut)", text: "灰　止まっている" },
