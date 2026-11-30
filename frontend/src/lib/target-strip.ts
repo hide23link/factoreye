@@ -231,52 +231,58 @@ export function intervalFetchRange(window: StripWindow, maxGapSeconds: number): 
   return { from: window.from - Math.max(5 * MINUTE_MS, maxGapSeconds * 2000), to: window.to };
 }
 
+/** 受信の途切れ（サーバーの /readings/gaps の答えを、ミリ秒にしたもの） */
+export interface IntervalReceipts {
+  /** 途切れ [途切れる前の受信, 次の受信]。前の受信から maxGap 秒を超えて次が来なかった所だけ。古い順 */
+  gaps: ReadonlyArray<readonly [number, number]>;
+  /** 範囲内の最後の受信。無ければ null */
+  lastMs: number | null;
+  /** 途切れが多すぎて古い側が省かれたとき、分かっているいちばん古い時刻。それより前のマスは「対象外」 */
+  truncatedFromMs: number | null;
+}
+
 /**
  * 受信の間隔で、マスの状態を作る（受信の確認用）。「前回の受信から maxGap 秒を超えて受信が無い時間」を
  * 受信が途切れた時間とし、その時間に少しでもかかるマスを「未達」（赤）、かからないマスを「達成」（緑）にする。
  * 受信が分の境目（xx:59 と xx:00）にそろって来ても、間隔が 60 秒前後なら、赤にならない。
  *
- * - receivedMs: 読み込んだ受信の時刻（ミリ秒、古い順）。fetchFromMs より前は含まない
- * - fetchFromMs: 読み込みの始め。ここより前の受信は分からない
- * - truncatedFromMs: 件数の上限で古い側が欠けたとき、読めた最も古い受信の時刻。それより前のマスは「対象外」
+ * - receipts: サーバーが返した途切れ（受信の全件は読まない。7 日・30 日でも軽い）
+ * - buckets: マスごとの受信回数（間引き API の件数。マスと同じ区切りで取る）
+ * - fetchFromMs: 読み込みの始め。ここで「受信があった」ものとして扱う（サーバーも同じ）
  * - 最後のマス（今を含む）も、受信が途切れている時間にかかれば赤（まだ集計中ではなく、今の状態）
  * - センサーを作る前・勤務時間の外（workOnly のとき、マスが全部外）は「対象外」
  * sum は、そのマスで受信した回数。
  */
 export function buildIntervalCells(
-  receivedMs: readonly number[],
+  receipts: IntervalReceipts,
+  buckets: readonly DownsampledBucketLike[],
   window: StripWindow,
   nowMs: number,
   settings: StripSettings,
   config: WidgetConfig,
   createdAtMs: number | null,
   fetchFromMs: number,
-  truncatedFromMs: number | null,
 ): StripCell[] {
   const maxGapMs = settings.maxGapSeconds * 1000;
-  const times = [...receivedMs].sort((a, b) => a - b);
-  // 受信が途切れている時間 [from, to)。読み込みの始めは「そこで受信があった」ものとして扱う
-  const dead: Array<[number, number]> = [];
-  let previous = truncatedFromMs ?? fetchFromMs;
-  for (const t of times) {
-    if (t - previous > maxGapMs) dead.push([previous + maxGapMs, t]);
-    previous = t;
-  }
+  const truncatedFromMs = receipts.truncatedFromMs;
+  // 受信が途切れている時間 [前の受信 + maxGap, 次の受信)
+  const dead: Array<[number, number]> = receipts.gaps.map(([before, after]) => [before + maxGapMs, after]);
+  // 今まで続いている途切れ（最後の受信から maxGap を超えて、まだ次が来ていない）
+  const previous = receipts.lastMs ?? truncatedFromMs ?? fetchFromMs;
   if (nowMs - previous > maxGapMs) dead.push([previous + maxGapMs, nowMs]);
+  // マスごとの受信回数（間引き API の件数）
+  const counts = new Map<number, number>();
+  for (const bucket of buckets) {
+    const index = Math.round((new Date(bucket.start).getTime() - window.from) / window.bucketMs);
+    counts.set(index, (counts.get(index) ?? 0) + bucket.count);
+  }
 
   const schedule = scheduleFromConfig(config);
   const cells: StripCell[] = [];
-  // times は古い順。マスも古い順なので、先頭から 1 回なめて数える（マスごとに全件を見直さない）
-  let next = 0;
   for (let i = 0; i < window.bucketCount; i++) {
     const startMs = window.from + i * window.bucketMs;
     const endMs = startMs + window.bucketMs;
-    while (next < times.length && times[next] < startMs) next++;
-    let count = 0;
-    while (next < times.length && times[next] < endMs) {
-      count++;
-      next++;
-    }
+    const count = counts.get(i) ?? 0;
     const beforeSensor = createdAtMs !== null && startMs < createdAtMs;
     const beforeKnown = truncatedFromMs !== null && endMs <= truncatedFromMs;
     let outsideWork = false;

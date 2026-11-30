@@ -7,12 +7,13 @@
  * - 勤務時間の外を「対象外」（灰色）にできる。今の途中のマスは、満たすまで「集計中」（灰色）
  * 表示する期間は、グラフと同じ（ダッシュボードの時間操作。ウィジェット個別の期間があればそれ）。
  * 期間が長くてマスが多すぎるときは、マスの長さを自動で広げる（最大 720 マス）。
- * 計算は lib/target-strip.ts。データは既存の間引き API（センサーごと）から取る。
+ * 計算は lib/target-strip.ts。データは既存の間引き API（センサーごと）から取る。受信の間隔の判定は、
+ * サーバーが返す途切れの一覧（/readings/gaps）で行う（受信の全件は読まない）。
  *
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "TargetStrip" のときに出す。
  * 【引数（props）】widget = このウィジェット（センサーの ID と設定を持つ）。WidgetCard が渡す。
  */
-import { LIVE_CHART_INTERVAL_MS, useDownsampledReadings, useReadingTimes, useSensors } from "../../hooks/queries";
+import { LIVE_CHART_INTERVAL_MS, useDownsampledReadings, useReceiptGaps, useSensors } from "../../hooks/queries";
 import { useLiveNow } from "../../hooks/useLiveNow";
 import { useWidgetRange } from "../../hooks/useWidgetRange";
 import { graphSensorIds } from "../../lib/graph-config";
@@ -133,29 +134,48 @@ function CountRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProp
   );
 }
 
-/**
- * 1 回の取得で読む最大件数（API の上限）。受信が多くて上限に達したときは、古い側を「対象外」にする。
- * 20000 件は、5 秒間隔のセンサーの 24 時間分（17,280 件）が入る数（1 万件では約 14 時間で切れていた）
- */
-const MAX_READINGS = 20000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** 受信間隔の判定（受信の確認）。前回の受信から上限を超えて受信が無い時間にかかるマスを赤にする。 */
 function IntervalRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProps) {
   const fetchRange = intervalFetchRange(window, settings.maxGapSeconds);
-  const { data, isError, refetch } = useReadingTimes(sensorId, fetchRange, MAX_READINGS, LIVE_CHART_INTERVAL_MS);
+  // 途切れの一覧（サーバーで判定）と、マスごとの受信回数（間引き API の件数）
+  const gapsQuery = useReceiptGaps(sensorId, fetchRange, settings.maxGapSeconds, LIVE_CHART_INTERVAL_MS);
+  const countsQuery = useDownsampledReadings(
+    sensorId,
+    { from: window.from, to: window.to },
+    window.bucketCount,
+    true,
+    LIVE_CHART_INTERVAL_MS,
+  );
   const name = sensor?.name ?? sensorId;
-  if (!data && isError) {
-    return <ErrorNotice message={`「${name}」の測定値を取得できませんでした。`} onRetry={() => void refetch()} />;
+  if ((!gapsQuery.data && gapsQuery.isError) || (!countsQuery.data && countsQuery.isError)) {
+    const retry = () => {
+      void gapsQuery.refetch();
+      void countsQuery.refetch();
+    };
+    return <ErrorNotice message={`「${name}」の測定値を取得できませんでした。`} onRetry={retry} />;
   }
-  if (!data) return <p className="text-sm text-gray-500">{name} 読み込み中...</p>;
+  if (!gapsQuery.data || !countsQuery.data) return <p className="text-sm text-gray-500">{name} 読み込み中...</p>;
 
-  const times = data.readings.map((r) => new Date(r.recordedAt).getTime());
-  // 取得は新しい順。上限に達したときは、古い側が欠けているので、読めた最も古い受信より前は判定しない
-  // 新しい順なので、末尾がいちばん古い（2 万件を Math.min の引数に広げない）
-  const truncatedFrom = data.readings.length >= MAX_READINGS ? times[times.length - 1] : null;
+  const { gaps, lastAt, truncated } = gapsQuery.data;
+  const receipts = {
+    gaps: gaps.map((g) => [new Date(g.start).getTime(), new Date(g.end).getTime()] as const),
+    lastMs: lastAt ? new Date(lastAt).getTime() : null,
+    // 途切れが多すぎて古い側が省かれたときは、返ってきたいちばん古い途切れより前を判定しない
+    truncatedFromMs: truncated && gaps.length > 0 ? new Date(gaps[0].start).getTime() : null,
+  };
   const createdAtMs = sensor ? new Date(sensor.createdAt).getTime() : null;
-  const cells = buildIntervalCells(times, window, nowMs, settings, widget.config, createdAtMs, fetchRange.from, truncatedFrom);
+  const cells = buildIntervalCells(
+    receipts,
+    countsQuery.data.buckets,
+    window,
+    nowMs,
+    settings,
+    widget.config,
+    createdAtMs,
+    fetchRange.from,
+  );
   return (
     <StripRowView
       name={name}

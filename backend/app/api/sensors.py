@@ -42,6 +42,8 @@ from app.schemas import (
     DownsampledReadings,
     ReadingAggregate,
     ReadingListResponse,
+    ReceiptGap,
+    ReceiptGaps,
     SensorCreate,
     SensorRead,
     SensorUpdate,
@@ -373,6 +375,40 @@ async def get_sensor_readings_downsampled(
     series = await readings_query.downsample(session, sensor_id, from_, to, buckets)
     # モデルを経由せず JSON を直接作る（理由は app/bucket_series.py）
     return Response(content=series_json(series), media_type="application/json")
+
+
+@router.get("/{sensor_id}/readings/gaps", response_model=ReceiptGaps)
+async def get_sensor_receipt_gaps(
+    sensor_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    workspace_id: Annotated[UUID | None, Depends(get_current_workspace_id)],
+    from_: AwareDatetime = Query(..., alias="from"),
+    to: AwareDatetime = Query(...),
+    min_gap_seconds: float = Query(..., gt=0, le=86400),
+) -> Response:
+    """受信の帯（間隔の判定）用。from〜to の受信の途切れだけを返す（受信の全件は返さない）。
+
+    前の受信（範囲の始めを含む）から min_gap_seconds を超えて次の受信が無かった所が、途切れ。
+    例: GET …/readings/gaps?from=…&to=…&min_gap_seconds=90
+        → {"gaps": [{"start": "…T12:03:10Z", "end": "…T12:05:14Z"}],
+           "lastAt": "…T21:09:59Z", "truncated": false}
+    """
+    if to <= from_:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="to must be after from"
+        )
+    await _get_active_sensor(session, sensor_id, workspace_id)
+
+    gaps, last_at, truncated = await readings_query.receipt_gaps(
+        session, sensor_id, from_, to, min_gap_seconds
+    )
+    return json_response(
+        ReceiptGaps(
+            gaps=[ReceiptGap(start=start, end=end) for start, end in gaps],
+            last_at=last_at,
+            truncated=truncated,
+        )
+    )
 
 
 async def _visible_sensor_ids(

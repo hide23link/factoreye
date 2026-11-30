@@ -22,6 +22,7 @@ import {
   fetchMigrationStatus,
   fetchDisplaySettings,
   fetchNotificationSettings,
+  fetchReceiptGaps,
   fetchRuntimeSettings,
   fetchSensorReadings,
   fetchSensorReadingsAggregate,
@@ -120,25 +121,25 @@ export const useSensorReadings = (
 };
 
 /**
- * 期間内の測定値の時刻だけを使う取得（達成ストリップの「受信間隔」判定用。値は使わない）。
- * 新しい順に limit 件まで。上限に達したときは、古い側が欠けている（呼び出し側が判定する）。
+ * 受信の途切れの取得（達成ストリップの「受信間隔」判定用）。サーバーが途切れだけを返すので、
+ * 送信間隔が短くても期間が長くても、件数の上限で切れない。
  * queryKey は秒単位に丸める（時刻が少しずつ進んでも、同じ範囲の取得を重ねないため）。
  */
-export const useReadingTimes = (
+export const useReceiptGaps = (
   sensorId: string | null,
   range: { from: number; to: number },
-  limit: number,
+  minGapSeconds: number,
   intervalMs: number = LIVE_CHART_INTERVAL_MS,
 ) => {
   const refreshChoice = useRefreshStore((s) => s.choice);
   return useQuery({
-    queryKey: ["reading-times", sensorId, Math.round(range.from / 1000), Math.round(range.to / 1000), limit],
+    queryKey: ["receipt-gaps", sensorId, Math.round(range.from / 1000), Math.round(range.to / 1000), minGapSeconds],
     queryFn: () =>
-      fetchSensorReadings(
+      fetchReceiptGaps(
         sensorId as string,
         new Date(range.from).toISOString(),
-        limit,
         new Date(range.to).toISOString(),
+        minGapSeconds,
       ),
     enabled: sensorId !== null,
     refetchInterval: resolveRefetchMs(refreshChoice, intervalMs),

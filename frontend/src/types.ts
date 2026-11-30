@@ -106,6 +106,17 @@ export interface DisplaySettings {
 }
 
 /** 測定値1件（時刻と値）。 */
+/**
+ * 受信の途切れの一覧（GET /api/sensors/{id}/readings/gaps）。受信の帯の「間隔」判定に使う。
+ * gaps は古い順。start = 途切れる前の最後の受信（範囲の始めのこともある）、end = 次の受信。
+ * lastAt = 範囲内の最後の受信（無ければ null）。truncated = 途切れが多すぎて古い側を省いた。
+ */
+export interface ReceiptGaps {
+  gaps: Array<{ start: string; end: string }>;
+  lastAt: string | null;
+  truncated: boolean;
+}
+
 export interface Reading {
   sensorId: string;
   value: number;
