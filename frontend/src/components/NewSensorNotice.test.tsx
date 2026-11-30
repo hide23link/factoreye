@@ -10,6 +10,7 @@ import { NewSensorNotice } from "./NewSensorNotice";
 vi.mock("../lib/api", () => ({
   fetchSensors: vi.fn(),
   fetchSensorReadings: vi.fn(),
+  fetchSensorReadingsDownsampled: vi.fn(),
   fetchDashboard: vi.fn(),
   fetchDashboards: vi.fn(),
   createDashboard: vi.fn(),
@@ -29,6 +30,7 @@ beforeEach(() => {
   useUiStore.setState({ selectedDashboardId: null, kiosk: false });
   useAuthStore.setState({ me: null, impersonation: null });
   vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
+  vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 300, buckets: [] });
   vi.mocked(api.fetchDashboard).mockResolvedValue({ id: "d1", widgets: [] } as never);
 });
 
@@ -88,9 +90,9 @@ describe("NewSensorNotice", () => {
   it("値が届いているセンサーは「最初のデータが届きました」", async () => {
     window.localStorage.setItem(KEY, JSON.stringify(["a"]));
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("a", "A"), sensor("b", "ENV-07")]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
-      readings: [{ sensorId: "b", value: 1, recordedAt: "2026-01-01T00:00:00Z" }],
-      total: 1,
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
+      bucketSeconds: 300,
+      buckets: [{ start: new Date(Date.now() - 60_000).toISOString(), min: 1, avg: 1, max: 1, count: 1 }],
     });
     renderWithQueryClient(<NewSensorNotice />);
     expect(await screen.findByText("新しい機器『ENV-07』から最初のデータが届きました")).toBeTruthy();

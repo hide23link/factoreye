@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hourlyTrend, tapeRange, tapeTicks } from "./tape-gauge";
 
-const at = (minutesAgo: number, value: number) => ({ value, recordedAt: new Date(Date.UTC(2026, 10, 18, 1, 0) - minutesAgo * 60_000).toISOString() });
+const bucketAt = (minutesAgo: number, avg: number) => ({ avg, start: new Date(Date.UTC(2026, 10, 18, 1, 0) - minutesAgo * 60_000).toISOString() });
 
 describe("tapeTicks（目盛り）", () => {
   it("両端を必ず入れ、間は範囲の中の切りのよい値", () => {
@@ -42,12 +42,12 @@ describe("tapeRange（目盛りの範囲）", () => {
 });
 
 describe("hourlyTrend（1 時間あたりの変化）", () => {
-  it("新しい順の測定値から、1 時間あたりの変化を求める", () => {
+  it("古い順の区間の平均から、1 時間あたりの変化を求める", () => {
     // 60 分で 20.0 → 21.0（+1.0/h）
-    expect(hourlyTrend([at(0, 21), at(30, 20.5), at(60, 20)])).toBeCloseTo(1.0);
+    expect(hourlyTrend([bucketAt(60, 20), bucketAt(30, 20.5), bucketAt(0, 21)])).toBeCloseTo(1.0);
   });
-  it("間が 20 分未満・1 件だけなら null", () => {
-    expect(hourlyTrend([at(0, 21), at(10, 20)])).toBeNull();
-    expect(hourlyTrend([at(0, 21)])).toBeNull();
+  it("間が 20 分未満・区間が 1 つだけなら null", () => {
+    expect(hourlyTrend([bucketAt(10, 20), bucketAt(0, 21)])).toBeNull();
+    expect(hourlyTrend([bucketAt(0, 21)])).toBeNull();
   });
 });

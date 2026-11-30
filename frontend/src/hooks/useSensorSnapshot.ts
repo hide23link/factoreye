@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { fetchSensorReadings, fetchSensorReadingsAggregate } from "../lib/api";
 import { classifySeverity } from "../lib/severity";
+import { useSparkline } from "./useSparkline";
 import { guessSensorKind, type SensorKind } from "../lib/sensor-kind";
 import type { Sensor } from "../types";
 
@@ -32,18 +33,19 @@ export interface SensorSnapshot {
   shown: string;
   /** 状態の点の色（Tailwind のクラス） */
   dotClass: string;
-  /** 古い順の測定値（推移線用） */
+  /** 推移線の値（直近 6 時間の区間の平均、古い順） */
   series: number[];
 }
 
 /** enabled が false のあいだは取得しない（画面に見えていない行で、通信を増やさないため） */
 export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnapshot {
   const kind = guessSensorKind(sensor);
+  // 今の値は最新の 1 件。推移線は、直近 6 時間を 36 区間に分けた平均（送信の間隔が短くても 6 時間を描く）
   const { data } = useQuery({
     queryKey: ["sensor-snapshot-readings", sensor.id],
     queryFn: () => {
       const from = new Date(Date.now() - SPARK_HOURS * 60 * 60 * 1000).toISOString();
-      return fetchSensorReadings(sensor.id, from, SPARK_POINTS);
+      return fetchSensorReadings(sensor.id, from, 1);
     },
     enabled,
     staleTime: SNAPSHOT_STALE_MS,
@@ -58,9 +60,8 @@ export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnaps
     refetchInterval: enabled ? SNAPSHOT_REFRESH_MS : false,
   });
 
-  const newestFirst = data?.readings ?? [];
-  const latest = newestFirst[0]?.value;
-  const series = [...newestFirst].reverse().map((r) => r.value);
+  const { values: series } = useSparkline(enabled ? sensor.id : null, SPARK_HOURS, SPARK_POINTS, SNAPSHOT_REFRESH_MS);
+  const latest = data?.readings[0]?.value;
 
   const shown =
     kind === "count"

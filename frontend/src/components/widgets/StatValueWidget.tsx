@@ -8,6 +8,7 @@
 import { Line, LineChart, ResponsiveContainer } from "recharts";
 
 import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useSparkline } from "../../hooks/useSparkline";
 import { guessSensorKind } from "../../lib/sensor-kind";
 import { classifySeverity, type Severity } from "../../lib/severity";
 import type { Widget } from "../../types";
@@ -22,6 +23,9 @@ const SEVERITY_STYLE: Record<Severity, { bg: string; text: string; accent: strin
   normal: { bg: "bg-gray-50", text: "text-gray-900", accent: "rgb(var(--blue-600))", label: "" },
 };
 
+// 推移線の点の数（期間をこの数の区間に分けた平均）
+const SPARK_POINTS = 60;
+
 // Grafanaの「Stat」パネルを参考にした、最新値を大きく表示するウィジェット。
 // センサーのしきい値に応じて色が変わり、下部に直近の推移（スパークライン）を表示する
 /** 最新値のウィジェット。最新の測定値（新しい順の先頭）を表示する。 */
@@ -30,7 +34,9 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
   // 0 以下（空欄のまま保存された古い設定など）は、既定の 1 時間として扱う
   const configuredHours = widget.config.timeRangeHours;
   const hours = configuredHours !== undefined && configuredHours > 0 ? configuredHours : 1;
-  const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, hours);
+  // 今の値は最新の 1 件、推移線は期間を 60 区間に分けた平均（送信の間隔が短くても、期間の全体を描く）
+  const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, hours, 1);
+  const spark = useSparkline(widget.sensorId ?? null, hours, SPARK_POINTS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
 
   if (!widget.sensorId) {
@@ -48,7 +54,7 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
   const decimals = widget.config.decimals ?? 1;
   const severity = latest ? classifySeverity(latest.value, sensor) : "normal";
   const style = SEVERITY_STYLE[severity];
-  const sparklineData = [...data.readings].reverse().map((r) => ({ value: r.value }));
+  const sparklineData = spark.values.map((value) => ({ value }));
 
   return (
     <div

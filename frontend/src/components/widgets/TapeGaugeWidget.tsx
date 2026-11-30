@@ -11,14 +11,15 @@
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  */
 import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useSparkline } from "../../hooks/useSparkline";
 import { gaugeFraction, gaugeZones } from "../../lib/gauge";
 import { classifySeverity, type Severity } from "../../lib/severity";
 import { hourlyTrend, tapeRange, tapeTicks } from "../../lib/tape-gauge";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 
-// 直近 1 時間の測定値を取る件数の上限（1 時間の変化に使う。新しい順）
-const TREND_READINGS = 200;
+// 1 時間の変化に使う区間の数（直近 1 時間を 5 分ずつ）
+const TREND_BUCKETS = 12;
 
 // 最後の受信がこれより古いと「受信なし」とみなす（全体監視の札と同じ 15 分）
 const STALE_MS = 15 * 60_000;
@@ -33,7 +34,9 @@ function formatTickValue(value: number): string {
 
 export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   const { data: sensors } = useSensors();
-  const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, TREND_READINGS);
+  // 今の値は最新の 1 件。1 時間の変化は区間の平均（送信の間隔が短くても出る）
+  const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, 1);
+  const trendSeries = useSparkline(widget.sensorId ?? null, 1, TREND_BUCKETS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
 
   if (!widget.sensorId) return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
@@ -48,7 +51,7 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   const color = SEVERITY_COLOR[severity];
   // 最後の受信が 15 分より古ければ「受信なし」（値は最後の値のまま出す）
   const stale = data.readings[0] !== undefined && Date.now() - new Date(data.readings[0].recordedAt).getTime() > STALE_MS;
-  const trend = latest === undefined ? null : hourlyTrend(data.readings);
+  const trend = latest === undefined ? null : hourlyTrend(trendSeries.buckets);
   const pointer = latest === undefined ? null : gaugeFraction(latest, range);
   const percent = (fraction: number) => `${fraction * 100}%`;
   const limits = [sensor.thresholdMinCritical, sensor.thresholdMinWarning, sensor.thresholdMaxWarning, sensor.thresholdMaxCritical].filter(
