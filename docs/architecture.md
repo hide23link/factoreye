@@ -86,6 +86,7 @@ flowchart LR
 | GET | `/api/sensors/{id}/readings/downsampled` | グラフ用の間引き（`buckets` 既定 500・上限 1000） |
 | POST | `/api/sensors/readings/downsampled` | 間引きを複数センサー分まとめて取る（本文 `{"items": [{"sensorId", "from", "to", "buckets"}, …]}`、1 回 50 件まで。件ごとに `status` と結果を返し、1 件の失敗で全体を失敗にしない）。画面のグラフはこちらを使う（§8 グラフの時間操作） |
 | GET | `/api/sensors/{id}/readings/aggregate` | 期間の合計と件数 |
+| GET | `/api/sensors/{id}/readings/gaps` | 受信の途切れだけ（`from` / `to` / `min_gap_seconds`）。前の受信（範囲の始めを含む）から指定秒を超えて次が無かった所を `{"gaps": [{"start", "end"}], "lastAt", "truncated"}` で返す。5000 を超えたら新しい側だけ。まとめた行は 1 分の始めと最後の受信を受信とみなす。受信の帯の間隔の判定が使う |
 | GET | `/api/sensors/latest` | 全センサーの最新の測定値を 1 件ずつ（受信の無いセンサーは含めない。全体監視の画面が使う）。`?before=<ISO 時刻>` を付けると、その時刻以前でいちばん新しい値（1 時間前の値を 1 回で取り、「1 時間の変化」に使う） |
 | GET | `/api/readings` | 全センサーの直近測定値 |
 | GET | `/api/alarms` | 一覧（`status` / `sensor_id` / `limit` / `offset`） |
@@ -301,7 +302,7 @@ Zapier・Make・n8n などへ JSON を `POST` する。タイムアウト 10 秒
 
 **TargetStrip**: センサーごとに 1 行。一定の間隔（1・5・10 分）を 1 マスにした帯。
 - `stripJudge: "count"`（既定）: マスの合計が目標以上なら緑
-- `stripJudge: "interval"`: 受信の途切れが `stripMaxGapSeconds`（既定 90 秒）を超えたら赤（ハートビート確認用）
+- `stripJudge: "interval"`: 受信の途切れが `stripMaxGapSeconds`（既定 90 秒）を超えたら赤（ハートビート確認用）。途切れの判定はサーバー（`readings/gaps`）で行い、マスの受信回数は間引きの件数を使う。受信の全件は読まないので、5 秒間隔で 7 日・30 日でも件数の上限で切れない
 - ほかの設定: `stripBucketMinutes`・`stripHourlyTarget`・`stripWorkOnly`・`stripTolerant`
 
 ### セットアップガイド

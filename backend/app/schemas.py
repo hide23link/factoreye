@@ -287,6 +287,29 @@ class ReadingAggregate(CamelModel):
     count: int
 
 
+class ReceiptGap(CamelModel):
+    """受信の途切れ 1 つ。
+
+    start は途切れる前の最後の受信（範囲の始めのこともある）、end は次の受信。
+    """
+
+    start: datetime
+    end: datetime
+
+
+class ReceiptGaps(CamelModel):
+    """受信の途切れの一覧（受信の帯の「間隔」判定用）。間隔が min_gap_seconds を超えたところだけ。
+
+    gaps は古い順。last_at は範囲内の最後の受信（無ければ None）。
+    truncated が True のときは、途切れが多すぎて古い側を省いている（gaps のいちばん古い start より
+    前は分からない）。
+    """
+
+    gaps: list[ReceiptGap]
+    last_at: datetime | None
+    truncated: bool
+
+
 class DownsampledBucket(CamelModel):
     """間引きの 1 区間。start から bucketSeconds の間の測定値の最小・平均・最大と件数。"""
 

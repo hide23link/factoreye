@@ -219,8 +219,33 @@ describe("buildIntervalCells（受信の間隔）", () => {
     for (let t = from + offsetSec * SEC; t < to; t += 60 * SEC) out.push(t);
     return out;
   };
+  // サーバー（/readings/gaps）と同じ判定で、受信の時刻から途切れの一覧を作る（範囲の始めも受信とみなす）
+  const receiptsOf = (times: number[], truncatedFrom: number | null) => {
+    const sorted = [...times].sort((a, b) => a - b);
+    const gaps: Array<[number, number]> = [];
+    let previous = truncatedFrom ?? fetchFrom;
+    for (const t of sorted) {
+      if (t - previous > 90 * SEC) gaps.push([previous, t]);
+      previous = t;
+    }
+    return { gaps, lastMs: sorted.length > 0 ? sorted[sorted.length - 1] : null, truncatedFromMs: truncatedFrom };
+  };
+  // 間引き API と同じ区切りで、マスごとの受信回数を作る
+  const bucketsOf = (times: number[]) => {
+    const counts = new Map<number, number>();
+    for (const t of times) {
+      if (t < window.from || t >= window.to) continue;
+      const index = Math.floor((t - window.from) / window.bucketMs);
+      counts.set(index, (counts.get(index) ?? 0) + 1);
+    }
+    return [...counts].map(([index, count]) => ({
+      start: new Date(window.from + index * window.bucketMs).toISOString(),
+      avg: 1,
+      count,
+    }));
+  };
   const build = (times: number[], createdAt: number | null = null, truncatedFrom: number | null = null) =>
-    buildIntervalCells(times, window, NOW, settings, {}, createdAt, fetchFrom, truncatedFrom);
+    buildIntervalCells(receiptsOf(times, truncatedFrom), bucketsOf(times), window, NOW, settings, {}, createdAt, fetchFrom);
 
   it("60 秒おきなら全部緑（分の境目をまたいでも、赤にならない）", () => {
     // 分の境目 xx:59.2 と xx:00.2 が交互に来る（実機の atom04 と同じ形）。間隔は 59〜61 秒
@@ -270,7 +295,7 @@ describe("buildIntervalCells（受信の間隔）", () => {
     expect(cells[40].state).toBe("short");
   });
 
-  it("件数の上限で古い側が欠けたときは、読めた最も古い受信より前を対象外にする", () => {
+  it("途切れが多すぎて古い側が省かれたときは、分かっている時刻より前を対象外にする", () => {
     const times = every60(window.from + 20 * MIN, NOW);
     const cells = build(times, null, times[0]);
     expect(cells[5].state).toBe("off");

@@ -62,7 +62,7 @@ export function formatUpdatedAt(ms: number): string {
 }
 
 // 更新の対象にする取得（queryKey の先頭の名前）。ウィジェットが測定値を取るものだけ
-const WIDGET_QUERY_KEYS = ["readings", "readings-downsampled", "reading-times", "readings-aggregate"];
+const WIDGET_QUERY_KEYS = ["readings", "readings-downsampled", "receipt-gaps", "readings-aggregate"];
 
 /** この queryKey が、画面の「更新」の対象（ウィジェットの測定値の取得）か。⟳ と最終更新時刻が使う */
 export function isWidgetQueryKey(queryKey: readonly unknown[]): boolean {

@@ -21,7 +21,7 @@ OSS 版で READINGS_ROLLUP_DAYS を設定すると、古い 1 秒ごとの測定
 1 つの SQL で（同じ時点の状態で）読む（_FAST_SOURCES_SQL）。範囲の端は、生の行から読むので正確
 （まとめ済みの古い分だけは、1 分の粒度の誤差）。印が無いとき・設定が 0 のときは、従来どおり。
 
-【誰が使うか】app/api/sensors.py（readings・aggregate・downsampled・latest）。
+【誰が使うか】app/api/sensors.py（readings・aggregate・downsampled・gaps・latest）。
 """
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -750,3 +750,81 @@ async def latest_values(
                 ReadingRead(sensor_id=sensor_id, value=rolled_value, recorded_at=rolled_at)
             )
     return readings
+
+
+# 受信の途切れを返す最大の数。これを超えたら、新しい側だけ返す（応答が大きくなりすぎないため）
+MAX_RECEIPT_GAPS = 5000
+
+# 受信の時刻（生の行 ＋ まとめた行）を時刻順に並べ、前の受信との差が :gap 秒を超えたところを拾う。
+# まとめた行（OSS 版の古い分）は、1 分の始めと最後の受信（last_at）の 2 点を受信とみなす
+# （1 分の中の細かい途切れは分からない）。範囲の始め（:lo）も「受信があった」点として入れる
+# （最後の受信には数えない）。1 つの文で読むので、生の行とまとめた行を二重に数えない。
+_RECEIPT_GAPS_SQL = """
+WITH t AS (
+    SELECT recorded_at AS at FROM readings
+     WHERE sensor_id = :sid AND recorded_at >= :lo AND recorded_at <= :hi
+    UNION ALL
+    SELECT bucket_start FROM readings_rollup
+     WHERE sensor_id = :sid AND bucket_start >= :lo AND bucket_start <= :hi
+    UNION ALL
+    -- last_at に索引は無いので、主キー（sensor_id, bucket_start）で絞ってから見る
+    -- （last_at はその分の中にあるので、分の始めを 1 分前まで広げれば取りこぼさない）
+    SELECT last_at FROM readings_rollup
+     WHERE sensor_id = :sid
+       AND bucket_start >= CAST(:lo AS timestamptz) - interval '1 minute' AND bucket_start <= :hi
+       AND last_at >= :lo AND last_at <= :hi
+    UNION ALL
+    SELECT CAST(:lo AS timestamptz)
+), g AS (
+    SELECT lag(at) OVER (ORDER BY at) AS prev, at FROM t
+)
+SELECT 'gap' AS kind, prev, at FROM (
+    SELECT prev, at FROM g
+     WHERE at - prev > make_interval(secs => CAST(:gap AS double precision))
+     ORDER BY at DESC LIMIT :lim
+) gaps
+UNION ALL
+-- 最後の受信は、索引から 1 件ずつ取る（t をもう一度なめない）。GREATEST は NULL を無視する
+SELECT 'last', NULL, GREATEST(
+    (SELECT max(recorded_at) FROM readings
+      WHERE sensor_id = :sid AND recorded_at >= :lo AND recorded_at <= :hi),
+    (SELECT max(last_at) FROM readings_rollup
+      WHERE sensor_id = :sid
+        AND bucket_start >= CAST(:lo AS timestamptz) - interval '1 minute'
+        AND bucket_start <= :hi AND last_at >= :lo AND last_at <= :hi)
+)
+"""
+
+
+async def receipt_gaps(
+    session: AsyncSession,
+    sensor_id: UUID,
+    from_: datetime,
+    to: datetime,
+    min_gap_seconds: float,
+) -> tuple[list[tuple[datetime, datetime]], datetime | None, bool]:
+    """受信の途切れ（前の受信から min_gap_seconds を超えて次の受信が無かった所）を、古い順に返す。
+
+    戻り値: (途切れの一覧 [(途切れる前の受信, 次の受信), …], 範囲内の最後の受信, 省いたか)
+    例: 60 秒おきの受信が 10:00:00 のあと 10:03:00 まで無い、min_gap_seconds=90
+        → ([(10:00:00, 10:03:00)], 最後の受信, False)
+    受信の全件を返さないので、7 日・30 日の範囲でも応答は小さい。
+    """
+    rows = (
+        await session.execute(
+            text(_RECEIPT_GAPS_SQL),
+            {
+                "sid": sensor_id,
+                "lo": from_,
+                "hi": to,
+                "gap": min_gap_seconds,
+                "lim": MAX_RECEIPT_GAPS + 1,
+            },
+        )
+    ).all()
+    gaps = sorted((row.prev, row.at) for row in rows if row.kind == "gap")
+    last_at = next((row.at for row in rows if row.kind == "last"), None)
+    truncated = len(gaps) > MAX_RECEIPT_GAPS
+    if truncated:
+        gaps = gaps[-MAX_RECEIPT_GAPS:]
+    return gaps, last_at, truncated

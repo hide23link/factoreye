@@ -25,6 +25,7 @@ import type {
   PasskeyBegin,
   PasskeyItem,
   Reading,
+  ReceiptGaps,
   RuntimeSettings,
   ReadingAggregate,
   RegisterBegin,
@@ -399,6 +400,12 @@ const fetchDownsampledBatched = createDownsampleBatcher({
   fetchOne: fetchDownsampledOne,
   fetchMany: fetchDownsampledMany,
 });
+
+/** 受信の途切れだけを読む（受信の帯の「間隔」判定用。受信の全件は読まないので、7 日・30 日でも軽い） */
+export const fetchReceiptGaps = (sensorId: string, from: string, to: string, minGapSeconds: number) => {
+  const params = new URLSearchParams({ from, to, min_gap_seconds: String(minGapSeconds) });
+  return request<ReceiptGaps>(`/api/sensors/${sensorId}/readings/gaps?${params.toString()}`);
+};
 
 export const fetchSensorReadingsDownsampled = (
   sensorId: string,

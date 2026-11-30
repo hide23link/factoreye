@@ -9,7 +9,7 @@ import { TargetStripWidget } from "./TargetStripWidget";
 vi.mock("../../lib/api", () => ({
   fetchSensors: vi.fn(),
   fetchSensorReadingsDownsampled: vi.fn(),
-  fetchSensorReadings: vi.fn(),
+  fetchReceiptGaps: vi.fn(),
 }));
 
 // 現在時刻は 2024-01-01 12:07:30（ローカル）に固定する
@@ -146,17 +146,18 @@ describe("TargetStripWidget", () => {
     expect(strip.children).toHaveLength(stripWindow({ from: NOW - 60 * MIN, to: NOW }, 1).bucketCount);
   });
 
-  it("受信の間隔: 60 秒おきなら緑、1 回抜ければ赤（分の境目でも赤にならない）", async () => {
-    // 表示の始めより前から、60 秒おきに受信。途中で 1 回抜ける（141 秒の間隔）
-    const fetchFrom = W1.from - 5 * MIN;
-    const received: number[] = [];
-    for (let t = fetchFrom + 59000; t < NOW; t += 60000) received.push(t);
-    const cutAt = received[Math.floor(received.length / 2)];
-    const readings = received
-      .filter((t) => !(t > cutAt && t < cutAt + 120000))
-      .map((t) => ({ sensorId: "s1", value: 1, recordedAt: new Date(t).toISOString() }))
-      .reverse(); // API は新しい順
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings, total: readings.length });
+  it("受信の間隔: サーバーが返した途切れにかかるマスだけ赤（受信の全件は読まない）", async () => {
+    // 60 秒おきに受信し、途中で 1 回抜ける（cutAt のあと 180 秒あく）
+    const cutAt = W1.from + 60 * MIN + 10000;
+    vi.mocked(api.fetchReceiptGaps).mockResolvedValue({
+      gaps: [{ start: new Date(cutAt).toISOString(), end: new Date(cutAt + 180000).toISOString() }],
+      lastAt: new Date(NOW - 20000).toISOString(),
+      truncated: false,
+    });
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
+      bucketSeconds: 60,
+      buckets: Array.from({ length: W1.bucketCount }, (_, i) => bucket(i, 1)),
+    });
     renderWithQueryClient(
       <TargetStripWidget widget={widget({ stripJudge: "interval", stripMaxGapSeconds: 90 })} />,
     );
@@ -164,13 +165,16 @@ describe("TargetStripWidget", () => {
     const strip = await screen.findByRole("img", { name: /atom01-heartbeat: 表示期間/ });
     const cells = Array.from(strip.children);
     expect(cells).toHaveLength(W1.bucketCount);
+    // 途切れた時間 = 表示の始めから [61 分 40 秒, 63 分 10 秒)。61・62・63 分目の 3 マスにかかる
     const reds = cells.filter((c) => c.className.includes("bg-red-400"));
-    expect(reds.length).toBeGreaterThanOrEqual(1);
-    expect(reds.length).toBeLessThanOrEqual(3);
+    expect(reds).toHaveLength(3);
+    expect(cells.indexOf(reds[0])).toBe(61);
     expect(cells.filter((c) => c.className.includes("bg-green-500")).length).toBe(cells.length - reds.length);
     expect(screen.getByText(/前回の受信から 90 秒以内に次の受信があれば緑/)).toBeInTheDocument();
-    // 判定は件数の API（間引き）ではなく、受信の時刻で行う
-    expect(api.fetchSensorReadingsDownsampled).not.toHaveBeenCalled();
+    // 途切れは表示の始めより少し前から、最大間隔の秒数で頼む
+    const [sensorId, , , minGap] = vi.mocked(api.fetchReceiptGaps).mock.calls[0];
+    expect(sensorId).toBe("s1");
+    expect(minGap).toBe(90);
   });
 
   it("取得に失敗したら再試行を出す", async () => {
