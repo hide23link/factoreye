@@ -10,6 +10,7 @@ import { fetchSensorReadings, fetchSensorReadingsAggregate } from "../lib/api";
 import { classifySeverity } from "../lib/severity";
 import { guessSensorKind, type SensorKind } from "../lib/sensor-kind";
 import type { Sensor } from "../types";
+import { useSparkline } from "./useSparkline";
 
 /** 今日の 0 時（ローカル）を、ISO 文字列で返す（本日の累計の起点） */
 function startOfToday(): string {
@@ -32,18 +33,19 @@ export interface SensorSnapshot {
   shown: string;
   /** 状態の点の色（Tailwind のクラス） */
   dotClass: string;
-  /** 古い順の測定値（推移線用） */
+  /** 推移線の値（直近 6 時間の区間の平均。生産数は区間の合計。古い順） */
   series: number[];
 }
 
 /** enabled が false のあいだは取得しない（画面に見えていない行で、通信を増やさないため） */
 export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnapshot {
   const kind = guessSensorKind(sensor);
+  // 今の値は最新の 1 件。推移線は、直近 6 時間を 36 区間に分けた平均（送信の間隔が短くても 6 時間を描く）
   const { data } = useQuery({
     queryKey: ["sensor-snapshot-readings", sensor.id],
     queryFn: () => {
       const from = new Date(Date.now() - SPARK_HOURS * 60 * 60 * 1000).toISOString();
-      return fetchSensorReadings(sensor.id, from, SPARK_POINTS);
+      return fetchSensorReadings(sensor.id, from, 1);
     },
     enabled,
     staleTime: SNAPSHOT_STALE_MS,
@@ -58,9 +60,10 @@ export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnaps
     refetchInterval: enabled ? SNAPSHOT_REFRESH_MS : false,
   });
 
-  const newestFirst = data?.readings ?? [];
-  const latest = newestFirst[0]?.value;
-  const series = [...newestFirst].reverse().map((r) => r.value);
+  const spark = useSparkline(enabled ? sensor.id : null, SPARK_HOURS, SPARK_POINTS, SNAPSHOT_REFRESH_MS);
+  // 生産数は、区間の合計（平均 × 件数 ＝ その 10 分に作った数）。送信の間隔が揺れても、生産のペースどおりの線になる
+  const series = kind === "count" ? spark.buckets.map((b) => b.avg * b.count) : spark.values;
+  const latest = data?.readings[0]?.value;
 
   const shown =
     kind === "count"

@@ -3,11 +3,11 @@
  *
  * - 目盛りの範囲と色の帯は、ゲージ（lib/gauge.ts）と同じ決め方
  * - 目盛りの数字は、範囲を切りのよい間隔で区切る（lib/trend-stack.ts の niceScale と同じ考え方）
- * - 1 時間の変化は、直近 1 時間の測定値から求める
+ * - 1 時間の変化は、直近 1 時間を区間に分けた平均（間引き API）から求める
  *
  * 【誰が使うか】components/widgets/TapeGaugeWidget.tsx。
  */
-import type { Reading, Sensor, WidgetConfig } from "../types";
+import type { Sensor, WidgetConfig } from "../types";
 import type { GaugeRange } from "./gauge";
 import { niceScale } from "./trend-stack";
 
@@ -71,14 +71,17 @@ export function tapeTicks(range: GaugeRange, maxTicks = 4): TapeTick[] {
 }
 
 /**
- * 1 時間あたりの変化（単位/時）。測定値は新しい順（先頭が最新）。
- * 20 分未満しか間が無い・測定値が 2 件未満のときは null（変化は出さない）。
+ * 1 時間あたりの変化（単位/時）。区間の平均は古い順（間引き API の区間。測定値が無い区間は含まない）。
+ * いちばん古い区間と新しい区間の平均の差を、区間の始まりの間の時間で割る。
+ * 例: 5 分ずつの区間で、12:00 の平均 20.0・12:55 の平均 21.1 → 1.1 ÷ 55 分 → +1.2/h
+ * 間が 20 分未満・区間が 2 つ未満のときは null（変化は出さない）。
+ * 生の測定値の件数で決めないので、送信の間隔が短い（1 秒・5 秒）センサーでも出る。
  */
-export function hourlyTrend(readingsNewestFirst: ReadonlyArray<Pick<Reading, "value" | "recordedAt">>): number | null {
-  if (readingsNewestFirst.length < 2) return null;
-  const newest = readingsNewestFirst[0];
-  const oldest = readingsNewestFirst[readingsNewestFirst.length - 1];
-  const span = new Date(newest.recordedAt).getTime() - new Date(oldest.recordedAt).getTime();
+export function hourlyTrend(bucketsOldestFirst: ReadonlyArray<{ start: string; avg: number }>): number | null {
+  if (bucketsOldestFirst.length < 2) return null;
+  const oldest = bucketsOldestFirst[0];
+  const newest = bucketsOldestFirst[bucketsOldestFirst.length - 1];
+  const span = new Date(newest.start).getTime() - new Date(oldest.start).getTime();
   if (span < MIN_TREND_SPAN_MS) return null;
-  return ((newest.value - oldest.value) / span) * 3_600_000;
+  return ((newest.avg - oldest.avg) / span) * 3_600_000;
 }

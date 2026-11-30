@@ -148,7 +148,8 @@ describe("DashboardLinkView の期間（全グラフ共通・保存しない）"
         await vi.advanceTimersByTimeAsync(0);
       });
       const before = fetchCount();
-      expect(before).toBe(1); // 同じセンサー・同じ範囲は 1 回（グラフ 2 つで共有）
+      // グラフ 2 つは同じセンサー・同じ範囲で 1 回（共有）＋ 最新値の推移線（自分の期間）で 1 回
+      expect(before).toBe(2);
 
       for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: /^縮小/ }));
       await act(async () => {

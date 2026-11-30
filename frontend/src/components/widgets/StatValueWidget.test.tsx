@@ -1,12 +1,13 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen } from "../../test/test-utils";
+import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
 import type { Reading, Sensor, Widget } from "../../types";
 import { StatValueWidget } from "./StatValueWidget";
 
 vi.mock("../../lib/api", () => ({
   fetchSensors: vi.fn(),
   fetchSensorReadings: vi.fn(),
+  fetchSensorReadingsDownsampled: vi.fn(),
 }));
 
 import * as api from "../../lib/api";
@@ -47,11 +48,30 @@ function makeWidget(overrides: Partial<Widget> = {}): Widget {
   };
 }
 
+beforeEach(() => {
+  vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("StatValueWidget", () => {
+  it("最新値は 1 件だけ読み、推移線は設定の期間を 60 区間に分けた平均で頼む", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [makeReading(5.0)], total: 1 });
+
+    renderWithQueryClient(<StatValueWidget widget={makeWidget({ config: { timeRangeHours: 24, decimals: 1 } })} />);
+
+    expect(await screen.findByText("5.0")).toBeInTheDocument();
+    expect(vi.mocked(api.fetchSensorReadings).mock.calls[0][2]).toBe(1);
+    await waitFor(() => expect(api.fetchSensorReadingsDownsampled).toHaveBeenCalled());
+    const [sensorId, from, to, buckets] = vi.mocked(api.fetchSensorReadingsDownsampled).mock.calls[0];
+    expect(sensorId).toBe("s1");
+    expect(buckets).toBe(60);
+    expect(new Date(to).getTime() - new Date(from).getTime()).toBe(24 * 60 * 60 * 1000);
+  });
+
   it("sensorIdがnullのときメッセージを表示する", () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });

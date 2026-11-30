@@ -7,6 +7,7 @@ import { TapeGaugeWidget } from "./TapeGaugeWidget";
 vi.mock("../../lib/api", () => ({
   fetchSensors: vi.fn(),
   fetchSensorReadings: vi.fn(),
+  fetchSensorReadingsDownsampled: vi.fn(),
 }));
 
 import * as api from "../../lib/api";
@@ -42,6 +43,14 @@ const widget = (sensorId: string | null): Widget => ({
 
 const reading = (minutesAgo: number, value: number) => ({ sensorId: "co2", value, recordedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString() });
 
+const bucket = (minutesAgo: number, avg: number) => ({
+  start: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  min: avg,
+  avg,
+  max: avg,
+  count: 1,
+});
+
 afterEach(() => vi.restoreAllMocks());
 
 describe("TapeGaugeWidget（計器）", () => {
@@ -53,15 +62,17 @@ describe("TapeGaugeWidget（計器）", () => {
 
   it("今の値・1 時間の変化・重故障の外の表示を出す", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
-      readings: [reading(0, 1050), reading(30, 1000), reading(58, 900)],
-      total: 3,
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [reading(0, 1050)], total: 1 });
+    // 1 時間の変化は区間の平均から（古い順）
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
+      bucketSeconds: 300,
+      buckets: [bucket(58, 900), bucket(30, 1000), bucket(0, 1050)],
     });
     renderWithQueryClient(<TapeGaugeWidget widget={widget("co2")} />);
 
     expect(await screen.findByText("1050")).toBeInTheDocument();
     expect(screen.getByText(/重故障のしきい値の外/)).toBeInTheDocument();
     // 58 分で +150 → 約 +155/h
-    expect(screen.getByText(/↑155/)).toBeInTheDocument();
+    expect(await screen.findByText(/↑155/)).toBeInTheDocument();
   });
 });

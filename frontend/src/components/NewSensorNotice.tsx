@@ -15,7 +15,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useSensorReadings, useSensors } from "../hooks/queries";
+import { useSensors } from "../hooks/queries";
+import { useSparkline } from "../hooks/useSparkline";
 import { addWidget, createDashboard, fetchDashboard, fetchDashboards } from "../lib/api";
 import { nextDashboardName } from "../lib/dashboard-name";
 import { describeActionError } from "../lib/errors";
@@ -27,15 +28,13 @@ import { useUiStore } from "../store/useUiStore";
 import type { Sensor } from "../types";
 import { Sparkline } from "./editor/Sparkline";
 
-/** ミニグラフが見る期間（時間）と、取る点の上限 */
+/** ミニグラフが見る期間（時間）と、点の数（期間をこの数の区間に分けた平均） */
 const MINI_HOURS = 5;
-const MINI_LIMIT = 120;
+const MINI_POINTS = 60;
 
 /** 1 センサーの行（名前と、直近 5 時間のミニグラフ）。値が 2 点そろうまでは「データを待っています」 */
 function NewSensorRow({ sensor }: { sensor: Sensor }) {
-  const { data } = useSensorReadings(sensor.id, MINI_HOURS, MINI_LIMIT, 30000);
-  // 取得は新しい順。グラフは古い順に描く
-  const values = [...(data?.readings ?? [])].reverse().map((r) => r.value);
+  const { values } = useSparkline(sensor.id, MINI_HOURS, MINI_POINTS, 30000);
   return (
     <li className="flex items-center justify-between gap-3 text-sm">
       <span className="min-w-0 truncate font-bold">{sensor.name}</span>
@@ -139,11 +138,11 @@ export function NewSensorNotice() {
   });
 
   // 1 つだけのときは、値が届いているかで見出しを変える（ミニグラフの取得と同じ問い合わせ）
-  const { data: firstReadings } = useSensorReadings(rows.length === 1 ? rows[0].id : null, MINI_HOURS, MINI_LIMIT, 30000);
+  const { values: firstValues } = useSparkline(rows.length === 1 ? rows[0].id : null, MINI_HOURS, MINI_POINTS, 30000);
 
   if (shown.length === 0 || kiosk) return null;
 
-  const hasData = (firstReadings?.readings.length ?? 0) > 0;
+  const hasData = firstValues.length > 0;
   const heading =
     shown.length === 1
       ? hasData

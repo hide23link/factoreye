@@ -9,6 +9,7 @@ import { useSensorSnapshot } from "./useSensorSnapshot";
 vi.mock("../lib/api", () => ({
   fetchSensorReadings: vi.fn(),
   fetchSensorReadingsAggregate: vi.fn(),
+  fetchSensorReadingsDownsampled: vi.fn(),
 }));
 
 import * as api from "../lib/api";
@@ -47,14 +48,24 @@ describe("useSensorSnapshot", () => {
     vi.mocked(api.fetchSensorReadings).mockReset();
     vi.mocked(api.fetchSensorReadingsAggregate).mockReset();
     vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 1234.4, count: 5 });
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockReset();
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 600, buckets: [] });
   });
 
-  it("計測値: 最新の値と、しきい値に応じた点の色（新しい順の先頭が最新）", async () => {
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue(readings(95, 70));
+  it("計測値: 最新の値と、しきい値に応じた点の色。推移線は 6 時間を区間に分けた平均（古い順）", async () => {
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(readings(95));
+    const bucket = (start: string, avg: number) => ({ start, avg, min: avg, max: avg, count: 1 });
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
+      bucketSeconds: 600,
+      buckets: [bucket("2026-10-23T00:00:00Z", 70), bucket("2026-10-23T00:10:00Z", 95)],
+    });
     const { result } = run(sensor("温度", "℃"));
     await waitFor(() => expect(result.current.shown).toBe("95"));
     expect(result.current.dotClass).toBe("bg-red-600");
-    expect(result.current.series).toEqual([70, 95]);
+    await waitFor(() => expect(result.current.series).toEqual([70, 95]));
+    // 今の値は最新の 1 件だけ、推移線は 36 区間で頼む
+    expect(vi.mocked(api.fetchSensorReadings).mock.calls[0][2]).toBe(1);
+    expect(vi.mocked(api.fetchSensorReadingsDownsampled).mock.calls[0][3]).toBe(36);
   });
 
   it("軽故障のしきい値を超えると橙、正常は緑", async () => {
@@ -77,6 +88,17 @@ describe("useSensorSnapshot", () => {
     const off = run(sensor("搬送機2 稼働", ""));
     await waitFor(() => expect(off.result.current.shown).toBe("停止中"));
     expect(off.result.current.dotClass).toBe("bg-red-600");
+  });
+
+  it("生産数: 推移線は区間の合計（平均 × 件数）", async () => {
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(readings(3));
+    const bucket = (start: string, avg: number, count: number) => ({ start, avg, min: avg, max: avg, count });
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
+      bucketSeconds: 600,
+      buckets: [bucket("2026-10-23T00:00:00Z", 2, 5), bucket("2026-10-23T00:10:00Z", 3, 4)],
+    });
+    const { result } = run(sensor("ライン1 生産数", "個"));
+    await waitFor(() => expect(result.current.series).toEqual([10, 12]));
   });
 
   it("生産数: 最新の値ではなく、本日の累計を出す", async () => {
