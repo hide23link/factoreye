@@ -8,8 +8,8 @@
  * - しきい値の線（水色の点線）と、その数値
  * - 最高・最低の点と、その値・時刻
  * - 右端: 今の値の札（縦軸の今の値の高さを指す）。受信が止まったら橙で「---」
- * 全行で同じ時刻の縦線と値が出る（カーソル）。最初は「現在位置」（表示範囲の右端）に出ていて、直近の表示では、動かすまで今に追従する。
- * グラフの上でマウスを動かす（スマホはタップ・ドラッグ）と、その位置に動き、マウスが外れてもその位置に残る。時刻は、縦線の真下（時間の軸の行）に札で出す。
+ * 全行で同じ時刻の点と値が出る（カーソル。縦線は引かない）。最初は「現在位置」（表示範囲の右端）に出ていて、直近の表示では、動かすまで今に追従する。
+ * グラフの上でマウスを動かす（スマホはタップ・ドラッグ）と、その位置に動き、マウスが外れてもその位置に残る。時刻は、その位置の真下（時間の軸の行）に札で出す。
  * カーソルの時刻は、同じダッシュボードのすべてのグラフ（ふつうのグラフ・複数のグラフも）と共有する（useCursorTimeStore）。
  * 見出しの「今に戻す」で、現在位置に戻す。
  * カーソルの時刻の札は、表示範囲が 1 時間より短いとき（拡大したとき）だけ秒まで出す（formatCursorTime）。
@@ -248,7 +248,7 @@ export function TrendStackWidget({ widget }: { widget: Widget }) {
               </span>
             );
           })}
-          {/* カーソルの時刻の札。縦線の真下（時間の軸の行）に出す。左端・右端では内側に寄せる */}
+          {/* カーソルの時刻の札。カーソルの位置の真下（時間の軸の行）に出す。左端・右端では内側に寄せる */}
           <span
             data-testid="cursor-time-label"
             className="absolute z-10 whitespace-nowrap rounded-sm px-1.5 font-num text-xs font-bold leading-4"
@@ -853,13 +853,15 @@ function Extreme({ point, scale, bounds, placed, text }: { point: TrendPoint; sc
   );
 }
 
-/** カーソル（縦線・点・値）。値の札の位置（box）は呼ぶ側が決める（右端・上端で内側に寄る） */
+/**
+ * カーソル（点・値の札）。縦線は引かない（ふつうのグラフ・複数のグラフと同じく、点の数値だけを出す。2026-12-22）。
+ * 値の札の位置（box）は呼ぶ側が決める（右端・上端で内側に寄る）
+ */
 function Cursor({ time, point, scale, bounds, box, text }: { time: number; point: TrendPoint | null; scale: AxisScale; bounds: ResolvedRange; box: LabelBox; text: string }) {
   const left = xPercent(time, bounds.from, bounds.to);
   const top = point ? yPercent(point.value, scale) : 50;
   return (
     <>
-      <span className="pointer-events-none absolute inset-y-0 w-px" style={{ left: `${left}%`, background: "var(--fe-cursor)" }} aria-hidden="true" />
       {point && (
         <span
           className="pointer-events-none absolute h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full"
