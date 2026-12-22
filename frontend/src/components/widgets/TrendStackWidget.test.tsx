@@ -267,6 +267,24 @@ describe("TrendStackWidget（計器グラフ）", () => {
     expect(screen.queryByRole("button", { name: "今に戻す" })).not.toBeInTheDocument();
   });
 
+  it("カーソルの縦線は引かない（点と値の札、時刻の札だけ。ふつうのグラフ・複数のグラフと同じ）", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("a", "センサーA")]);
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [bucketAgo(1, 5)] });
+
+    renderWithQueryClient(<TrendStackWidget widget={widget(["a"])} />);
+    await screen.findAllByText("センサーA");
+    const plot = plotOf();
+
+    // カーソルを動かす前も、動かしたあとも、カーソル色（--fe-cursor）の縦線の要素は無い
+    const cursorLines = () => plot.querySelectorAll('[style*="--fe-cursor"]');
+    expect(cursorLines()).toHaveLength(0);
+    fireEvent.pointerMove(plot, { clientX: 300 });
+    await vi.waitFor(() => expect(useCursorTimeStore.getState().time).not.toBeNull());
+    expect(cursorLines()).toHaveLength(0);
+    // 時間の軸の行の時刻の札は、今までどおり出る
+    expect(screen.getByTestId("cursor-time-label")).toBeInTheDocument();
+  });
+
   it("グラフの上で動かすと、その時刻に動き（札の時刻も変わる）、マウスが外れても残る。「今に戻す」で現在位置へ戻る", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("a", "センサーA")]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [bucketAgo(1, 5)] });
