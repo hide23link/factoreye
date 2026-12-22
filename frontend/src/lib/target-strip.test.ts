@@ -5,6 +5,7 @@ import {
   bucketTarget,
   buildCells,
   buildIntervalCells,
+  cellIndexAt,
   intervalFetchRange,
   stripSettingsFromConfig,
   stripWindow,
@@ -306,5 +307,19 @@ describe("buildIntervalCells（受信の間隔）", () => {
     const times = every60(fetchFrom, NOW, 10);
     const cells = build(times);
     expect(cells.slice(1, -1).every((c) => c.sum === 1)).toBe(true);
+  });
+});
+
+describe("cellIndexAt（帯の上のマウスの位置から、マスの番号を求める）", () => {
+  it("同じ幅のマスが並ぶので、位置の割合から求める（幅 600px・マス 60 個 → 1 マス 10px）", () => {
+    expect(cellIndexAt(0, 600, 60)).toBe(0);
+    expect(cellIndexAt(125, 600, 60)).toBe(12);
+    expect(cellIndexAt(599, 600, 60)).toBe(59);
+  });
+  it("帯の外・幅が 0・マスが無いときは null", () => {
+    expect(cellIndexAt(-1, 600, 60)).toBeNull();
+    expect(cellIndexAt(600, 600, 60)).toBeNull();
+    expect(cellIndexAt(10, 0, 60)).toBeNull();
+    expect(cellIndexAt(10, 600, 0)).toBeNull();
   });
 });
