@@ -70,6 +70,19 @@ describe("GraphBand（見出し帯）", () => {
     expect(screen.getByText(/〜/)).toBeInTheDocument();
   });
 
+  it("期間の文字の行は、「全体に合わせる」のときも出る。日本時間で「（JST）」が付く", () => {
+    renderBand(control({ period: null, choice: "global" }));
+    expect(screen.getByText(/〜.*（JST）/)).toBeInTheDocument();
+  });
+
+  it("ボタンとプルダウンは 40px、グラフ名は 15px。帯は折り返さない（モックと同じ）", () => {
+    const { container } = renderBand(control(), { onOpenSettings: vi.fn() });
+    expect(screen.getByRole("button", { name: "設定" }).className).toMatch(/\bh-10\b.*\bmin-w-10\b.*\brounded-md\b/);
+    expect(screen.getByRole("combobox", { name: "表示する期間" }).className).toMatch(/\bh-10\b/);
+    expect(screen.getByText("atom01-temp").className).toContain("text-[15px]");
+    expect(container.querySelector(".flex-nowrap")).not.toBeNull();
+  });
+
   it("⚙ は、開く関数があるときだけ出る（編集できる人だけ）。押すと呼ばれる", () => {
     const { unmount } = renderBand(control());
     expect(screen.queryByRole("button", { name: "設定" })).not.toBeInTheDocument();

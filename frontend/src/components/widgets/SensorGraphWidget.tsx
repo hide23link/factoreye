@@ -30,7 +30,7 @@ import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
 import { bucketValue } from "../../lib/graph-series";
-import { formatChartTime } from "../../lib/time";
+import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
   effectiveRange,
   graphColor,
@@ -45,7 +45,6 @@ import {
 import {
   maxRangeForBuild,
   resolveRange,
-  spanHours,
   zoomAround,
 } from "../../lib/timeRange";
 import { compareAvailability, compareName, compareOffsetMs, describeCompare, type CompareMode } from "../../lib/compare-range";
@@ -164,8 +163,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 
-  const hours = linkView ? (bounds.to - bounds.from) / 3_600_000 : spanHours(range, now);
-  const formatTime = (ms: number) => formatChartTime(ms, hours);
+  const formatTime = (ms: number) => formatChartTime(ms, showsDateOnAxis(bounds.from, bounds.to));
 
   // 区間の中央の時刻に、区間の平均を置く（区間の幅の半分ずらす）
   const halfBucketMs = (data.bucketSeconds * 1000) / 2;
@@ -265,7 +263,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const selection = drag.selection;
   const showTooltip = style.showTooltip;
   // 凡例は下の中央に、短い線と名前だけ（今の値は、右の札に任せる）
-  const legend = style.legendPosition === "off" ? null : <Legend iconType="plainline" verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 12 }} />;
+  const legend = style.legendPosition === "off" ? null : <Legend iconType="plainline" iconSize={20} verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 12 }} />;
   // マウスを重ねた点の横の値の札（縦線・全系列の吹き出しの代わり。リンクの画面でも出す）
   const pointLabel = showTooltip ? (
     <PointValueLabel

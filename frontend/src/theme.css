@@ -73,9 +73,10 @@
   --fe-bg: #eef1f4;
   --fe-panel: #ffffff;
   --fe-chrome: #e4e8ec;
+  --fe-band: #f2f4f7; /* グラフの見出し帯（モックと同じ。パネルの白より少し暗い） */
   --fe-line: #cbd2d9;
-  --fe-grid: #e3e7eb;
-  --fe-grid-major: #cfd6dd;
+  --fe-grid: #dfe4ea;
+  --fe-grid-major: #c3cbd4;
   --fe-grid-time: #edf0f3;
   --fe-ink: #0d1217;
   --fe-mut: #4e5a66;
@@ -153,9 +154,10 @@
   --fe-bg: #090c0f;
   --fe-panel: #10151a;
   --fe-chrome: #0c1014;
+  --fe-band: #1a222b; /* グラフの見出し帯（モックと同じく、パネルより明るい） */
   --fe-line: #232b34;
-  --fe-grid: #1f2730;
-  --fe-grid-major: #2f3a46;
+  --fe-grid: #28323d;
+  --fe-grid-major: #3b4857;
   --fe-grid-time: #1a2129;
   --fe-ink: #e6edf3;
   --fe-mut: #8d99a6;

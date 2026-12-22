@@ -34,11 +34,10 @@ import { useLiveNow } from "../../hooks/useLiveNow";
 import { fetchSensorReadingsDownsampled } from "../../lib/api";
 import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight } from "../../lib/graph-series";
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
-import { formatChartTime } from "../../lib/time";
+import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
   maxRangeForBuild,
   resolveRange,
-  spanHours,
   zoomAround,
 } from "../../lib/timeRange";
 import { useTimeRangeStore } from "../../store/useTimeRangeStore";
@@ -166,8 +165,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     return <p className="text-sm text-gray-500">比較対象のセンサーが設定されていません</p>;
   }
 
-  const hours = linkView ? (bounds.to - bounds.from) / 3_600_000 : spanHours(range, now);
-  const formatTime = (ms: number) => formatChartTime(ms, hours);
+  const formatTime = (ms: number) => formatChartTime(ms, showsDateOnAxis(bounds.from, bounds.to));
 
   // 区間の中央の時刻ごとに、各センサーの値（平均・最大・最小）を1行にまとめる。
   // 積み上げでは欠けを埋め、0〜100% にそろえるときは、センサーごとに換算する（元の値はツールチップ用に残す）
@@ -333,7 +331,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     style.legendPosition === "off" || linkView || showLegendTable ? null : (
       <Legend
         key="legend"
-        iconType="plainline"
+        iconType="plainline" iconSize={20}
         wrapperStyle={{ fontSize: 12 }}
         layout={style.legendPosition === "right" ? "vertical" : "horizontal"}
         verticalAlign={style.legendPosition === "right" ? "middle" : "bottom"}

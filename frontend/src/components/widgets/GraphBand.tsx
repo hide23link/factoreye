@@ -13,11 +13,11 @@
  */
 import { PERIOD_OPTIONS, describeDuration } from "../../lib/graph-period";
 import type { GraphPeriodControl } from "../../hooks/useGraphPeriod";
-import { describeRange } from "../../lib/timeRange";
+import { formatRangeJst } from "../../lib/time";
 import { useWidgetFrame } from "./WidgetFrameContext";
 
 const BUTTON =
-  "inline-flex h-8 min-w-8 items-center justify-center rounded border px-2 text-sm hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-35";
+  "inline-flex h-10 min-w-10 items-center justify-center rounded-md border px-2 text-sm hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-35";
 
 export function GraphBand({
   title,
@@ -41,13 +41,13 @@ export function GraphBand({
     <div className={locked ? "invisible" : undefined} aria-hidden={locked || undefined}>
       <div
         // 右上の ⋮ メニュー（枠が重ねる）に隠れないよう、右に空きを作る
-        className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t border-b px-2 py-1 pr-8"
-        style={{ borderColor: "var(--fe-line)", background: "var(--fe-chrome)", color: "var(--fe-ink)" }}
+        className="mb-1 flex flex-nowrap items-center gap-2 rounded-t-md border-b px-2.5 py-1.5 pr-8"
+        style={{ borderColor: "var(--fe-line)", background: "var(--fe-band)", color: "var(--fe-ink)" }}
       >
-        <span className="min-w-[6rem] flex-1 truncate text-sm font-bold" title={title}>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-bold" title={title}>
           {title}
         </span>
-        <span className="inline-flex flex-wrap items-center gap-1">
+        <span className="inline-flex shrink-0 items-center gap-1">
           <button type="button" className={BUTTON} style={style} aria-label="前の期間へ送る"
             title={control.atEarliest ? "これより前のデータはありません" : "いまの期間の長さだけ、過去へ送る"}
             disabled={control.atEarliest}
@@ -58,7 +58,7 @@ export function GraphBand({
             aria-label="表示する期間"
             value={control.choice}
             onChange={(event) => control.choose(event.target.value)}
-            className="h-8 rounded border px-2 text-sm"
+            className="h-10 rounded-md border px-2 text-sm"
             style={style}
           >
             <option value="global">全体に合わせる</option>
@@ -82,7 +82,7 @@ export function GraphBand({
           </button>
           {onOpenSettings && (
             <button type="button" className={BUTTON} style={style} aria-label="設定" title="このグラフの設定" onClick={onOpenSettings}>
-              ⚙
+              ⚙︎
             </button>
           )}
           {onFullscreen && (
@@ -92,12 +92,11 @@ export function GraphBand({
           )}
         </span>
       </div>
-      {control.period !== null && (
-        <p className="mb-1 px-2 text-[11px]" style={{ color: "var(--fe-mut)" }} aria-live="polite">
-          {describeRange({ mode: "absolute", from: rangeFrom, to: rangeTo })}
-          {control.atLatest ? "　いちばん新しい期間（今に追従）" : ""}
-        </p>
-      )}
+      {/* 「全体に合わせる」のときも出す（いま何時から何時を見ているか分かるように） */}
+      <p className="mb-1 px-3 text-xs" style={{ color: "var(--fe-mut)" }} aria-live="polite">
+        {formatRangeJst(rangeFrom, rangeTo)}
+        {control.atLatest ? "　いちばん新しい期間（今に追従）" : ""}
+      </p>
     </div>
   );
 }
