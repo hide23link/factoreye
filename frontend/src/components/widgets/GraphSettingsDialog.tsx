@@ -494,7 +494,7 @@ export function GraphSettingsDialog({
             type="button"
             onClick={() => void save()}
             disabled={problem !== null || saving}
-            className="min-h-11 rounded bg-orange-500 px-5 text-[15px] font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-11 rounded bg-blue-600 px-5 text-[15px] font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             設定を変更
           </button>
