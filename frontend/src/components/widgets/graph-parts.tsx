@@ -3,10 +3,11 @@
  *
  * 【誰が使うか】SensorGraphWidget、MultiSensorComparisonWidget、GraphLinkView（LinkGraphView の型）。
  */
-import { ReferenceArea, ReferenceLine } from "recharts";
+import { CartesianGrid, ReferenceArea, ReferenceLine } from "recharts";
 
 import type { ThresholdBand, ThresholdLine } from "../../lib/graph-config";
 import type { AlarmBand } from "../../lib/threshold-bands";
+import { timeTicks } from "../../lib/trend-stack";
 
 /** グラフの区間数（表示の横幅に合わせた本数の目安。API の上限は 1000） */
 export const GRAPH_BUCKETS = 500;
@@ -117,4 +118,49 @@ export function formatTooltipValue(value: unknown, unit: string | undefined): st
   const number = typeof value === "number" ? value : Number(value);
   const text = Number.isFinite(number) ? formatYTick(number) : String(value);
   return unit ? `${text} ${unit}` : text;
+}
+
+/**
+ * 目盛りの線（実線）。横は縦軸の目盛りの高さに引き、縦は 2 段にする（Ambient と同じ）:
+ * 主（濃い）= 横軸の時刻の目盛りの位置、副（薄い）= 主と主のあいだの真ん中。
+ * recharts のグラフの子として並べる（配列の要素に key を付けてある）。
+ * 例: renderGraphGrid({ from, to }) → 横線と主の縦線の CartesianGrid、副の縦線の CartesianGrid
+ */
+export function renderGraphGrid(bounds: { from: number; to: number }) {
+  const major = timeTicks(bounds.from, bounds.to);
+  const step = major.length >= 2 ? major[1] - major[0] : 0;
+  // 副の線: 主と主のあいだ（両端の外側も、範囲に入るものは引く）
+  const minor =
+    step > 0 ? [major[0] - step / 2, ...major.map((time) => time + step / 2)].filter((time) => time >= bounds.from && time <= bounds.to) : [];
+  return [
+    <CartesianGrid key="grid-major" verticalValues={major} stroke="var(--fe-grid-major)" />,
+    <CartesianGrid key="grid-minor" horizontal={false} verticalValues={minor} stroke="var(--fe-grid)" />,
+  ];
+}
+
+/**
+ * 縦軸の名前（グラフの左端・右端に縦書き）。YAxis の label に渡す。名前が無ければ undefined（何も出さない）。
+ * 例: <YAxis label={axisNameLabel("温度 (℃)", "left")} width={70} />
+ */
+export function axisNameLabel(text: string | undefined, side: "left" | "right") {
+  if (!text) return undefined;
+  return {
+    value: text,
+    angle: side === "left" ? -90 : 90,
+    position: side === "left" ? ("insideLeft" as const) : ("insideRight" as const),
+    offset: 4,
+    style: { textAnchor: "middle" as const, fill: "var(--fe-ink)", fontSize: 12, fontWeight: 700 },
+  };
+}
+
+/** 縦軸の名前を置く分を含めた、縦軸の幅（目盛りの文字 + 縦書きの名前） */
+export const Y_AXIS_WIDTH = 72;
+
+/**
+ * 縦軸の名前の文字。データが 1 つなら「温度 (℃)」、複数なら「温度・湿度 (℃)」（単位が同じとき）か「温度・湿度」（違うとき）。
+ * 例: axisName(["温度"], "℃") → "温度 (℃)"、axisName(["温度", "湿度"], "") → "温度・湿度"
+ */
+export function axisName(names: string[], unit: string): string {
+  const joined = names.join("・");
+  return unit ? `${joined} (${unit})` : joined;
 }

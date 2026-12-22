@@ -15,7 +15,7 @@ import {
   AreaChart,
   Bar,
   BarChart,
-  CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ReferenceArea,
@@ -59,7 +59,11 @@ import { ErrorNotice } from "../ErrorNotice";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
+  Y_AXIS_WIDTH,
+  axisName,
+  axisNameLabel,
   formatTooltipValue,
+  renderGraphGrid,
   formatAxisTick,
   renderAlarmBands,
   renderThresholdBands,
@@ -198,10 +202,11 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     );
 
   const color = graphColor(widget, 0);
-  // 縦軸の上に出す単位（単位が無いセンサーは出さない）
-  const yAxisLabel = sensor?.unit ? { value: sensor.unit, position: "top" as const, fontSize: 10 } : undefined;
-  // 単位の文字が上端で切れないよう、単位を出すときは上に余白をとる
-  const chartMargin = yAxisLabel ? { top: 18, right: 5, left: 0, bottom: 5 } : undefined;
+  // 縦軸の名前（グラフの左端に縦書き。例: 「温度 (℃)」）
+  const yAxisLabel = axisNameLabel(axisName([sensor?.name ?? "値"], sensor?.unit ?? ""), "left");
+  const chartMargin = undefined;
+  // 目盛りの線（実線。縦は主・副の 2 段）
+  const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);
   // 今の値の札。高さは最新の測定値、まだ無ければグラフの最後の点
   const latestValue = latest?.readings.find((reading) => reading.sensorId === widget.sensorId)?.value;
   const lastPlotted = [...chartData].reverse().find((point) => typeof point.value === "number")?.value;
@@ -252,6 +257,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     ticks: timeTicks(bounds.from, bounds.to),
     tickFormatter: formatTime,
     tick: { fontSize: 10 },
+    axisLine: false,
   };
   // 値の札に、時刻の下へ添える文。警報の帯の中なら「警報 11:42〜12:58 最高 89.2」、比較の線があれば「昨日 62.4（差 +4.1）」
   // （比較の線は今の線と別のデータなので、札の値の行ではなく、ここで出す）
@@ -267,6 +273,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const seriesName = sensor?.name ?? "値";
   const selection = drag.selection;
   const showTooltip = style.showTooltip;
+  // 凡例は下の中央に、短い線と名前だけ（今の値は、右の札に任せる）
+  const legend = style.legendPosition === "off" ? null : <Legend iconType="plainline" verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 12 }} />;
   // マウスを重ねた点の横の値の札（縦線・全系列の吹き出しの代わり。リンクの画面でも出す）
   const pointLabel = showTooltip ? (
     <PointValueLabel
@@ -302,9 +310,10 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
         <ResponsiveContainer width="100%" height="100%">
           {graphType === "bar" ? (
             <BarChart data={chartData} margin={chartMargin} {...pointerHandlers}>
-              {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
+              {gridLines}
+              {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
               {renderThresholdBands(bands, ends)}
@@ -315,9 +324,10 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
             </BarChart>
           ) : graphType === "area" ? (
             <AreaChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
-              {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
+              {gridLines}
+              {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Area
@@ -339,9 +349,10 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
             </AreaChart>
           ) : (
             <LineChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
-              {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
+              {gridLines}
+              {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Line

@@ -18,7 +18,6 @@ import {
   AreaChart,
   Bar,
   BarChart,
-  CartesianGrid,
   Legend,
   Line,
   LineChart,
@@ -61,7 +60,11 @@ import {
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
+  Y_AXIS_WIDTH,
+  axisName,
+  axisNameLabel,
   formatAxisTick,
+  renderGraphGrid,
   renderThresholdBands,
   renderThresholdLines,
   type LinkGraphView,
@@ -196,11 +199,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     widget.config.yAxisRightMin ?? rightRange?.low ?? "auto",
     widget.config.yAxisRightMax ?? rightRange?.high ?? "auto",
   ];
-  // 縦軸（1 つのとき）の上に出す単位。0〜100% にそろえた・百分率で積み上げたグラフは「%」、実際の値は左の軸の単位
-  const yAxisUnit =
-    options.axisMode === "normalized" || options.stack === "percent" ? "%" : axis.leftUnit;
-  // 単位の文字が上端で切れないよう、単位を出すときは上に余白をとる
-  const chartMargin = yAxisUnit || (dualAxis && (axis.leftUnit || axis.rightUnit)) ? { top: 18, right: 5, left: 0, bottom: 5 } : undefined;
+  const chartMargin = undefined;
   const formatYAxis = {
     values: formatAxisTick,
     percent: (v: number) => `${Math.round(v)}%`,
@@ -277,9 +276,20 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     <PointValueLabel key="point-label" tracker={pointer.tracker} series={pointSeries} spanMs={bounds.to - bounds.from} bar={graphType === "bar"} />
   ) : null;
 
+  // 縦軸の名前（グラフの左右の端に縦書き）。0〜100% にそろえた・百分率で積み上げたグラフは、実際の値でないことを名前で示す。
+  // 左右 2 軸のときは、軸ごとに、その軸に載せたデータの名前と単位
+  const namesOn = (side: "left" | "right") => sensorIds.filter((id) => axis.sides[id] === side).map(nameOf);
+  const leftAxisName =
+    options.axisMode === "normalized"
+      ? axisName(["0〜100% にそろえた値"], "")
+      : options.stack === "percent"
+        ? axisName(["割合"], "%")
+        : axisName(dualAxis ? namesOn("left") : sensorIds.map(nameOf), axis.leftUnit);
+  const rightAxisName = dualAxis ? axisName(namesOn("right"), axis.rightUnit) : "";
+
   // 3種類のグラフで共通の部品（軸・目盛り・凡例・ドラッグ選択・しきい値の線）
   const parts = [
-    style.showGrid ? <CartesianGrid key="grid" strokeDasharray="3 3" /> : null,
+    ...(style.showGrid ? renderGraphGrid(bounds) : []),
     <XAxis
       key="x"
       dataKey="time"
@@ -291,6 +301,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       ticks={timeTicks(bounds.from, bounds.to)}
       tickFormatter={formatTime}
       tick={{ fontSize: 10 }}
+      axisLine={false}
     />,
     ...(dualAxis
       ? [
@@ -300,10 +311,11 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             orientation="left"
             domain={axisPlan.domain}
             ticks={axisPlan.scale === "values" ? axisTicks(axisPlan.domain) : undefined}
-            width={52}
+            width={Y_AXIS_WIDTH}
+            axisLine={false}
             tick={{ fontSize: 10 }}
             tickFormatter={formatAxisTick}
-            label={axis.leftUnit ? { value: axis.leftUnit, position: "top", fontSize: 10 } : undefined}
+            label={axisNameLabel(leftAxisName, "left")}
           />,
           <YAxis
             key="y-right"
@@ -311,10 +323,11 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             orientation="right"
             domain={rightDomain}
             ticks={axisTicks(rightDomain)}
-            width={52}
+            width={Y_AXIS_WIDTH}
+            axisLine={false}
             tick={{ fontSize: 10 }}
             tickFormatter={formatAxisTick}
-            label={axis.rightUnit ? { value: axis.rightUnit, position: "top", fontSize: 10 } : undefined}
+            label={axisNameLabel(rightAxisName, "right")}
           />,
         ]
       : [
@@ -322,17 +335,19 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             key="y"
             domain={axisPlan.domain}
             ticks={axisPlan.scale === "values" ? axisTicks(axisPlan.domain) : undefined}
-            width={52}
+            width={Y_AXIS_WIDTH}
+            axisLine={false}
             tick={{ fontSize: 10 }}
             tickFormatter={formatYAxis}
-            label={yAxisUnit ? { value: yAxisUnit, position: "top", fontSize: 10 } : undefined}
+            label={axisNameLabel(leftAxisName, "left")}
           />,
         ]),
     // リンクの画面は、上の今の値に色の印を出すので、凡例を出さない。凡例の表を出すときも、重なるので出さない
     style.legendPosition === "off" || linkView || showLegendTable ? null : (
       <Legend
         key="legend"
-        wrapperStyle={{ fontSize: 10 }}
+        iconType="plainline"
+        wrapperStyle={{ fontSize: 12 }}
         layout={style.legendPosition === "right" ? "vertical" : "horizontal"}
         verticalAlign={style.legendPosition === "right" ? "middle" : "bottom"}
         align={style.legendPosition === "right" ? "right" : "center"}

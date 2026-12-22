@@ -153,10 +153,10 @@ describe("thresholdLines / graphYDomain", () => {
 });
 
 describe("graphStyle（見た目の読み方）", () => {
-  it("何も指定していない設定は、線も面も直線（2026-12-22 に線グラフの既定を、なめらかから直線へ）、太さ1、塗り0.2、グリッド・ツールチップあり、凡例は下", () => {
+  it("何も指定していない設定は、線も面も直線（2026-12-22 に線グラフの既定を、なめらかから直線へ）、太さ2（2026-12-22 に 1 から変更）、塗り0.2、グリッド・ツールチップあり、凡例は下", () => {
     expect(graphStyle({})).toEqual({
       curveType: "linear",
-      lineWidth: 1,
+      lineWidth: 2,
       fillOpacity: 0.2,
       showPoints: false,
       showGrid: true,
@@ -175,7 +175,7 @@ describe("graphStyle（見た目の読み方）", () => {
   it("太さ・塗りは範囲に丸め、数値でない値や未知の文字列は既定に戻す", () => {
     expect(graphStyle({ lineWidth: 99 }).lineWidth).toBe(6);
     expect(graphStyle({ lineWidth: -3 }).lineWidth).toBe(0.5);
-    expect(graphStyle({ lineWidth: Number.NaN }).lineWidth).toBe(1);
+    expect(graphStyle({ lineWidth: Number.NaN }).lineWidth).toBe(2);
     expect(graphStyle({ fillOpacity: 5 }).fillOpacity).toBe(1);
     expect(graphStyle({ lineShape: "zigzag" as never }).curveType).toBe("linear");
     expect(graphStyle({ legendPosition: "top" as never }).legendPosition).toBe("bottom");
