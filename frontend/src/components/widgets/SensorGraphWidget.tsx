@@ -10,12 +10,13 @@
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  * linkView = リンクの画面のときだけ、GraphLinkView が渡す（範囲・今か・タップした時刻。graph-parts の LinkGraphView）。
  */
+import { useState } from "react";
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
-  CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ReferenceArea,
@@ -42,7 +43,6 @@ import {
   thresholdOverlay,
 } from "../../lib/graph-config";
 import {
-  absoluteRange,
   maxRangeForBuild,
   resolveRange,
   spanHours,
@@ -53,13 +53,18 @@ import { useCompareReadings } from "../../hooks/useCompareReadings";
 import { bandAt, computeBands, describeBand, toBandSamples } from "../../lib/threshold-bands";
 import { breakAtGaps, gapThreshold, pointNear, timeTicks, trendLimits, type TrendPoint } from "../../lib/trend-stack";
 import { useGraphViewStore } from "../../store/useGraphViewStore";
-import { setRangeByWheel, useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { useEditorStore } from "../../store/useEditorStore";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
+  Y_AXIS_WIDTH,
+  axisName,
+  axisNameLabel,
   formatTooltipValue,
+  renderGraphGrid,
   formatAxisTick,
   renderAlarmBands,
   renderThresholdBands,
@@ -70,6 +75,10 @@ import {
 import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
+import { useGraphPeriod } from "../../hooks/useGraphPeriod";
+import { GraphBand } from "./GraphBand";
+import { GraphSettingsDialog } from "./GraphSettingsDialog";
+import { useWidgetFrame } from "./WidgetFrameContext";
 import { PointValueLabel } from "./PointValueLabel";
 import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues";
 import { GraphViewControls } from "./GraphViewControls";
@@ -95,17 +104,20 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   // 右の「今の値」に使う、全センサーの最新の測定値（1 回の取得で、ほかのウィジェットと共有）
   const { data: latest } = useLatestReadings();
   const dashboardRange = useTimeRangeStore((s) => s.range);
-  // 拡大は、ブラウザの履歴に積む（「戻る」で前の範囲に戻れる）
-  const pushRange = useTimeRangeStore((s) => s.pushRange);
-  // ウィジェット固有の期間があればそれを使う（固有の期間のときは、ドラッグでの拡大はしない）
-  const range = effectiveRange(widget, dashboardRange);
-  // リンクの画面では、期間の操作はリンクの画面が受ける（ダッシュボードの期間を変えない）
-  const hasOwnRange = range !== dashboardRange || linkView !== undefined;
+  // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
+  const editing = useEditorStore((s) => s.editing);
+  // ⚙ の設定ダイアログ。設定を保存する入口は、枠が渡す（編集できるときだけ）
+  const frame = useWidgetFrame();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // 直近モードでは、横軸（表示範囲）を時間経過で動かす。動かすのは 設定の間隔（既定 30 秒）ごと
   // 描画のたびに Date.now() を読むと、取得の完了による再描画で秒が変わるたびに取得のキーが変わり、
   // 取得 → 再描画 → 新しいキー → 取得、の連鎖で毎秒取り直すため、現在時刻は useNow の値を使う
   const options = graphDataOptions(widget.config, 1);
   const now = useLiveNow(options.refreshMs);
+  // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
+  // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild());
+  const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
   const fetchBounds = linkView?.fetchBounds ?? bounds;
@@ -118,16 +130,16 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   );
   // 指の画面では、なぞっても数字を出さず（スクロールの邪魔になる）、タップしたときだけ出す。なぞって期間を選ぶ操作もしない
   const coarse = useCoarsePointer();
+  // ドラッグで選んだ範囲は、そのグラフだけの期間にする（全体の期間は変えない・ブラウザの履歴にも積まない）
   const drag = useDragSelect((from, to) => {
-    const next = absoluteRange(from, to);
-    if (next && !hasOwnRange) pushRange(next);
+    if (!linkView) periodControl.drag(from, to, bounds.to - bounds.from);
   });
   // リンクの画面は、指の操作を自分で受ける（ドラッグ選択・吹き出しを付けない）。
   // それ以外は、動かした位置を、全グラフ共有のカーソルの時刻にする（指ならタップ・ドラッグも。1 区間に丸めて、描画 1 回にまとめる）
   const pointerHandlers = withSharedCursor(!linkView, (bounds.to - bounds.from) / GRAPH_BUCKETS, coarse || linkView ? {} : drag.handlers, widget.id);
   // Ctrl（⌘）＋ホイールで、カーソルの時刻を中心に拡大・縮小する
   const chartRef = useCursorZoom(drag.hoverTime, (anchor, factor) => {
-    if (!hasOwnRange) setRangeByWheel(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
+    if (!linkView) periodControl.setRange(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
   });
   // マウス（指ならタップ）の位置。値の札が使う（位置が変わっても、グラフ全体は描き直さない）
   const pointer = usePointerTracker(coarse && !linkView, linkView ? undefined : widget.id);
@@ -198,10 +210,11 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     );
 
   const color = graphColor(widget, 0);
-  // 縦軸の上に出す単位（単位が無いセンサーは出さない）
-  const yAxisLabel = sensor?.unit ? { value: sensor.unit, position: "top" as const, fontSize: 10 } : undefined;
-  // 単位の文字が上端で切れないよう、単位を出すときは上に余白をとる
-  const chartMargin = yAxisLabel ? { top: 18, right: 5, left: 0, bottom: 5 } : undefined;
+  // 縦軸の名前（グラフの左端に縦書き。例: 「温度 (℃)」）
+  const yAxisLabel = axisNameLabel(axisName([sensor?.name ?? "値"], sensor?.unit ?? ""), "left");
+  const chartMargin = undefined;
+  // 目盛りの線（実線。縦は主・副の 2 段）
+  const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);
   // 今の値の札。高さは最新の測定値、まだ無ければグラフの最後の点
   const latestValue = latest?.readings.find((reading) => reading.sensorId === widget.sensorId)?.value;
   const lastPlotted = [...chartData].reverse().find((point) => typeof point.value === "number")?.value;
@@ -252,6 +265,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     ticks: timeTicks(bounds.from, bounds.to),
     tickFormatter: formatTime,
     tick: { fontSize: 10 },
+    axisLine: false,
   };
   // 値の札に、時刻の下へ添える文。警報の帯の中なら「警報 11:42〜12:58 最高 89.2」、比較の線があれば「昨日 62.4（差 +4.1）」
   // （比較の線は今の線と別のデータなので、札の値の行ではなく、ここで出す）
@@ -267,6 +281,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const seriesName = sensor?.name ?? "値";
   const selection = drag.selection;
   const showTooltip = style.showTooltip;
+  // 凡例は下の中央に、短い線と名前だけ（今の値は、右の札に任せる）
+  const legend = style.legendPosition === "off" ? null : <Legend iconType="plainline" verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 12 }} />;
   // マウスを重ねた点の横の値の札（縦線・全系列の吹き出しの代わり。リンクの画面でも出す）
   const pointLabel = showTooltip ? (
     <PointValueLabel
@@ -289,11 +305,20 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     <div className="relative flex h-full flex-col">
       {/* リンクの画面は、上にグラフの名前と今の値を出すので、見出しを出さない */}
       {!linkView && (
+        <GraphBand
+          title={widget.config.title?.trim() || sensor?.name || "センサー"}
+          control={periodControl}
+          rangeFrom={bounds.from}
+          rangeTo={bounds.to}
+          locked={editing}
+          onOpenSettings={frame.onPatchConfig ? () => setSettingsOpen(true) : undefined}
+        />
+      )}
+      {settingsOpen && frame.onPatchConfig && (
+        <GraphSettingsDialog widget={widget} sensors={sensors} onSave={frame.onPatchConfig} onClose={() => setSettingsOpen(false)} />
+      )}
+      {!linkView && (
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-sm font-medium text-gray-700">
-            {sensor?.name ?? "センサー"}
-            {sensor ? ` (${sensor.unit})` : ""}
-          </p>
           <GraphViewControls rangeFrom={bounds.from} nowMs={now} compareDisabledReason={isBar ? "棒グラフでは、昨日・先週を重ねられません" : undefined} />
         </div>
       )}
@@ -302,9 +327,10 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
         <ResponsiveContainer width="100%" height="100%">
           {graphType === "bar" ? (
             <BarChart data={chartData} margin={chartMargin} {...pointerHandlers}>
-              {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
+              {gridLines}
+              {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
               {renderThresholdBands(bands, ends)}
@@ -315,9 +341,10 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
             </BarChart>
           ) : graphType === "area" ? (
             <AreaChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
-              {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
+              {gridLines}
+              {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Area
@@ -339,9 +366,10 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
             </AreaChart>
           ) : (
             <LineChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
-              {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
+              {gridLines}
+              {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Line

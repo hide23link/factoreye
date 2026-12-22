@@ -75,6 +75,7 @@
   --fe-chrome: #e4e8ec;
   --fe-line: #cbd2d9;
   --fe-grid: #e3e7eb;
+  --fe-grid-major: #cfd6dd;
   --fe-grid-time: #edf0f3;
   --fe-ink: #0d1217;
   --fe-mut: #4e5a66;
@@ -154,6 +155,7 @@
   --fe-chrome: #0c1014;
   --fe-line: #232b34;
   --fe-grid: #1f2730;
+  --fe-grid-major: #2f3a46;
   --fe-grid-time: #1a2129;
   --fe-ink: #e6edf3;
   --fe-mut: #8d99a6;
@@ -188,9 +190,7 @@ body {
 .recharts-cartesian-axis-tick-line {
   stroke: var(--fe-line);
 }
-.recharts-cartesian-grid line {
-  stroke: var(--fe-grid);
-}
+/* 目盛りの線は実線（破線にしない）。色は renderGraphGrid が、主・副ごとに指定する */
 .recharts-legend-item-text {
   color: var(--fe-ink) !important;
 }

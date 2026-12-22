@@ -1,0 +1,100 @@
+/**
+ * ふつうのグラフ・複数のグラフの見出し帯（モック: Artifact「グラフ表示の新しい案」、2026-12-22 承認）。
+ * 左にグラフ名、右に「◀ ［期間のプルダウン］ ▶ ⚙ ⤢」。
+ *
+ * - 期間のプルダウン: 全体に合わせる・10分・1時間・3時間・6時間・12時間・24時間・2日・7日。ドラッグで指定した期間は「指定（2時間25分）」と出る
+ * - ◀ ▶: 表示している期間の長さだけ過去・未来へ送る。いちばん新しい所では ▶ は押せない（そこは今に追従）
+ * - ⚙: 設定のダイアログを開く（onOpenSettings がある、編集できるときだけ出す）
+ * - ⤢: 全画面（枠が渡したときだけ出す。WidgetFrameContext）
+ * 編集モード（locked）では、帯の場所だけ残して中身を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため。タイトルの書き換えは枠が上に重ねる）。
+ *
+ * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget（リンクの画面・計器グラフには出さない）。
+ * 【引数】title = グラフ名、control = useGraphPeriod の戻り値、rangeFrom / rangeTo = いま表示している範囲（ミリ秒）。
+ */
+import { PERIOD_OPTIONS, describeDuration } from "../../lib/graph-period";
+import type { GraphPeriodControl } from "../../hooks/useGraphPeriod";
+import { describeRange } from "../../lib/timeRange";
+import { useWidgetFrame } from "./WidgetFrameContext";
+
+const BUTTON =
+  "inline-flex h-8 min-w-8 items-center justify-center rounded border px-2 text-sm hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-35";
+
+export function GraphBand({
+  title,
+  control,
+  rangeFrom,
+  rangeTo,
+  onOpenSettings,
+  locked = false,
+}: {
+  title: string;
+  control: GraphPeriodControl;
+  rangeFrom: number;
+  rangeTo: number;
+  onOpenSettings?: () => void;
+  locked?: boolean;
+}) {
+  const { onFullscreen } = useWidgetFrame();
+  const style = { borderColor: "var(--fe-line)", background: "var(--fe-panel)", color: "var(--fe-ink)" };
+  const custom = control.choice === "custom";
+  return (
+    <div className={locked ? "invisible" : undefined} aria-hidden={locked || undefined}>
+      <div
+        // 右上の ⋮ メニュー（枠が重ねる）に隠れないよう、右に空きを作る
+        className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t border-b px-2 py-1 pr-8"
+        style={{ borderColor: "var(--fe-line)", background: "var(--fe-chrome)", color: "var(--fe-ink)" }}
+      >
+        <span className="min-w-[6rem] flex-1 truncate text-sm font-bold" title={title}>
+          {title}
+        </span>
+        <span className="inline-flex flex-wrap items-center gap-1">
+          <button type="button" className={BUTTON} style={style} aria-label="前の期間へ送る" title="いまの期間の長さだけ、過去へ送る" onClick={() => control.shift(-1)}>
+            ◀
+          </button>
+          <select
+            aria-label="表示する期間"
+            value={control.choice}
+            onChange={(event) => control.choose(event.target.value)}
+            className="h-8 rounded border px-2 text-sm"
+            style={style}
+          >
+            <option value="global">全体に合わせる</option>
+            {PERIOD_OPTIONS.map((option) => (
+              <option key={option.durationMs} value={String(option.durationMs)}>
+                {option.label}
+              </option>
+            ))}
+            {custom && <option value="custom">指定（{describeDuration(control.period?.durationMs ?? 0)}）</option>}
+          </select>
+          <button
+            type="button"
+            className={BUTTON}
+            style={style}
+            aria-label="次の期間へ送る"
+            title={control.atLatest ? "いちばん新しい期間です" : "いまの期間の長さだけ、未来へ送る"}
+            disabled={control.atLatest}
+            onClick={() => control.shift(1)}
+          >
+            ▶
+          </button>
+          {onOpenSettings && (
+            <button type="button" className={BUTTON} style={style} aria-label="設定" title="このグラフの設定" onClick={onOpenSettings}>
+              ⚙
+            </button>
+          )}
+          {onFullscreen && (
+            <button type="button" className={BUTTON} style={style} aria-label="全画面で見る" title="全画面で見る" onClick={onFullscreen}>
+              ⤢
+            </button>
+          )}
+        </span>
+      </div>
+      {control.period !== null && (
+        <p className="mb-1 px-2 text-[11px]" style={{ color: "var(--fe-mut)" }} aria-live="polite">
+          {describeRange({ mode: "absolute", from: rangeFrom, to: rangeTo })}
+          {control.atLatest ? "　いちばん新しい期間（今に追従）" : ""}
+        </p>
+      )}
+    </div>
+  );
+}

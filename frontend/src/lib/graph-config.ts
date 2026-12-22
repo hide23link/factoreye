@@ -253,7 +253,7 @@ const THRESHOLD_MODES: ThresholdMode[] = ["off", "line", "area", "both"];
 const LEGEND_POSITIONS: LegendPosition[] = ["bottom", "right", "off"];
 
 /** 見た目の項目が未指定のときの値（従来の見た目と同じ） */
-export const DEFAULT_LINE_WIDTH = 1;
+export const DEFAULT_LINE_WIDTH = 2;
 export const DEFAULT_FILL_OPACITY = 0.2;
 export const MAX_LINE_WIDTH = 6;
 
