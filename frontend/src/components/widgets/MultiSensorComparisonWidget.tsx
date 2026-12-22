@@ -36,13 +36,13 @@ import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight, summarizeBuckets }
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
 import { formatChartTime } from "../../lib/time";
 import {
-  absoluteRange,
   maxRangeForBuild,
   resolveRange,
   spanHours,
   zoomAround,
 } from "../../lib/timeRange";
-import { setRangeByWheel, useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { useEditorStore } from "../../store/useEditorStore";
 import type { Widget } from "../../types";
 import {
   effectiveRange,
@@ -73,6 +73,8 @@ import {
 import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
+import { useGraphPeriod } from "../../hooks/useGraphPeriod";
+import { GraphBand } from "./GraphBand";
 import { PointValueLabel, type PointSeries } from "./PointValueLabel";
 import { LegendTable, type LegendTableItem } from "./LegendTable";
 import { isDimmed, tableCursorTime, toggleSelection, valueAtCursor } from "../../lib/legend-table";
@@ -92,25 +94,25 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const { data: latest } = useLatestReadings();
   const latestById = new Map((latest?.readings ?? []).map((reading) => [reading.sensorId, reading.value]));
   const dashboardRange = useTimeRangeStore((s) => s.range);
-  // ウィジェット固有の期間があればそれを使う（固有の期間のときは、ドラッグでの拡大はしない）
-  const range = effectiveRange(widget, dashboardRange);
-  // リンクの画面では、期間の操作はリンクの画面が受ける（ダッシュボードの期間を変えない）
-  const hasOwnRange = range !== dashboardRange || linkView !== undefined;
-  // 拡大は、ブラウザの履歴に積む（「戻る」で前の範囲に戻れる）
-  const pushRange = useTimeRangeStore((s) => s.pushRange);
+  // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
+  const editing = useEditorStore((s) => s.editing);
   // 直近モードでは、横軸（表示範囲）を設定の間隔（既定 30 秒）ごとに動かす
   // 描画のたびに Date.now() を読むと、取得の完了による再描画で取得のキーが毎秒変わり、毎秒取り直すため、useNow の値を使う
   const options = graphDataOptions(widget.config, sensorIds.length);
   const now = useLiveNow(options.refreshMs);
+  // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
+  // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild());
+  const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
   const fetchBounds = linkView?.fetchBounds ?? bounds;
   const live = linkView ? linkView.live : range.mode === "relative";
   // 指の画面では、なぞっても数字を出さず（スクロールの邪魔になる）、タップしたときだけ出す。なぞって期間を選ぶ操作もしない
   const coarse = useCoarsePointer();
+  // ドラッグで選んだ範囲は、そのグラフだけの期間にする（全体の期間は変えない・ブラウザの履歴にも積まない）
   const drag = useDragSelect((from, to) => {
-    const next = absoluteRange(from, to);
-    if (next && !hasOwnRange) pushRange(next);
+    if (!linkView) periodControl.drag(from, to, bounds.to - bounds.from);
   });
   // リンクの画面は、指の操作を自分で受ける（ドラッグ選択・吹き出しを付けない）
   const pointerHandlers = withSharedCursor(!linkView, (bounds.to - bounds.from) / GRAPH_BUCKETS, coarse || linkView ? {} : drag.handlers, widget.id);
@@ -118,7 +120,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const pointer = usePointerTracker(coarse && !linkView, linkView ? undefined : widget.id);
   // Ctrl（⌘）＋ホイールで、カーソルの時刻を中心に拡大・縮小する
   const chartRef = useCursorZoom(drag.hoverTime, (anchor, factor) => {
-    if (!hasOwnRange) setRangeByWheel(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
+    if (!linkView) periodControl.setRange(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
   });
 
   // 範囲・区間数は、ウィジェットの取得と同じ queryKey の形にする（グラフ用の取得を共有する）
@@ -429,7 +431,15 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   return (
     <div className="relative flex h-full flex-col">
       {/* 1 つのセンサーのときだけ、センサーの名前を見出しに出す（複数のときは見出しを出さない） */}
-      {sensorIds.length === 1 && !linkView && <p className="mb-1 text-sm font-medium text-gray-700">{nameOf(sensorIds[0])}</p>}
+      {!linkView && (
+        <GraphBand
+          title={widget.config.title?.trim() || sensorIds.map(nameOf).join("・")}
+          control={periodControl}
+          rangeFrom={bounds.from}
+          rangeTo={bounds.to}
+          locked={editing}
+        />
+      )}
       <div className="flex min-h-0 flex-1 gap-1.5">
         <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
           <ResponsiveContainer width="100%" height="100%">

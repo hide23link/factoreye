@@ -19,6 +19,7 @@ import { useEditorStore } from "../store/useEditorStore";
 import type { DashboardDetail, Widget } from "../types";
 import { ChunkErrorBoundary } from "./ChunkErrorBoundary";
 import { WidgetFullscreen } from "./WidgetFullscreen";
+import { WidgetFrameContext } from "./widgets/WidgetFrameContext";
 import { WidgetTools } from "./WidgetTools";
 import { AlarmAlertWidget } from "./widgets/AlarmAlertWidget";
 import { ProductionStatusWidget } from "./widgets/ProductionStatusWidget";
@@ -76,6 +77,9 @@ function WidgetBody({ widget }: { widget: Widget }) {
 /** ⋮ メニュー（全画面・表・CSV・リンク）を出すウィジェットの種類 */
 const MENU_TYPES: ReadonlySet<string> = new Set(["SensorGraph", "TrendStack", "MultiSensorComparison"]);
 
+/** 見出し帯（グラフ名・◀ 期間 ▶ ⚙ ⤢）を、中身が自分で出すウィジェットの種類。枠は、タイトルの行を出さない */
+const BAND_TYPES: ReadonlySet<string> = new Set(["SensorGraph", "MultiSensorComparison"]);
+
 /** ウィジェットの枠（種類の中身。編集モードでは見出しと操作つき）。 */
 export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: DashboardDetail }) {
   const editing = useEditorStore((s) => s.editing);
@@ -92,7 +96,8 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const titleCancelled = useRef(false);
   // タイトルの行を、枠の中身の上に置くか（タイトルがあるとき。編集中の入力の場所は、タイトルがないときは重ねて出す）
-  const showsTitleLine = title !== "";
+  const hasBand = BAND_TYPES.has(widget.type);
+  const showsTitleLine = title !== "" && !hasBand;
 
   // ⋮ メニュー（グラフ系だけ。取得・メニューの処理は WidgetTools の中。ここでは、枠の形に関わる「表を開いているか」「全画面か」だけ持つ）
   const hasMenu = MENU_TYPES.has(widget.type);
@@ -161,7 +166,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
             }
           }}
           className={`widget-no-drag rounded border border-blue-400 bg-white px-1 text-sm font-semibold text-gray-800 ${
-            title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10"
+            hasBand ? "absolute left-4 top-4 z-10 max-w-[50%]" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10"
           }`}
         />
       ) : editing ? (
@@ -174,13 +179,14 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
             setTitleDraft(title);
           }}
           className={`widget-no-drag block cursor-text truncate rounded px-1 text-left text-sm font-semibold text-gray-800 hover:bg-blue-50 ${
-            title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10 max-w-[60%] bg-white/90"
+            hasBand ? "absolute left-4 top-4 z-10 max-w-[50%] bg-white/90" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10 max-w-[60%] bg-white/90"
           }`}
         >
           {title || <span className="font-normal text-gray-500">タイトルを入力</span>}
         </button>
       ) : (
-        title && (
+        title &&
+        !hasBand && (
           <p className={`mb-1 shrink-0 truncate text-sm font-semibold text-gray-800 ${hasMenu ? "pr-7" : ""}`} title={title}>
             {title}
           </p>
@@ -190,7 +196,14 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
         <ChunkErrorBoundary>
           <Suspense fallback={<p className="text-sm text-gray-500">読み込み中...</p>}>
             {/* 全画面のあいだは、カードの本体を描かない（同じ本体を 2 つ出すと、共有カーソルなどが書き合うため） */}
-            {fullscreen ? <p className="text-sm text-gray-500">全画面で表示中</p> : <WidgetBody widget={widget} />}
+            {fullscreen ? (
+              <p className="text-sm text-gray-500">全画面で表示中</p>
+            ) : (
+              // 見出し帯の ⤢ が、この枠の全画面を開けるようにする
+              <WidgetFrameContext.Provider value={{ onFullscreen: hasMenu ? () => setFullscreen(true) : undefined }}>
+                <WidgetBody widget={widget} />
+              </WidgetFrameContext.Provider>
+            )}
           </Suspense>
         </ChunkErrorBoundary>
       </div>

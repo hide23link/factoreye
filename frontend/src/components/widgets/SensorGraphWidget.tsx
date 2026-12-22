@@ -42,7 +42,6 @@ import {
   thresholdOverlay,
 } from "../../lib/graph-config";
 import {
-  absoluteRange,
   maxRangeForBuild,
   resolveRange,
   spanHours,
@@ -53,7 +52,8 @@ import { useCompareReadings } from "../../hooks/useCompareReadings";
 import { bandAt, computeBands, describeBand, toBandSamples } from "../../lib/threshold-bands";
 import { breakAtGaps, gapThreshold, pointNear, timeTicks, trendLimits, type TrendPoint } from "../../lib/trend-stack";
 import { useGraphViewStore } from "../../store/useGraphViewStore";
-import { setRangeByWheel, useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { useEditorStore } from "../../store/useEditorStore";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
@@ -74,6 +74,8 @@ import {
 import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
+import { useGraphPeriod } from "../../hooks/useGraphPeriod";
+import { GraphBand } from "./GraphBand";
 import { PointValueLabel } from "./PointValueLabel";
 import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues";
 import { GraphViewControls } from "./GraphViewControls";
@@ -99,17 +101,17 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   // 右の「今の値」に使う、全センサーの最新の測定値（1 回の取得で、ほかのウィジェットと共有）
   const { data: latest } = useLatestReadings();
   const dashboardRange = useTimeRangeStore((s) => s.range);
-  // 拡大は、ブラウザの履歴に積む（「戻る」で前の範囲に戻れる）
-  const pushRange = useTimeRangeStore((s) => s.pushRange);
-  // ウィジェット固有の期間があればそれを使う（固有の期間のときは、ドラッグでの拡大はしない）
-  const range = effectiveRange(widget, dashboardRange);
-  // リンクの画面では、期間の操作はリンクの画面が受ける（ダッシュボードの期間を変えない）
-  const hasOwnRange = range !== dashboardRange || linkView !== undefined;
+  // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
+  const editing = useEditorStore((s) => s.editing);
   // 直近モードでは、横軸（表示範囲）を時間経過で動かす。動かすのは 設定の間隔（既定 30 秒）ごと
   // 描画のたびに Date.now() を読むと、取得の完了による再描画で秒が変わるたびに取得のキーが変わり、
   // 取得 → 再描画 → 新しいキー → 取得、の連鎖で毎秒取り直すため、現在時刻は useNow の値を使う
   const options = graphDataOptions(widget.config, 1);
   const now = useLiveNow(options.refreshMs);
+  // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
+  // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild());
+  const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
   const fetchBounds = linkView?.fetchBounds ?? bounds;
@@ -122,16 +124,16 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   );
   // 指の画面では、なぞっても数字を出さず（スクロールの邪魔になる）、タップしたときだけ出す。なぞって期間を選ぶ操作もしない
   const coarse = useCoarsePointer();
+  // ドラッグで選んだ範囲は、そのグラフだけの期間にする（全体の期間は変えない・ブラウザの履歴にも積まない）
   const drag = useDragSelect((from, to) => {
-    const next = absoluteRange(from, to);
-    if (next && !hasOwnRange) pushRange(next);
+    if (!linkView) periodControl.drag(from, to, bounds.to - bounds.from);
   });
   // リンクの画面は、指の操作を自分で受ける（ドラッグ選択・吹き出しを付けない）。
   // それ以外は、動かした位置を、全グラフ共有のカーソルの時刻にする（指ならタップ・ドラッグも。1 区間に丸めて、描画 1 回にまとめる）
   const pointerHandlers = withSharedCursor(!linkView, (bounds.to - bounds.from) / GRAPH_BUCKETS, coarse || linkView ? {} : drag.handlers, widget.id);
   // Ctrl（⌘）＋ホイールで、カーソルの時刻を中心に拡大・縮小する
   const chartRef = useCursorZoom(drag.hoverTime, (anchor, factor) => {
-    if (!hasOwnRange) setRangeByWheel(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
+    if (!linkView) periodControl.setRange(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
   });
   // マウス（指ならタップ）の位置。値の札が使う（位置が変わっても、グラフ全体は描き直さない）
   const pointer = usePointerTracker(coarse && !linkView, linkView ? undefined : widget.id);
@@ -297,11 +299,16 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     <div className="relative flex h-full flex-col">
       {/* リンクの画面は、上にグラフの名前と今の値を出すので、見出しを出さない */}
       {!linkView && (
+        <GraphBand
+          title={widget.config.title?.trim() || sensor?.name || "センサー"}
+          control={periodControl}
+          rangeFrom={bounds.from}
+          rangeTo={bounds.to}
+          locked={editing}
+        />
+      )}
+      {!linkView && (
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-sm font-medium text-gray-700">
-            {sensor?.name ?? "センサー"}
-            {sensor ? ` (${sensor.unit})` : ""}
-          </p>
           <GraphViewControls rangeFrom={bounds.from} nowMs={now} compareDisabledReason={isBar ? "棒グラフでは、昨日・先週を重ねられません" : undefined} />
         </div>
       )}

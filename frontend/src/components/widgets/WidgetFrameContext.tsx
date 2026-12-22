@@ -1,0 +1,19 @@
+/**
+ * ウィジェットの枠（WidgetCard）が、中身のグラフに渡す、枠の機能への入口。
+ * グラフの見出し帯の「⤢（全画面）」ボタンが、枠の全画面の表示を開くのに使う。
+ * 枠が無い所（全画面の表示の中・リンクの画面・試験）では何も渡らず、ボタンを出さない。
+ *
+ * 【誰が使うか】WidgetCard（渡す）、GraphBand（受け取る）。
+ */
+import { createContext, useContext } from "react";
+
+export interface WidgetFrame {
+  /** 全画面で開く。無ければ、全画面のボタンを出さない */
+  onFullscreen?: () => void;
+}
+
+export const WidgetFrameContext = createContext<WidgetFrame>({});
+
+export function useWidgetFrame(): WidgetFrame {
+  return useContext(WidgetFrameContext);
+}
