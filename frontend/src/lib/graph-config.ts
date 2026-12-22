@@ -135,6 +135,26 @@ type AxisBound = number | "auto" | ((dataValue: number) => number);
 const AUTO_AXIS_MIN_INTERVALS = 4;
 const AUTO_AXIS_MAX_INTERVALS = 6;
 
+/** 値に幅があるとき: 最小〜最大の外に、幅の 1 割の余白をとる（0 以上のデータは 0 より下へ、0 以下のデータは 0 より上へ伸ばさない） */
+function marginAxisTargets(min: number, max: number): { lowTarget: number; highTarget: number } | undefined {
+  const margin = (max - min) * 0.1;
+  if (!Number.isFinite(margin)) return undefined;
+  return {
+    lowTarget: min >= 0 && max > 0 ? Math.max(0, min - margin) : min - margin,
+    highTarget: max <= 0 && min < 0 ? Math.min(0, max + margin) : max + margin,
+  };
+}
+
+/**
+ * 値が全部同じとき: 値の前後に「値の 1%、ただし 1 以上」ずつ広げる（例: 1 → 0〜2、1028.4 → 約 1018〜1039）。
+ * 以前は値の 1% だけ広げていたため、回数のような小さい整数で 0.998〜1.002 の細かすぎる目盛りになった（2026-12-22）。
+ * 0 以上の値は 0 より下へ広げない。
+ */
+function flatAxisTargets(value: number): { lowTarget: number; highTarget: number } {
+  const halfWidth = Math.max(Math.abs(value) * 0.01, 1);
+  return { lowTarget: value >= 0 ? Math.max(0, value - halfWidth) : value - halfWidth, highTarget: value + halfWidth };
+}
+
 /**
  * 自動の縦軸の範囲。データ（としきい値）の最小〜最大の外に、幅の 1 割の余白をとり、目盛りが切りのよい数になるように決める。
  * 余白がないと、最小の値がちょうど縦軸の下端になり、棒グラフの棒の高さが 0 に、折れ線が横軸の線に重なって、消えたように見える
@@ -147,12 +167,10 @@ export function autoAxisRange(values: number[]): { low: number; high: number } |
   if (finite.length === 0) return undefined;
   const min = Math.min(...finite);
   const max = Math.max(...finite);
-  // 値が 1 つだけ（全部同じ）なら、値の 1% の幅があるとみなす（0 なら 1）
-  const span = max - min || Math.abs(max) * 0.01 || 1;
-  if (!Number.isFinite(span)) return undefined;
-  const margin = span * 0.1;
-  const lowTarget = min >= 0 && max > 0 ? Math.max(0, min - margin) : min - margin;
-  const highTarget = max <= 0 && min < 0 ? Math.min(0, max + margin) : max + margin;
+  const targets = min === max ? flatAxisTargets(min) : marginAxisTargets(min, max);
+  if (!targets) return undefined;
+  const { lowTarget, highTarget } = targets;
+  const span = highTarget - lowTarget;
   // 目盛りの間隔を 1・2・2.5・5 × 10 の累乗から、細かい順に試し、範囲が 6 区間以内に収まる最初のものにする
   let power = 10 ** Math.floor(Math.log10(span / AUTO_AXIS_MAX_INTERVALS));
   for (let tries = 0; tries < 20; tries++, power *= 10) {
@@ -170,6 +188,31 @@ export function autoAxisRange(values: number[]): { low: number; high: number } |
       const digits = Math.min(20, Math.max(0, -Math.floor(Math.log10(step)) + 2));
       const round = (v: number) => Number(v.toFixed(digits));
       return { low: round(start * step), high: round((start + intervals) * step) };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 縦軸の目盛り（等間隔の切りのよい数）。範囲の両端が数のときだけ返す（"auto" などのときは undefined で、recharts に任せる）。
+ * recharts に任せると、範囲の上端の半端な値が混ざって、間隔がそろわない（例: -40 / -45 / -60 / -75 / -90。2026-12-22）。
+ * 間隔は 1・2・2.5・5 × 10 の累乗から、6 区間以内になる最も細かいもの。手動の範囲（0〜37 など）では、範囲内の倍数だけ並べる。
+ * 例: axisTicks([-90, -40]) → [-90, -80, -70, -60, -50, -40]
+ */
+export function axisTicks(domain: readonly [AxisBound, AxisBound]): number[] | undefined {
+  const [low, high] = domain;
+  if (typeof low !== "number" || typeof high !== "number" || !(high > low)) return undefined;
+  const span = high - low;
+  if (!Number.isFinite(span)) return undefined;
+  let power = 10 ** Math.floor(Math.log10(span / AUTO_AXIS_MAX_INTERVALS));
+  for (let tries = 0; tries < 20; tries++, power *= 10) {
+    for (const factor of [1, 2, 2.5, 5]) {
+      const step = power * factor;
+      const first = Math.ceil(low / step - 1e-9);
+      const last = Math.floor(high / step + 1e-9);
+      if (last - first > AUTO_AXIS_MAX_INTERVALS) continue;
+      const digits = Math.min(20, Math.max(0, -Math.floor(Math.log10(step)) + 2));
+      return Array.from({ length: last - first + 1 }, (_, i) => Number(((first + i) * step).toFixed(digits)));
     }
   }
   return undefined;
@@ -227,14 +270,16 @@ export interface GraphStyle {
   legendPosition: LegendPosition;
 }
 
-/** 線の形を選んでいないときの形。従来どおり、線グラフはなめらか、面グラフは直線 */
-export function defaultLineShape(config: WidgetConfig): LineShape {
-  return config.graphType === "area" ? "linear" : "smooth";
-}
+/**
+ * 線の形を選んでいないときの形。線グラフも面グラフも直線（点と点をまっすぐ結ぶ）。
+ * 線グラフは以前「なめらか」だったが、1 分ごとの値をなめらかにつなぐと、実際には無い山・谷を描くため、直線に変えた（2026-12-22 承認）。
+ * 「なめらか」を選んで保存したグラフは、そのまま。
+ */
+export const DEFAULT_LINE_SHAPE: LineShape = "linear";
 
 /** グラフの見た目を、設定から読む。未指定・不正な値は従来の見た目にする */
 export function graphStyle(config: WidgetConfig): GraphStyle {
-  const lineShape = LINE_SHAPES.includes(config.lineShape as LineShape) ? (config.lineShape as LineShape) : defaultLineShape(config);
+  const lineShape = LINE_SHAPES.includes(config.lineShape as LineShape) ? (config.lineShape as LineShape) : DEFAULT_LINE_SHAPE;
   return {
     curveType: CURVE_TYPE[lineShape],
     lineWidth: finiteWithin(config.lineWidth, 0.5, MAX_LINE_WIDTH, DEFAULT_LINE_WIDTH),

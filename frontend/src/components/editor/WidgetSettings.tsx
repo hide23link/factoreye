@@ -22,7 +22,7 @@ import {
   graphSensorIds,
   graphSensorMovePatch,
   graphSensorPatch,
-  defaultLineShape,
+  DEFAULT_LINE_SHAPE,
   graphStyle,
   nextGraphColor,
   thresholdMode,
@@ -523,7 +523,7 @@ function GraphSettings({ widget, actions }: SectionProps) {
         {(config.graphType ?? "line") !== "bar" && (
           <Segmented
             label="線の形"
-            value={config.lineShape ?? defaultLineShape(config)}
+            value={config.lineShape ?? DEFAULT_LINE_SHAPE}
             options={LINE_SHAPE_OPTIONS}
             onChange={(lineShape) => void changeConfig(actions, widget, { lineShape })}
           />

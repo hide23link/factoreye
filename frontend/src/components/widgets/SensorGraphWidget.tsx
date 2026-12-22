@@ -40,6 +40,7 @@ import {
   graphDataOptions,
   graphStyle,
   graphYDomain,
+  axisTicks,
   thresholdOverlay,
 } from "../../lib/graph-config";
 import {
@@ -52,7 +53,7 @@ import {
 import { compareAvailability, compareName, compareOffsetMs, describeCompare, type CompareMode } from "../../lib/compare-range";
 import { useCompareReadings } from "../../hooks/useCompareReadings";
 import { bandAt, computeBands, describeBand, toBandSamples } from "../../lib/threshold-bands";
-import { breakAtGaps, gapThreshold, pointNear, trendLimits, type TrendPoint } from "../../lib/trend-stack";
+import { breakAtGaps, gapThreshold, pointNear, timeTicks, trendLimits, type TrendPoint } from "../../lib/trend-stack";
 import { useGraphViewStore } from "../../store/useGraphViewStore";
 import { setRangeByWheel, useTimeRangeStore } from "../../store/useTimeRangeStore";
 import type { Widget } from "../../types";
@@ -61,7 +62,7 @@ import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
   formatTooltipValue,
-  formatYTick,
+  formatAxisTick,
   renderAlarmBands,
   renderCursorLine,
   renderThresholdBands,
@@ -232,6 +233,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     // 縦軸の範囲は、今日と比較の両方が入るようにそろえる
     [...chartData, ...comparePoints].flatMap((point) => (typeof point.value === "number" ? [point.value] : [])),
   );
+  // 縦軸の目盛りは等間隔の切りのよい数（範囲が数で決まっているときだけ。axisTicks）
+  const yTicks = axisTicks(yDomain);
   const ends = bandEnds(
     widget.config,
     chartData.map((point) => point.value),
@@ -245,6 +248,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     domain: [bounds.from, bounds.to] as [number, number],
     // リンクの画面では、取得の範囲が表示の範囲より広いことがある。はみ出す線は枠で切る（軸を広げない）
     allowDataOverflow: linkView !== undefined,
+    // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻（9:58:22 など）になる
+    ticks: timeTicks(bounds.from, bounds.to),
     tickFormatter: formatTime,
     tick: { fontSize: 10 },
   };
@@ -286,7 +291,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
             <BarChart data={chartData} margin={chartMargin} {...pointerHandlers}>
               {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} width={44} tick={{ fontSize: 10 }} tickFormatter={formatYTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {showTooltip && <Tooltip trigger={coarse ? "click" : "hover"} labelFormatter={tooltipLabelFormatter} formatter={tooltipValueFormatter} />}
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
@@ -300,7 +305,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
             <AreaChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
               {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} width={44} tick={{ fontSize: 10 }} tickFormatter={formatYTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {showTooltip && <Tooltip trigger={coarse ? "click" : "hover"} labelFormatter={tooltipLabelFormatter} formatter={tooltipValueFormatter} />}
               {compareLine}
@@ -325,7 +330,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
             <LineChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
               {style.showGrid && <CartesianGrid strokeDasharray="3 3" />}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} width={44} tick={{ fontSize: 10 }} tickFormatter={formatYTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {showTooltip && <Tooltip trigger={coarse ? "click" : "hover"} labelFormatter={tooltipLabelFormatter} formatter={tooltipValueFormatter} />}
               {compareLine}

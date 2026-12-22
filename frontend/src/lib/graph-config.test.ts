@@ -20,6 +20,7 @@ import {
   graphYAxisPlan,
   graphYDomain,
   autoAxisRange,
+  axisTicks,
   thresholdBands,
   thresholdLines,
   thresholdMode,
@@ -152,9 +153,9 @@ describe("thresholdLines / graphYDomain", () => {
 });
 
 describe("graphStyle（見た目の読み方）", () => {
-  it("何も指定していない古い設定は、従来の見た目（線はなめらか・面は直線、太さ1、塗り0.2、グリッド・ツールチップあり、凡例は下）", () => {
+  it("何も指定していない設定は、線も面も直線（2026-12-22 に線グラフの既定を、なめらかから直線へ）、太さ1、塗り0.2、グリッド・ツールチップあり、凡例は下", () => {
     expect(graphStyle({})).toEqual({
-      curveType: "monotone",
+      curveType: "linear",
       lineWidth: 1,
       fillOpacity: 0.2,
       showPoints: false,
@@ -176,7 +177,7 @@ describe("graphStyle（見た目の読み方）", () => {
     expect(graphStyle({ lineWidth: -3 }).lineWidth).toBe(0.5);
     expect(graphStyle({ lineWidth: Number.NaN }).lineWidth).toBe(1);
     expect(graphStyle({ fillOpacity: 5 }).fillOpacity).toBe(1);
-    expect(graphStyle({ lineShape: "zigzag" as never }).curveType).toBe("monotone");
+    expect(graphStyle({ lineShape: "zigzag" as never }).curveType).toBe("linear");
     expect(graphStyle({ legendPosition: "top" as never }).legendPosition).toBe("bottom");
   });
 
@@ -278,6 +279,26 @@ describe("graphDataOptions", () => {
   });
 });
 
+describe("axisTicks（縦軸の目盛り）", () => {
+  it("等間隔の切りのよい数を、範囲の両端まで並べる（上端の半端な値を混ぜない）", () => {
+    expect(axisTicks([-90, -40])).toEqual([-90, -80, -70, -60, -50, -40]);
+    expect(axisTicks([74500, 76500])).toEqual([74500, 75000, 75500, 76000, 76500]);
+    expect(axisTicks([0, 2])).toEqual([0, 0.5, 1, 1.5, 2]);
+  });
+  it("自動の範囲（autoAxisRange）と同じ間隔になる", () => {
+    const range = autoAxisRange([1028.3, 1028.5])!;
+    expect(axisTicks([range.low, range.high])).toEqual([1028.25, 1028.3, 1028.35, 1028.4, 1028.45, 1028.5, 1028.55]);
+  });
+  it("手動の範囲（0〜37 など）では、範囲内の倍数だけ並べる", () => {
+    expect(axisTicks([0, 37])).toEqual([0, 10, 20, 30]);
+  });
+  it("範囲が数で決まっていないときは undefined（recharts に任せる）", () => {
+    expect(axisTicks(["auto", "auto"])).toBeUndefined();
+    expect(axisTicks([0, (v: number) => v])).toBeUndefined();
+    expect(axisTicks([5, 5])).toBeUndefined();
+  });
+});
+
 describe("autoAxisRange（縦軸が自動のときの範囲）", () => {
   it("最小・最大の外に余白をとる（気圧 1028.3〜1028.5 で、1028.3 が下端にならない）", () => {
     const range = autoAxisRange([1028.4, 1028.3, 1028.5])!;
@@ -291,7 +312,12 @@ describe("autoAxisRange（縦軸が自動のときの範囲）", () => {
     const range = autoAxisRange([1028.4, 1028.4])!;
     expect(range.low).toBeLessThan(1028.4);
     expect(range.high).toBeGreaterThan(1028.4);
-    expect(autoAxisRange([0, 0])).toEqual({ low: -0.2, high: 0.2 });
+    expect(autoAxisRange([0, 0])).toEqual({ low: 0, high: 1 });
+  });
+
+  it("全部同じ小さい整数（回数など）は、0.998〜1.002 のような細かすぎる範囲にせず、前後に 1 ずつ広げる", () => {
+    expect(autoAxisRange([1, 1, 1])).toEqual({ low: 0, high: 2 });
+    expect(autoAxisRange([-3, -3])).toEqual({ low: -4, high: -2 });
   });
 
   it("ふつうの幅の値", () => {
