@@ -29,8 +29,9 @@ import { useDownsampledReadings, useSensors } from "../../hooks/queries";
 import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
+import { axisSensorNames } from "../../lib/axis-kind";
 import { bucketValue } from "../../lib/graph-series";
-import { formatChartTime } from "../../lib/time";
+import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
   effectiveRange,
   graphColor,
@@ -45,7 +46,6 @@ import {
 import {
   maxRangeForBuild,
   resolveRange,
-  spanHours,
   zoomAround,
 } from "../../lib/timeRange";
 import { compareAvailability, compareName, compareOffsetMs, describeCompare, type CompareMode } from "../../lib/compare-range";
@@ -60,7 +60,10 @@ import { ErrorNotice } from "../ErrorNotice";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
+  emptyRows,
   Y_AXIS_WIDTH,
+  TICK_FONT_SIZE,
+  GRAPH_MARGIN,
   axisName,
   axisNameLabel,
   formatTooltipValue,
@@ -75,6 +78,7 @@ import {
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
 import { useGraphPeriod } from "../../hooks/useGraphPeriod";
+import { earliestCreatedMs } from "../../lib/graph-period";
 import { GraphBand } from "./GraphBand";
 import { GraphSettingsDialog } from "./GraphSettingsDialog";
 import { useWidgetFrame } from "./WidgetFrameContext";
@@ -112,7 +116,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const now = useLiveNow(options.refreshMs);
   // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
   // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
-  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild());
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild(), earliestCreatedMs(sensors, widget.sensorId ? [widget.sensorId] : []));
   const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
@@ -161,8 +165,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 
-  const hours = linkView ? (bounds.to - bounds.from) / 3_600_000 : spanHours(range, now);
-  const formatTime = (ms: number) => formatChartTime(ms, hours);
+  const formatTime = (ms: number) => formatChartTime(ms, showsDateOnAxis(bounds.from, bounds.to));
 
   // 区間の中央の時刻に、区間の平均を置く（区間の幅の半分ずらす）
   const halfBucketMs = (data.bucketSeconds * 1000) / 2;
@@ -171,7 +174,9 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     value: bucketValue(b, options.aggregation),
   }));
   // グラフに渡す行。受信が止まった所には値の無い行を入れて、線を切る（計器グラフと同じ判定。止まったのを直線で隠さない）
-  const lineRows = breakAtGaps<{ time: number; value: number | null }>(chartData, halfBucketMs * 2, (time) => ({ time, value: null }));
+  const gapRows = breakAtGaps<{ time: number; value: number | null }>(chartData, halfBucketMs * 2, (time) => ({ time, value: null }));
+  // データが 1 つも無い範囲は、範囲の両端に値の無い行を置く（行が無いと recharts が軸の目盛りを描かないため）
+  const lineRows = gapRows.length > 0 ? gapRows : emptyRows(bounds);
 
   // 比較の線の点（今の時刻の位置へ進める）。今の線とは別のデータ（Line の data）で重ねるので、今の線の欠測の見え方は変わらない
   const compareOffset = compareOffsetMs(compareMode);
@@ -205,8 +210,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
 
   const color = graphColor(widget, 0);
   // 縦軸の名前（グラフの左端に縦書き。例: 「温度 (℃)」）
-  const yAxisLabel = axisNameLabel(axisName([sensor?.name ?? "値"], sensor?.unit ?? ""), "left");
-  const chartMargin = undefined;
+  const yAxisLabel = axisNameLabel(axisName(sensor ? axisSensorNames([sensor.unit], [sensor.name]) : ["値"], sensor?.unit ?? ""), "left");
+  const chartMargin = GRAPH_MARGIN;
   // 目盛りの線（実線。縦は主・副の 2 段）
   const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);
   const graphType = widget.config.graphType ?? "line";
@@ -228,6 +233,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   );
   // 縦軸の目盛りは等間隔の切りのよい数（範囲が数で決まっているときだけ。axisTicks）
   const yTicks = axisTicks(yDomain);
+  // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+  const keepEmptyAxis = chartData.length === 0;
   const ends = bandEnds(
     widget.config,
     chartData.map((point) => point.value),
@@ -244,7 +251,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻（9:58:22 など）になる
     ticks: timeTicks(bounds.from, bounds.to),
     tickFormatter: formatTime,
-    tick: { fontSize: 10 },
+    tick: { fontSize: TICK_FONT_SIZE },
     axisLine: false,
   };
   // 値の札に、時刻の下へ添える文。警報の帯の中なら「警報 11:42〜12:58 最高 89.2」、比較の線があれば「昨日 62.4（差 +4.1）」
@@ -262,7 +269,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const selection = drag.selection;
   const showTooltip = style.showTooltip;
   // 凡例は下の中央に、短い線と名前だけ（今の値は、右の札に任せる）
-  const legend = style.legendPosition === "off" ? null : <Legend iconType="plainline" verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 12 }} />;
+  const legend = style.legendPosition === "off" ? null : <Legend iconType="plainline" iconSize={20} verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 12 }} />;
   // マウスを重ねた点の横の値の札（縦線・全系列の吹き出しの代わり。リンクの画面でも出す）
   const pointLabel = showTooltip ? (
     <PointValueLabel
@@ -306,11 +313,11 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
       <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
         <ResponsiveContainer width="100%" height="100%">
           {graphType === "bar" ? (
-            <BarChart data={chartData} margin={chartMargin} {...pointerHandlers}>
+            <BarChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
               {renderThresholdBands(bands, ends)}
@@ -323,7 +330,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Area
@@ -335,6 +342,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
                 fill={color}
                 fillOpacity={style.fillOpacity}
                 dot={style.showPoints}
+                activeDot={false}
                 isAnimationActive={false}
               />
               {renderThresholdBands(bands, ends)}
@@ -347,7 +355,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Line
@@ -357,6 +365,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
                 stroke={color}
                 strokeWidth={style.lineWidth}
                 dot={style.showPoints}
+                activeDot={false}
                 isAnimationActive={false}
               />
               {renderThresholdBands(bands, ends)}

@@ -14,6 +14,7 @@
  */
 import { formatYTick } from "./graph-parts";
 import { isDimmed } from "../../lib/legend-table";
+import { displayUnit } from "../../lib/units";
 
 export interface LegendTableItem {
   sensorId: string;
@@ -80,7 +81,7 @@ export function LegendTable({
                       style={{ background: item.color }}
                       aria-hidden="true"
                     />
-                    <span className="truncate" title={item.unit ? `${item.name}（${item.unit}）` : item.name}>
+                    <span className="truncate" title={item.unit ? `${item.name}（${displayUnit(item.unit)}）` : item.name}>
                       {item.name}
                     </span>
                   </button>

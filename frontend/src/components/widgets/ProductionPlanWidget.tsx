@@ -34,6 +34,7 @@ import {
 } from "../../lib/production-plan";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
+import { displayUnit } from "../../lib/units";
 
 const HOUR_MS = 60 * 60 * 1000;
 const BUCKETS_PER_HOUR = 60 / STOP_BUCKET_MINUTES;
@@ -100,7 +101,7 @@ export function ProductionPlanWidget({ widget }: { widget: Widget }) {
   return (
     <ProductionPlanView
       title={`生産管理 ${sensor?.name ?? ""}`.trim()}
-      unit={sensor?.unit || "個"}
+      unit={displayUnit(sensor?.unit || "個")}
       summary={summary}
       schedule={schedule}
       show={{

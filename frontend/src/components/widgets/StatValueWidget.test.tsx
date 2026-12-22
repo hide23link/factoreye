@@ -92,7 +92,7 @@ describe("StatValueWidget", () => {
 
     expect(await screen.findByText("冷蔵庫温度")).toBeInTheDocument();
     expect(screen.getByText("5.0")).toBeInTheDocument();
-    expect(screen.getByText("°C")).toBeInTheDocument();
+    expect(screen.getByText("℃")).toBeInTheDocument();
   });
 
   it("軽故障しきい値超過のとき警告ラベルを表示する", async () => {

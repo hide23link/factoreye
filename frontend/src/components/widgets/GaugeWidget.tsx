@@ -20,6 +20,7 @@ import {
 import { classifySeverity, type Severity } from "../../lib/severity";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
+import { displayUnit } from "../../lib/units";
 
 // 色の意味は StatValueWidget・ThresholdMeter と同じ（正常=緑、軽故障=橙、重故障=赤）。SVG には色の値（hex）、文字には Tailwind のクラスを使うため、別の形で持つ
 const SEVERITY_STYLE: Record<Severity, { color: string; text: string; label: string }> = {
@@ -90,7 +91,7 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
         <text x={GAUGE_CENTER_X} y={134} fontSize={24} fontWeight={700} textAnchor="middle" className={`tabular-nums ${style.text}`} fill="currentColor">
           {latest === undefined ? "—" : latest.toFixed(decimals)}
           <tspan fontSize={11} fontWeight={400} dx={3} fill="var(--fe-mut)">
-            {sensor.unit}
+            {displayUnit(sensor.unit)}
           </tspan>
         </text>
       </svg>

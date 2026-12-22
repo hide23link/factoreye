@@ -65,6 +65,21 @@ export function isAtLatest(range: TimeRange, now: number): boolean {
   return range.mode === "relative" || range.to >= now;
 }
 
+/**
+ * 範囲の左端が、これ以上過去へ送れない所か（◀ を押せるかの判定）。モックと同じく「左端 <= データの先頭」で止める。
+ * 先頭 = max(earliestMs（データのいちばん古い時刻の目安）, 今 - 保持期間 maxMs)。どちらも無ければ止めない。
+ */
+export function isAtEarliest(range: TimeRange, now: number, maxMs: number, earliestMs: number | null): boolean {
+  const limit = Math.max(earliestMs ?? Number.NEGATIVE_INFINITY, Number.isFinite(maxMs) ? now - maxMs : Number.NEGATIVE_INFINITY);
+  return Number.isFinite(limit) && resolveRange(range, now).from <= limit;
+}
+
+/** センサー（ids）のうち、いちばん古い登録日時（ミリ秒）。◀ を止める「データの先頭」の目安。センサーが見つからない・日時が読めないときは null */
+export function earliestCreatedMs(sensors: ReadonlyArray<{ id: string; createdAt: string }> | undefined, ids: readonly string[]): number | null {
+  const times = (sensors ?? []).filter((sensor) => ids.includes(sensor.id)).map((sensor) => Date.parse(sensor.createdAt)).filter(Number.isFinite);
+  return times.length > 0 ? Math.min(...times) : null;
+}
+
 /** ドラッグで、表示している期間のこの割合に満たない動きは、誤操作として無視する（幅 700px のグラフの約 8px） */
 export const MIN_DRAG_FRACTION = 0.012;
 

@@ -85,3 +85,12 @@ export function unitForServer(unit: string): string {
   const trimmed = unit.trim();
   return trimmed === "" ? PLACEHOLDER_UNIT : trimmed;
 }
+
+/**
+ * 画面に出すときの単位の文字。センサーに登録された「°C」（度記号＋C）を、1 文字の「℃」にそろえる（他の単位はそのまま）。
+ * 保存値・API・CSV などの生データは変えず、画面に出す所（グラフの軸・値の札・凡例・帯・ゲージ・表など）だけで使う。
+ * 例: displayUnit("°C") → "℃"、displayUnit("hPa") → "hPa"
+ */
+export function displayUnit(unit: string): string {
+  return unit.replaceAll("°C", "℃");
+}

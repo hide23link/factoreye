@@ -12,6 +12,7 @@ import { guessSensorKind } from "../../lib/sensor-kind";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 import { GearIcon } from "./GearIcon";
+import { displayUnit } from "../../lib/units";
 
 // 稼働判定に使うのは最新の 1 件だけなので、1 件だけ取る
 const LATEST_ONLY = 1;
@@ -41,7 +42,7 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
   );
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   // 合計は「個数」のセンサーでだけ意味がある。温度などに置いたときに「本日累計 °C」と出さない
-  const totalUnit = sensor && guessSensorKind(sensor) === "count" ? sensor.unit : "（合計値）";
+  const totalUnit = sensor && guessSensorKind(sensor) === "count" ? displayUnit(sensor.unit) : "（合計値）";
 
   const lastHourFrom = startOfCurrentMinute(60 * 60 * 1000);
   const todayFrom = startOfTodayLocal();
@@ -103,7 +104,7 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
       {achievementRate !== null && (
         <p className="text-xs text-gray-500">
           目標達成率: {achievementRate.toFixed(0)}%（目標 {dailyTarget}
-          {sensor?.unit}）
+          {displayUnit(sensor?.unit ?? "")}）
         </p>
       )}
     </div>

@@ -13,6 +13,7 @@ import { useState } from "react";
 import {
   currentChoice,
   dragPeriod,
+  isAtEarliest,
   isAtLatest,
   periodFromRange,
   periodToRange,
@@ -32,6 +33,8 @@ export interface GraphPeriodControl {
   choice: PeriodChoice;
   /** 範囲の右端が今か（▶ を押せないか） */
   atLatest: boolean;
+  /** 範囲の左端が、データの先頭（または保持期間の端）に届いたか（◀ を押せないか） */
+  atEarliest: boolean;
   /** プルダウンで選ぶ。"global" は全体に合わせる（そのグラフだけの期間を消す）、数字の文字は、その長さの直近。"custom" は何もしない */
   choose: (value: string) => void;
   /** ◀（-1）・▶（1） */
@@ -42,7 +45,11 @@ export interface GraphPeriodControl {
   setRange: (range: TimeRange) => void;
 }
 
-export function useGraphPeriod(baseRange: TimeRange, now: number, maxMs: number): GraphPeriodControl {
+/**
+ * earliestMs = データのいちばん古い時刻の目安（センサーの登録日時。API に「最初の受信時刻」が無いので、これで判断する）。
+ * 表示の左端がこれ以前なら、それより過去へは送れない（atEarliest）。分からなければ null（保持期間 maxMs だけで止める）。
+ */
+export function useGraphPeriod(baseRange: TimeRange, now: number, maxMs: number, earliestMs: number | null = null): GraphPeriodControl {
   const [period, setPeriod] = useState<GraphPeriod | null>(null);
   const range = period ? periodToRange(period) : baseRange;
   return {
@@ -50,6 +57,7 @@ export function useGraphPeriod(baseRange: TimeRange, now: number, maxMs: number)
     period,
     choice: currentChoice(period),
     atLatest: isAtLatest(range, now),
+    atEarliest: isAtEarliest(range, now, maxMs, earliestMs),
     choose: (value) => {
       if (value === "custom") return;
       setPeriod(value === "global" ? null : selectPeriod(Number(value)));

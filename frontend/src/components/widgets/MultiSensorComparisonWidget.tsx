@@ -34,11 +34,11 @@ import { useLiveNow } from "../../hooks/useLiveNow";
 import { fetchSensorReadingsDownsampled } from "../../lib/api";
 import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight } from "../../lib/graph-series";
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
-import { formatChartTime } from "../../lib/time";
+import { axisSensorNames } from "../../lib/axis-kind";
+import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
   maxRangeForBuild,
   resolveRange,
-  spanHours,
   zoomAround,
 } from "../../lib/timeRange";
 import { useTimeRangeStore } from "../../store/useTimeRangeStore";
@@ -61,7 +61,10 @@ import { visibleSensorIds } from "../../lib/graph-settings";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
+  emptyRows,
   Y_AXIS_WIDTH,
+  TICK_FONT_SIZE,
+  GRAPH_MARGIN,
   axisName,
   axisNameLabel,
   formatAxisTick,
@@ -74,6 +77,7 @@ import {
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
 import { useGraphPeriod } from "../../hooks/useGraphPeriod";
+import { earliestCreatedMs } from "../../lib/graph-period";
 import { GraphBand } from "./GraphBand";
 import { GraphSettingsDialog } from "./GraphSettingsDialog";
 import { useWidgetFrame } from "./WidgetFrameContext";
@@ -109,7 +113,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const now = useLiveNow(options.refreshMs);
   // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
   // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
-  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild());
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild(), earliestCreatedMs(sensors, sensorIds));
   const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
@@ -163,8 +167,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     return <p className="text-sm text-gray-500">比較対象のセンサーが設定されていません</p>;
   }
 
-  const hours = linkView ? (bounds.to - bounds.from) / 3_600_000 : spanHours(range, now);
-  const formatTime = (ms: number) => formatChartTime(ms, hours);
+  const formatTime = (ms: number) => formatChartTime(ms, showsDateOnAxis(bounds.from, bounds.to));
 
   // 区間の中央の時刻ごとに、各センサーの値（平均・最大・最小）を1行にまとめる。
   // 積み上げでは欠けを埋め、0〜100% にそろえるときは、センサーごとに換算する（元の値はツールチップ用に残す）
@@ -173,7 +176,11 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     return data ? [{ sensorId, bucketSeconds: data.bucketSeconds, buckets: data.buckets }] : [];
   });
   const rawRows = buildRows(inputs, options.aggregation, { fillGaps: options.stack !== "none" });
+  // 以下 chartData は値の計算用。グラフに渡す行（chartRows）は、データが無いとき両端の空の行にする
   const chartData = options.axisMode === "normalized" ? normalizeRows(rawRows, sensorIds) : rawRows;
+  // 全センサーの取得が済んで、データが 1 件も無いとき（読み込み中は空の行を使わない）
+  const noDataInRange = results.every((result) => result.data) && chartData.length === 0;
+  const chartRows = noDataInRange ? (emptyRows(bounds) as unknown as typeof chartData) : chartData;
   // しきい値の線は、センサーが1つのときだけ重ねる（複数だと、どのセンサーの線か分からなくなるため）
   const onlySensor = sensorIds.length === 1 ? sensors?.find((s) => s.id === sensorIds[0]) : undefined;
   const style = graphStyle(widget.config);
@@ -206,7 +213,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     widget.config.yAxisRightMin ?? rightRange?.low ?? "auto",
     widget.config.yAxisRightMax ?? rightRange?.high ?? "auto",
   ];
-  const chartMargin = undefined;
+  const chartMargin = GRAPH_MARGIN;
   const formatYAxis = {
     values: formatAxisTick,
     percent: (v: number) => `${Math.round(v)}%`,
@@ -262,13 +269,19 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
 
   // 縦軸の名前（グラフの左右の端に縦書き）。0〜100% にそろえた・百分率で積み上げたグラフは、実際の値でないことを名前で示す。
   // 左右 2 軸のときは、軸ごとに、その軸に載せたデータの名前と単位
-  const namesOn = (side: "left" | "right") => sensorIds.filter((id) => axis.sides[id] === side).map(nameOf);
+  // 軸に載るセンサーの単位がすべて同じなら、単位から決めた種類名 1 つ（例: 「電波強度」。決まらない % などは単位だけ）。混ざれば表示名の並び（lib/axis-kind.ts）
+  const axisNamesFor = (ids: string[]) =>
+    axisSensorNames(
+      ids.map((id) => sensors?.find((s) => s.id === id)?.unit ?? ""),
+      ids.map(nameOf),
+    );
+  const namesOn = (side: "left" | "right") => axisNamesFor(sensorIds.filter((id) => axis.sides[id] === side));
   const leftAxisName =
     options.axisMode === "normalized"
       ? axisName(["0〜100% にそろえた値"], "")
       : options.stack === "percent"
         ? axisName(["割合"], "%")
-        : axisName(dualAxis ? namesOn("left") : sensorIds.map(nameOf), axis.leftUnit);
+        : axisName(dualAxis ? namesOn("left") : axisNamesFor(sensorIds), axis.leftUnit);
   const rightAxisName = dualAxis ? axisName(namesOn("right"), axis.rightUnit) : "";
 
   // 3種類のグラフで共通の部品（軸・目盛り・凡例・ドラッグ選択・しきい値の線）
@@ -280,16 +293,18 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       type="number"
       domain={[bounds.from, bounds.to]}
       // リンクの画面では、取得の範囲が表示の範囲より広いことがある。はみ出す線は枠で切る（軸を広げない）
-      allowDataOverflow={linkView !== undefined}
+      allowDataOverflow={linkView !== undefined || noDataInRange}
       // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻になる
       ticks={timeTicks(bounds.from, bounds.to)}
       tickFormatter={formatTime}
-      tick={{ fontSize: 10 }}
+      tick={{ fontSize: TICK_FONT_SIZE }}
       axisLine={false}
     />,
     ...(dualAxis
       ? [
           <YAxis
+            // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+            allowDataOverflow={noDataInRange}
             key="y-left"
             yAxisId="left"
             orientation="left"
@@ -297,11 +312,13 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             ticks={axisPlan.scale === "values" ? axisTicks(axisPlan.domain) : undefined}
             width={Y_AXIS_WIDTH}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatAxisTick}
             label={axisNameLabel(leftAxisName, "left")}
           />,
           <YAxis
+            // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+            allowDataOverflow={noDataInRange}
             key="y-right"
             yAxisId="right"
             orientation="right"
@@ -309,19 +326,21 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             ticks={axisTicks(rightDomain)}
             width={Y_AXIS_WIDTH}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatAxisTick}
             label={axisNameLabel(rightAxisName, "right")}
           />,
         ]
       : [
           <YAxis
+            // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+            allowDataOverflow={noDataInRange}
             key="y"
             domain={axisPlan.domain}
             ticks={axisPlan.scale === "values" ? axisTicks(axisPlan.domain) : undefined}
             width={Y_AXIS_WIDTH}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatYAxis}
             label={axisNameLabel(leftAxisName, "left")}
           />,
@@ -330,7 +349,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     style.legendPosition === "off" || linkView || showLegendTable ? null : (
       <Legend
         key="legend"
-        iconType="plainline"
+        iconType="plainline" iconSize={20}
         wrapperStyle={{ fontSize: 12 }}
         layout={style.legendPosition === "right" ? "vertical" : "horizontal"}
         verticalAlign={style.legendPosition === "right" ? "middle" : "bottom"}
@@ -381,6 +400,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
           type={style.curveType}
           strokeWidth={style.lineWidth}
           dot={style.showPoints}
+          activeDot={false}
           fill={color}
           stackId={stackId}
           fillOpacity={style.fillOpacity * dim(sensorId)}
@@ -402,6 +422,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
         strokeWidth={style.lineWidth}
         strokeOpacity={dim(sensorId)}
         dot={style.showPoints}
+        activeDot={false}
         isAnimationActive={false}
         connectNulls
         {...ownRows(sensorId, i)}
@@ -429,19 +450,19 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
         <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
           <ResponsiveContainer width="100%" height="100%">
             {graphType === "bar" ? (
-              <BarChart data={chartData} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
+              <BarChart data={chartRows} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
                 {parts}
                 {series}
                 {pointLabel}
               </BarChart>
             ) : graphType === "area" ? (
-              <AreaChart data={chartData} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
+              <AreaChart data={chartRows} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
                 {parts}
                 {series}
                 {pointLabel}
               </AreaChart>
             ) : (
-              <LineChart data={chartData} margin={chartMargin} {...pointerHandlers}>
+              <LineChart data={chartRows} margin={chartMargin} {...pointerHandlers}>
                 {parts}
                 {series}
                 {pointLabel}

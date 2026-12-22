@@ -122,6 +122,11 @@ describe("effectiveRange", () => {
 });
 
 describe("thresholdLines / graphYDomain", () => {
+  it("データが 1 つも無く、しきい値も無いときは、0〜1 の範囲を残す（目盛りを消さない）。手動の範囲は優先", () => {
+    expect(graphYDomain({}, [], [])).toEqual([0, 1]);
+    expect(graphYDomain({ yAxisMax: 50 }, [], [])).toEqual([0, 50]);
+  });
+
   const sensor = {
     thresholdMaxWarning: 190,
     thresholdMaxCritical: 195,
@@ -437,7 +442,7 @@ describe("graphAxisSides（縦軸の左右）", () => {
   it("3種類目以降の単位は、既定では左", () => {
     const r = graphAxisSides({}, ["c", "a", "d"], unitOf);
     expect(r.sides).toEqual({ c: "left", a: "right", d: "left" });
-    expect(r.leftUnit).toBe("A / ℃");
+    expect(r.leftUnit).toBe(""); // 単位が混ざる軸は、単位を付けない
     expect(r.rightUnit).toBe("V");
   });
 
@@ -446,7 +451,7 @@ describe("graphAxisSides（縦軸の左右）", () => {
     const r = graphAxisSides(config, ["a", "b", "c"], unitOf);
     expect(r.sides).toEqual({ a: "right", b: "left", c: "left" });
     expect(r.dual).toBe(true);
-    expect(r.leftUnit).toBe("V / A");
+    expect(r.leftUnit).toBe(""); // 単位が混ざる軸は、単位を付けない
     expect(r.rightUnit).toBe("V");
   });
 

@@ -7,7 +7,7 @@
  * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget。
  * 【使い方】
  *   const pointer = usePointerTracker(coarse);
- *   <div {...pointer.handlers}>   ← グラフを包む要素（中に svg.recharts-surface がある）
+ *   <div {...pointer.handlers}>   ← グラフを包む要素（中に .recharts-wrapper > svg.recharts-surface がある）
  *     <PointValueLabel tracker={pointer.tracker} … />   ← グラフの中に置く
  */
 import { useMemo, type PointerEvent, type MouseEvent } from "react";
@@ -36,9 +36,12 @@ export class PointerTracker {
   }
 }
 
-/** イベントの位置を、要素の中の svg（グラフ）の左上からの px にする。svg が無ければ null */
+/**
+ * イベントの位置を、要素の中の svg（グラフ）の左上からの px にする。svg が無ければ null。
+ * 凡例の線の絵も svg.recharts-surface で、グラフ本体より前にあるため、本体（.recharts-wrapper の直下）だけを取る
+ */
 function locate(event: { clientX: number; clientY: number; currentTarget: Element }): PxPoint | null {
-  const svg = event.currentTarget.querySelector("svg.recharts-surface");
+  const svg = event.currentTarget.querySelector(".recharts-wrapper > svg.recharts-surface");
   if (!svg) return null;
   const rect = svg.getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };

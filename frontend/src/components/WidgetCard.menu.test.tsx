@@ -14,7 +14,16 @@ vi.mock("../lib/api", () => ({
   fetchAlarms: vi.fn(),
 }));
 // グラフ本体は、この試験では要らない（メニュー・表・CSV だけを見る）
-vi.mock("./widgets/SensorGraphWidget", () => ({ SensorGraphWidget: () => <div>グラフ本体</div> }));
+// 見出し帯の ⚙・⤢ が出るかは、枠が渡す入口（WidgetFrameContext）の有無で決まるので、その有無を文字にして出す
+vi.mock("./widgets/SensorGraphWidget", async () => {
+  const { useWidgetFrame } = await import("./widgets/WidgetFrameContext");
+  return {
+    SensorGraphWidget: () => {
+      const frame = useWidgetFrame();
+      return <div>グラフ本体{frame.onPatchConfig ? "（⚙あり）" : ""}{frame.onFullscreen ? "（⤢あり）" : ""}</div>;
+    },
+  };
+});
 vi.mock("./widgets/GaugeWidget", () => ({ GaugeWidget: () => <div>ゲージ本体</div> }));
 vi.mock("../lib/csv", async (importOriginal) => ({ ...(await importOriginal<typeof import("../lib/csv")>()), downloadCsv: vi.fn() }));
 
@@ -73,7 +82,7 @@ describe("WidgetCard の ⋮ メニュー", () => {
   it("開くたびにグラフと同じ取得（500 区間）を取り直し、表は新しい順に 12 行・「もっと見る」で増える", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<WidgetCard widget={makeWidget()} dashboard={dashboard} />);
-    await screen.findByText("グラフ本体");
+    await screen.findByText(/グラフ本体/);
 
     await user.click(screen.getByRole("button", { name: "ウィジェットのメニュー" }));
     await user.click(screen.getByRole("menuitem", { name: /データを表で見る/ }));
@@ -92,7 +101,7 @@ describe("WidgetCard の ⋮ メニュー", () => {
   it("「CSV を保存」で、行数が点の数と一致する CSV をファイル名つきで保存する", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<WidgetCard widget={makeWidget({ config: { title: "温度 グラフ" } })} dashboard={dashboard} />);
-    await screen.findByText("グラフ本体");
+    await screen.findByText(/グラフ本体/);
 
     await user.click(screen.getByRole("button", { name: "ウィジェットのメニュー" }));
     // 取得が終わるまで押せない
@@ -112,26 +121,38 @@ describe("WidgetCard の ⋮ メニュー", () => {
   it("「全画面で見る」で重ねて出し、Esc で戻る", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<WidgetCard widget={makeWidget()} dashboard={dashboard} />);
-    await screen.findByText("グラフ本体");
+    await screen.findByText(/グラフ本体/);
 
     await user.click(screen.getByRole("button", { name: "ウィジェットのメニュー" }));
     await user.click(screen.getByRole("menuitem", { name: /全画面で見る/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("グラフ本体")).toBeInTheDocument();
+    expect(await within(dialog).findByText(/グラフ本体/)).toBeInTheDocument();
     // 本体は 1 つだけ（裏のカードは描かない）
-    expect(screen.getAllByText("グラフ本体")).toHaveLength(1);
+    expect(screen.getAllByText(/グラフ本体/)).toHaveLength(1);
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(await screen.findByText("グラフ本体")).toBeInTheDocument();
+    expect(await screen.findByText(/グラフ本体/)).toBeInTheDocument();
     // フォーカスは ⋮ のボタンに戻る
     expect(screen.getByRole("button", { name: "ウィジェットのメニュー" })).toHaveFocus();
+  });
+
+  it("全画面の中のグラフにも ⚙（設定を保存する入口）を渡す。⤢（全画面）は渡さない", async () => {
+    const user = userEvent.setup();
+    renderWithQueryClient(<WidgetCard widget={makeWidget()} dashboard={dashboard} />);
+    expect(await screen.findByText(/グラフ本体/)).toHaveTextContent("グラフ本体（⚙あり）（⤢あり）");
+
+    await user.click(screen.getByRole("button", { name: "ウィジェットのメニュー" }));
+    await user.click(screen.getByRole("menuitem", { name: /全画面で見る/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/グラフ本体/)).toHaveTextContent("グラフ本体（⚙あり）");
+    expect(dialog).not.toHaveTextContent("⤢あり");
   });
 
   it("10 秒以内に開き直したときは取得を使い回し、ゲージのカードは何も取得しない", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<WidgetCard widget={makeWidget()} dashboard={dashboard} />);
-    await screen.findByText("グラフ本体");
+    await screen.findByText(/グラフ本体/);
     await user.click(screen.getByRole("button", { name: "ウィジェットのメニュー" }));
     await waitFor(() => expect(api.fetchSensorReadingsDownsampled).toHaveBeenCalledTimes(1));
     await user.keyboard("{Escape}");
@@ -149,7 +170,7 @@ describe("WidgetCard の ⋮ メニュー", () => {
   it("「この期間のリンクをコピー」で、グラフを開くリンクをコピーする", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<WidgetCard widget={makeWidget({ id: "9d414f2a-0000-4000-8000-000000000001" })} dashboard={{ ...dashboard, id: "3f8c0000-0000-4000-8000-000000000002" }} />);
-    await screen.findByText("グラフ本体");
+    await screen.findByText(/グラフ本体/);
 
     await user.click(screen.getByRole("button", { name: "ウィジェットのメニュー" }));
     await user.click(screen.getByRole("menuitem", { name: /この期間のリンクをコピー/ }));
@@ -160,7 +181,7 @@ describe("WidgetCard の ⋮ メニュー", () => {
   it("編集中も、歯車・複製・削除と並んで ⋮ が出る", async () => {
     useEditorStore.getState().startEditing();
     renderWithQueryClient(<WidgetCard widget={makeWidget()} dashboard={dashboard} />);
-    await screen.findByText("グラフ本体");
+    await screen.findByText(/グラフ本体/);
     expect(screen.getByRole("button", { name: "ウィジェットのメニュー" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ウィジェットの設定" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ウィジェットを複製" })).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeUnit, unitForServer } from "./units";
+import { normalizeUnit, unitForServer , displayUnit } from "./units";
 
 describe("normalizeUnit（単位が「-」のセンサーに、名前から単位を補う）", () => {
   it("単位が入っていれば、そのまま使う", () => {
@@ -32,5 +32,14 @@ describe("unitForServer（サーバーへ送る単位）", () => {
     expect(unitForServer("")).toBe("-");
     expect(unitForServer("  ")).toBe("-");
     expect(unitForServer(" ppm ")).toBe("ppm");
+  });
+});
+
+describe("displayUnit（画面に出す単位）", () => {
+  it("「°C」は「℃」にそろえる。ほかの単位・空はそのまま", () => {
+    expect(displayUnit("°C")).toBe("℃");
+    expect(displayUnit("℃")).toBe("℃");
+    expect(displayUnit("hPa")).toBe("hPa");
+    expect(displayUnit("")).toBe("");
   });
 });

@@ -46,6 +46,7 @@ import { formatYTick } from "../widgets/graph-parts";
 import { MultiSensorComparisonWidget } from "../widgets/MultiSensorComparisonWidget";
 import { SensorGraphWidget } from "../widgets/SensorGraphWidget";
 import { LinkTimeSheet } from "./LinkTimeSheet";
+import { displayUnit } from "../../lib/units";
 
 export function LinkScreen({
   widget,
@@ -123,7 +124,7 @@ export function LinkScreen({
 
   const valueAt = cursorTime ?? bounds.to;
   const linkView = { bounds, fetchBounds, live: fetchLive, cursorTime };
-  const unitOf = (id: string) => sensors?.find((s) => s.id === id)?.unit ?? "";
+  const unitOf = (id: string) => displayUnit(sensors?.find((s) => s.id === id)?.unit ?? "");
   const nameOf = (id: string) => widget.config.seriesNames?.[id]?.trim() || sensors?.find((s) => s.id === id)?.name || id;
 
   return (

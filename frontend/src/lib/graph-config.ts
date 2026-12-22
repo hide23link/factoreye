@@ -232,6 +232,12 @@ export function graphYDomain(config: WidgetConfig, thresholdValues: number[], da
   const low = Math.min(...thresholdValues);
   const high = Math.max(...thresholdValues);
   const hasThresholds = thresholdValues.length > 0;
+  // 表示する範囲にデータが 1 つも無い（データの先頭より前へ送った）ときは、モックと同じ 0〜1 の目盛りを残す
+  // （しきい値がある軸は、しきい値が入る範囲にする。目盛りが出るよう、数で返す）
+  if (dataValues && dataValues.length === 0) {
+    const range = hasThresholds ? autoAxisRange(thresholdValues) : { low: 0, high: 1 };
+    if (range) return [config.yAxisMin ?? range.low, config.yAxisMax ?? range.high];
+  }
   return [
     config.yAxisMin ?? (hasThresholds ? (dataMin: number) => Math.min(dataMin, low) : "auto"),
     config.yAxisMax ?? (hasThresholds ? (dataMax: number) => Math.max(dataMax, high) : "auto"),
@@ -386,7 +392,7 @@ export function graphDataOptions(config: WidgetConfig, sensorCount: number): Gra
 
 export type AxisSide = "left" | "right";
 
-/** 縦軸の左右の割り当て。sides = センサーID → 左か右、leftUnit・rightUnit = その軸に載る単位（混ざるときは " / " でつなぐ）、dual = 右の軸を使うか */
+/** 縦軸の左右の割り当て。sides = センサーID → 左か右、leftUnit・rightUnit = その軸に載る単位（混ざるときは空）、dual = 右の軸を使うか */
 export interface GraphAxisSides {
   sides: Record<string, AxisSide>;
   leftUnit: string;
@@ -414,11 +420,16 @@ export function graphAxisSides(
   const unitsOn = (side: AxisSide) =>
     [...new Set(sensorIds.filter((id) => sides[id] === side).map((id) => unitOf(id) ?? ""))].filter((u) => u !== "");
   // 単位の文字は、設定で入力したものを優先する（空欄は自動に戻る）
+  // 単位が混ざるとき（例: dBm と %）は、軸の名前に単位を付けない（空にする）。1 種類のときだけ、その単位
+  const unitOn = (side: AxisSide) => {
+    const units = unitsOn(side);
+    return units.length === 1 ? units[0] : "";
+  };
   const custom = (value: string | undefined) => (value?.trim() ? value.trim() : undefined);
   return {
     sides,
-    leftUnit: custom(config.axisUnits?.left) ?? unitsOn("left").join(" / "),
-    rightUnit: custom(config.axisUnits?.right) ?? unitsOn("right").join(" / "),
+    leftUnit: custom(config.axisUnits?.left) ?? unitOn("left"),
+    rightUnit: custom(config.axisUnits?.right) ?? unitOn("right"),
     dual: sensorIds.some((id) => sides[id] === "right"),
   };
 }

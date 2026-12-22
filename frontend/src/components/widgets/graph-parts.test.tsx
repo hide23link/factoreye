@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { render } from "@testing-library/react";
 
-import { Y_AXIS_WIDTH, axisName, axisNameLabel, formatAxisTick, formatTooltipValue, formatYTick, renderGraphGrid } from "./graph-parts";
+import { Y_AXIS_WIDTH, axisName, axisNameLabel, fitAxisName, formatAxisTick, formatTooltipValue, formatYTick, renderGraphGrid } from "./graph-parts";
 
 describe("formatTooltipValue", () => {
   it("長い小数は有効数字 4 桁に丸め、単位を付ける", () => {
@@ -37,15 +38,48 @@ describe("axisName（縦軸の名前の文字）", () => {
     expect(axisName(["温度", "湿度"], "%")).toBe("温度・湿度 (%)");
     expect(axisName(["温度", "湿度"], "")).toBe("温度・湿度");
   });
+  it("センサーの単位「°C」は、モックと同じ「℃」にそろえる", () => {
+    expect(axisName(["atom01-temp"], "°C")).toBe("atom01-temp (℃)");
+  });
+  it("名前が空（単位から種類名が決まらない）なら、単位だけ", () => {
+    expect(axisName([], "%")).toBe("%");
+  });
+  it("同じ名前は 1 つにまとめ、3 つ以上は「A・B ほか N 本」に縮める", () => {
+    expect(axisName(["電波強度", "電波強度"], "dBm")).toBe("電波強度 (dBm)");
+    expect(axisName(["A", "B", "C", "D", "E", "F"], "dBm")).toBe("A・B ほか 4 本 (dBm)");
+  });
+});
+
+describe("formatTooltipValue（値の札の文字）", () => {
+  it("単位の「°C」は「℃」で出す", () => {
+    expect(formatTooltipValue(83.6, "°C")).toBe("83.6 ℃");
+    expect(formatTooltipValue(51, "dBm")).toBe("51 dBm");
+  });
+});
+
+describe("fitAxisName（軸の高さに収まる名前にする）", () => {
+  it("収まるならそのまま、収まらなければ末尾を「…」にして切る（12px / 文字）", () => {
+    expect(fitAxisName("温度 (℃)", 120)).toBe("温度 (℃)");
+    expect(fitAxisName("リビング 電波強度・洋室 電波強度", 120)).toBe("リビング 電波強度…");
+    expect(fitAxisName("ABCDEFGHIJKL", 12)).toBe("…");
+  });
 });
 
 describe("axisNameLabel（縦軸の名前を、左右の端に縦書きにする指定）", () => {
-  it("左は下から上（-90 度）、右は上から下（90 度）。色は画面の明るさに合わせた変数", () => {
-    const left = axisNameLabel("温度 (℃)", "left")!;
-    const right = axisNameLabel("湿度 (%)", "right")!;
-    expect(left).toMatchObject({ value: "温度 (℃)", angle: -90, position: "insideLeft" });
-    expect(right).toMatchObject({ value: "湿度 (%)", angle: 90, position: "insideRight" });
-    expect(left.style.fill).toBe("var(--fe-ink)");
+  const draw = (side: "left" | "right", height: number) => {
+    const label = axisNameLabel("リビング 電波強度・洋室 電波強度", side)!;
+    return render(<svg>{label.content({ viewBox: { x: 5, y: 10, width: 72, height } } as never)}</svg>);
+  };
+  it("左は下から上（-90 度）、右は上から下（90 度）に回す。色は画面の明るさに合わせた変数", () => {
+    const left = draw("left", 600).container.querySelector("text")!;
+    expect(left.getAttribute("transform")).toMatch(/^rotate\(-90,/);
+    expect(left.getAttribute("fill")).toBe("var(--fe-ink)");
+    expect(draw("right", 600).container.querySelector("text")!.getAttribute("transform")).toMatch(/^rotate\(90,/);
+  });
+  it("軸の高さを超える名前は「…」で切る。全文は title に残す", () => {
+    const { container } = draw("left", 120);
+    expect(container.querySelector("text")!.textContent).toBe("リビング 電波強度…");
+    expect(container.querySelector("title")!.textContent).toBe("リビング 電波強度・洋室 電波強度");
   });
   it("名前が空なら何も出さない。名前を置く分を含めた縦軸の幅がある", () => {
     expect(axisNameLabel("", "left")).toBeUndefined();

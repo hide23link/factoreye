@@ -9,6 +9,7 @@
 import { useState } from "react";
 
 import { columnTitle, formatTableTime, formatTableValue, type TableRow, type TableSeries } from "../lib/widget-table";
+import { displayUnit } from "../lib/units";
 
 /** 1 回に出す行数（先頭と、「もっと見る」ごとの増分） */
 export const TABLE_PAGE_SIZE = 12;
@@ -56,7 +57,7 @@ export function WidgetTable({ series, rows, loading, error, onRetry, onClose }: 
                 <th scope="col" className="whitespace-nowrap px-2 py-0.5 font-normal">時刻 (JST)</th>
                 {series.map((one, i) => (
                   <th key={i} scope="col" className="whitespace-nowrap px-2 py-0.5 text-right font-normal">
-                    {columnTitle(one)}
+                    {columnTitle({ ...one, unit: displayUnit(one.unit) })}
                   </th>
                 ))}
               </tr>

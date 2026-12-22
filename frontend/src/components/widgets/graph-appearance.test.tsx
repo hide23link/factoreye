@@ -119,9 +119,9 @@ describe("グラフの見た目（ふつうのグラフ）", () => {
     const { container } = renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", { timeRangeHours: 1 }, "s1")} />);
     await waitFor(() => expect(container.querySelector("path.recharts-line-curve")).not.toBeNull());
 
-    await waitFor(() => expect(labels(container, ".recharts-label")).toContain("温度 (°C)"));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toContain("温度 (℃)"));
     // 回転（縦書き）して、左の端に置く
-    const text = [...container.querySelectorAll(".recharts-label")].find((e) => e.textContent === "温度 (°C)") as SVGTextElement;
+    const text = [...container.querySelectorAll(".recharts-label")].find((e) => e.textContent === "温度 (℃)") as SVGTextElement;
     expect(text.closest("[transform]")?.getAttribute("transform") ?? text.getAttribute("transform") ?? "").toMatch(/rotate\(-90/);
     expect(container.querySelector(".recharts-legend-item-text")?.textContent).toBe("温度");
   });
@@ -154,7 +154,7 @@ describe("グラフの見た目（ふつうのグラフ）", () => {
 });
 
 describe("グラフの見た目（複数のグラフ）", () => {
-  it("単位の違う 2 つは、左右の端に縦書きで、それぞれ「温度 (℃)」「湿度 (%)」", async () => {
+  it("単位の違う 2 つは、左右の端に縦書きで、それぞれ「温度 (℃)」と、種類名が決まらない % は単位だけ「%」", async () => {
     useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "湿度", "%")]);
     mockReadings();
@@ -163,12 +163,12 @@ describe("グラフの見た目（複数のグラフ）", () => {
     );
     await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
 
-    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(expect.arrayContaining(["温度 (°C)", "湿度 (%)"])));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(expect.arrayContaining(["温度 (℃)", "%"])));
     // 凡例は、下の短い線と名前だけ
     expect(labels(container, ".recharts-legend-item-text")).toEqual(["温度", "湿度"]);
   });
 
-  it("単位が同じ 2 つを同じ軸に載せるときは、名前を並べて 1 つの単位（「温度・湿度 (℃)」）", async () => {
+  it("単位が同じ 2 つを同じ軸に載せるときは、単位から決めた種類名 1 つ（「温度 (℃)」）。単位が混ざる軸は、名前を並べて単位なし", async () => {
     useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "室温", "°C")]);
     mockReadings();
@@ -176,6 +176,45 @@ describe("グラフの見た目（複数のグラフ）", () => {
       <MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"], timeRangeHours: 1 })} />,
     );
     await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
-    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["温度・室温 (°C)"]));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["温度 (℃)"]));
+  });
+
+  it("1 つの軸に単位が混ざるとき（dBm と %）は、センサー名を並べ、単位は付けない", async () => {
+    useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "電波", "dBm"), sensor("s2", "湿度", "%")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(
+      <MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"], timeRangeHours: 1, axisSides: { s1: "left", s2: "left" } })} />,
+    );
+    await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["電波・湿度"]));
+  });
+});
+
+describe("データが無い範囲でも、目盛りを残す（◀ で先へ送ったとき・データの無い期間）", () => {
+  // BUCKETS に無いセンサーは、データ 0 件を返す
+  // 目盛りの文字は、軸の外の層に描かれる。時刻（「09:00:00」）は横軸、それ以外（数）は縦軸
+  const allTicks = (container: HTMLElement) => labels(container, "text.recharts-cartesian-axis-tick-value");
+  const yTicks = (container: HTMLElement) => allTicks(container).filter((text) => !text?.includes(":"));
+  const xTicks = (container: HTMLElement) => allTicks(container).filter((text) => text?.includes(":"));
+
+  it("ふつうのグラフ: 縦軸は 0〜1、横軸は時刻の目盛りが出る", async () => {
+    useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s9", "温度", "°C")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", { timeRangeHours: 1 }, "s9")} />);
+        await waitFor(() => expect(yTicks(container)).toContain("1"));
+    expect(yTicks(container)).toContain("0");
+    expect(xTicks(container).length).toBeGreaterThan(0);
+  });
+
+  it("複数のグラフ: 縦軸は 0〜1、横軸は時刻の目盛りが出る", async () => {
+    useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s8", "温度", "°C"), sensor("s9", "室温", "°C")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(<MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s8", "s9"] })} />);
+    await waitFor(() => expect(yTicks(container)).toContain("1"));
+    expect(yTicks(container)).toContain("0");
+    await waitFor(() => expect(xTicks(container).length).toBeGreaterThan(0));
   });
 });
