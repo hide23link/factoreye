@@ -138,6 +138,17 @@ export function renderGraphGrid(bounds: { from: number; to: number }) {
   ];
 }
 
+/**
+ * データが 1 つも無い範囲でグラフに渡す行（範囲の両端に、値の無い行）。
+ * recharts は行が 0 件だと軸の目盛りを描かない。行があれば、指定した目盛り（縦 0〜1・横の時刻）を描く。
+ */
+export function emptyRows(bounds: { from: number; to: number }): Array<{ time: number; value: null }> {
+  return [
+    { time: bounds.from, value: null },
+    { time: bounds.to, value: null },
+  ];
+}
+
 /** 目盛りの文字の大きさ（モックと同じ 11px） */
 export const TICK_FONT_SIZE = 11;
 

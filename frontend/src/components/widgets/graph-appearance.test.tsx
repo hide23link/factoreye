@@ -179,3 +179,31 @@ describe("グラフの見た目（複数のグラフ）", () => {
     await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["温度・室温 (℃)"]));
   });
 });
+
+describe("データが無い範囲でも、目盛りを残す（◀ で先へ送ったとき・データの無い期間）", () => {
+  // BUCKETS に無いセンサーは、データ 0 件を返す
+  // 目盛りの文字は、軸の外の層に描かれる。時刻（「09:00:00」）は横軸、それ以外（数）は縦軸
+  const allTicks = (container: HTMLElement) => labels(container, "text.recharts-cartesian-axis-tick-value");
+  const yTicks = (container: HTMLElement) => allTicks(container).filter((text) => !text?.includes(":"));
+  const xTicks = (container: HTMLElement) => allTicks(container).filter((text) => text?.includes(":"));
+
+  it("ふつうのグラフ: 縦軸は 0〜1、横軸は時刻の目盛りが出る", async () => {
+    useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s9", "温度", "°C")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", { timeRangeHours: 1 }, "s9")} />);
+        await waitFor(() => expect(yTicks(container)).toContain("1"));
+    expect(yTicks(container)).toContain("0");
+    expect(xTicks(container).length).toBeGreaterThan(0);
+  });
+
+  it("複数のグラフ: 縦軸は 0〜1、横軸は時刻の目盛りが出る", async () => {
+    useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s8", "温度", "°C"), sensor("s9", "室温", "°C")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(<MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s8", "s9"] })} />);
+    await waitFor(() => expect(yTicks(container)).toContain("1"));
+    expect(yTicks(container)).toContain("0");
+    await waitFor(() => expect(xTicks(container).length).toBeGreaterThan(0));
+  });
+});

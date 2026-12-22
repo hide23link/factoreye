@@ -60,6 +60,7 @@ import { visibleSensorIds } from "../../lib/graph-settings";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
+  emptyRows,
   Y_AXIS_WIDTH,
   TICK_FONT_SIZE,
   GRAPH_MARGIN,
@@ -174,7 +175,11 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     return data ? [{ sensorId, bucketSeconds: data.bucketSeconds, buckets: data.buckets }] : [];
   });
   const rawRows = buildRows(inputs, options.aggregation, { fillGaps: options.stack !== "none" });
+  // 以下 chartData は値の計算用。グラフに渡す行（chartRows）は、データが無いとき両端の空の行にする
   const chartData = options.axisMode === "normalized" ? normalizeRows(rawRows, sensorIds) : rawRows;
+  // 全センサーの取得が済んで、データが 1 件も無いとき（読み込み中は空の行を使わない）
+  const noDataInRange = results.every((result) => result.data) && chartData.length === 0;
+  const chartRows = noDataInRange ? (emptyRows(bounds) as unknown as typeof chartData) : chartData;
   // しきい値の線は、センサーが1つのときだけ重ねる（複数だと、どのセンサーの線か分からなくなるため）
   const onlySensor = sensorIds.length === 1 ? sensors?.find((s) => s.id === sensorIds[0]) : undefined;
   const style = graphStyle(widget.config);
@@ -281,7 +286,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       type="number"
       domain={[bounds.from, bounds.to]}
       // リンクの画面では、取得の範囲が表示の範囲より広いことがある。はみ出す線は枠で切る（軸を広げない）
-      allowDataOverflow={linkView !== undefined}
+      allowDataOverflow={linkView !== undefined || noDataInRange}
       // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻になる
       ticks={timeTicks(bounds.from, bounds.to)}
       tickFormatter={formatTime}
@@ -291,6 +296,8 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     ...(dualAxis
       ? [
           <YAxis
+            // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+            allowDataOverflow={noDataInRange}
             key="y-left"
             yAxisId="left"
             orientation="left"
@@ -303,6 +310,8 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             label={axisNameLabel(leftAxisName, "left")}
           />,
           <YAxis
+            // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+            allowDataOverflow={noDataInRange}
             key="y-right"
             yAxisId="right"
             orientation="right"
@@ -317,6 +326,8 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
         ]
       : [
           <YAxis
+            // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+            allowDataOverflow={noDataInRange}
             key="y"
             domain={axisPlan.domain}
             ticks={axisPlan.scale === "values" ? axisTicks(axisPlan.domain) : undefined}
@@ -432,19 +443,19 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
         <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
           <ResponsiveContainer width="100%" height="100%">
             {graphType === "bar" ? (
-              <BarChart data={chartData} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
+              <BarChart data={chartRows} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
                 {parts}
                 {series}
                 {pointLabel}
               </BarChart>
             ) : graphType === "area" ? (
-              <AreaChart data={chartData} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
+              <AreaChart data={chartRows} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
                 {parts}
                 {series}
                 {pointLabel}
               </AreaChart>
             ) : (
-              <LineChart data={chartData} margin={chartMargin} {...pointerHandlers}>
+              <LineChart data={chartRows} margin={chartMargin} {...pointerHandlers}>
                 {parts}
                 {series}
                 {pointLabel}

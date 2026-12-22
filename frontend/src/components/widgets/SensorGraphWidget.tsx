@@ -59,6 +59,7 @@ import { ErrorNotice } from "../ErrorNotice";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
+  emptyRows,
   Y_AXIS_WIDTH,
   TICK_FONT_SIZE,
   GRAPH_MARGIN,
@@ -172,7 +173,9 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     value: bucketValue(b, options.aggregation),
   }));
   // グラフに渡す行。受信が止まった所には値の無い行を入れて、線を切る（計器グラフと同じ判定。止まったのを直線で隠さない）
-  const lineRows = breakAtGaps<{ time: number; value: number | null }>(chartData, halfBucketMs * 2, (time) => ({ time, value: null }));
+  const gapRows = breakAtGaps<{ time: number; value: number | null }>(chartData, halfBucketMs * 2, (time) => ({ time, value: null }));
+  // データが 1 つも無い範囲は、範囲の両端に値の無い行を置く（行が無いと recharts が軸の目盛りを描かないため）
+  const lineRows = gapRows.length > 0 ? gapRows : emptyRows(bounds);
 
   // 比較の線の点（今の時刻の位置へ進める）。今の線とは別のデータ（Line の data）で重ねるので、今の線の欠測の見え方は変わらない
   const compareOffset = compareOffsetMs(compareMode);
@@ -229,6 +232,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   );
   // 縦軸の目盛りは等間隔の切りのよい数（範囲が数で決まっているときだけ。axisTicks）
   const yTicks = axisTicks(yDomain);
+  // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
+  const keepEmptyAxis = chartData.length === 0;
   const ends = bandEnds(
     widget.config,
     chartData.map((point) => point.value),
@@ -307,11 +312,11 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
       <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
         <ResponsiveContainer width="100%" height="100%">
           {graphType === "bar" ? (
-            <BarChart data={chartData} margin={chartMargin} {...pointerHandlers}>
+            <BarChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
               {renderThresholdBands(bands, ends)}
@@ -324,7 +329,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Area
@@ -349,7 +354,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Line

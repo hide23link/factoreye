@@ -282,6 +282,8 @@ describe("値の札のつなぎ込み（複数のグラフ）", () => {
     await waitFor(() =>
       expect(container.querySelectorAll("path.recharts-area-curve").length).toBe(2),
     );
+    // データの読み込み前（値の無い行）の空の線ではなく、点の並んだ線になるまで待つ
+    await waitFor(() => expect(container.querySelectorAll("path.recharts-area-curve")[1]?.getAttribute("d") ?? "").toMatch(/L/));
 
     // 2 番目（s2）の線の 15 分の点にマウスを重ねる。積み上げの高さ（900）を使わず、値そのもの（400）の高さで探すと、点が見つからず札が出ない
     hoverAt(container, pointOf(container, 1, 1, "path.recharts-area-curve"));
