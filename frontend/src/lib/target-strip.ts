@@ -334,10 +334,23 @@ export function buildIntervalCells(
 }
 
 /**
- * 帯の上で、マウスの位置にあるマスの番号（0 始まり）。マスは同じ幅で並ぶので、位置の割合から求める。
- * 帯の外（0 未満・幅以上）は null。例: 幅 600px・マス 60 個で x = 125 → 12
+ * 帯の上で、マウスの位置にあるマスの番号（0 始まり）。マスの左端の位置（leftOf）から、二分探索で求める。
+ * 帯の幅の等分では求めない: 期間が長くてマスが多いと、マスが帯の枠からはみ出し、位置がずれるため（2026-12-22）。
+ * 先頭のマスより左は null。マスとマスの 1px のすき間は、左のマスとして扱う。
+ * 例: マスの左端が 0・10・20・30 のとき、x = 25 → 2
  */
-export function cellIndexAt(x: number, width: number, cellCount: number): number | null {
-  if (cellCount <= 0 || width <= 0 || x < 0 || x >= width) return null;
-  return Math.min(cellCount - 1, Math.floor((x / width) * cellCount));
+export function cellIndexAt(x: number, cellCount: number, leftOf: (index: number) => number): number | null {
+  let low = 0;
+  let high = cellCount - 1;
+  let found: number | null = null;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (leftOf(middle) <= x) {
+      found = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return found;
 }

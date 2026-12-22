@@ -81,6 +81,13 @@ const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
 });
 const formatNumber = formatTargetNumber;
 
+/**
+ * マスがこの数を超えたら、マスのすき間（1px）をなくす。
+ * 以前は、マスの幅を 1px 以上・すき間を 1px にしていたため、マスが多い長い期間（8 時間以上で 289〜673 マス）は帯が枠より長くなり、
+ * 右端（いちばん新しい側）が枠で切れて見えなかった（2026-12-22）。マスは枠に収まるよう、幅が 1px 未満になってもよい。
+ */
+const DENSE_CELL_COUNT = 150;
+
 /** 1 行分の見た目（丸印・名前・達成率・帯）。件数の判定と、受信間隔の判定で共通。 */
 function StripRowView({
   name,
@@ -95,23 +102,35 @@ function StripRowView({
   hours: number;
 }) {
   const summary = summarizeCells(cells);
-  // マウスを重ねた（指ならタップした）マスの番号。その行だけが描き直される
-  const [hovered, setHovered] = useState<number | null>(null);
-  const indexOf = (event: { clientX: number; currentTarget: Element }) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return cellIndexAt(event.clientX - rect.left, rect.width, cells.length);
+  // マウスを重ねた（指ならタップした）マスの番号と、そのマスの中心の位置（帯の左端から px）。その行だけが描き直される
+  const [hover, setHover] = useState<{ index: number; centerX: number; width: number } | null>(
+    null,
+  );
+  const locate = (event: { clientX: number; currentTarget: Element }) => {
+    const strip = event.currentTarget;
+    const cellElements = strip.children;
+    // 帯の幅の等分では求めない（マスが多いと帯の枠からはみ出す）。マスの実際の位置から探す
+    const index = cellIndexAt(
+      event.clientX,
+      cells.length,
+      (i) => cellElements[i].getBoundingClientRect().left,
+    );
+    if (index === null) return null;
+    const box = cellElements[index].getBoundingClientRect();
+    const stripBox = strip.getBoundingClientRect();
+    return { index, centerX: box.left + box.width / 2 - stripBox.left, width: stripBox.width };
   };
   const stepMs = cells.length > 1 ? cells[1].startMs - cells[0].startMs : 0;
   // 期間が 1 日を超えるときは、日付も付ける（時刻だけだと、どの日か分からない）
   const formatStart = (ms: number) => (hours > 24 ? dateTimeFormat : timeFormat).format(ms);
-  const hoveredCell = hovered === null ? null : (cells[hovered] ?? null);
+  const hoveredCell = hover === null ? null : (cells[hover.index] ?? null);
   // 帯の上のマウス（指ならタップ）の操作。重ねたマスを札で示す
   const stripHandlers = {
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) => setHovered(indexOf(event)),
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => setHover(locate(event)),
     onPointerLeave: (event: PointerEvent<HTMLDivElement>) => {
-      if (event.pointerType !== "touch") setHovered(null);
+      if (event.pointerType !== "touch") setHover(null);
     },
-    onClick: (event: MouseEvent<HTMLDivElement>) => setHovered(indexOf(event)),
+    onClick: (event: MouseEvent<HTMLDivElement>) => setHover(locate(event)),
   };
   // 札の文: 「10:15〜10:16 達成（受信 1 回）」（時刻と判定の間は全角の空白）
   const labelText =
@@ -137,25 +156,26 @@ function StripRowView({
       <div
         role="img"
         aria-label={`${name}: 表示期間（約 ${formatNumber(hours)} 時間）で ${summary.okCount} / ${summary.judged} マスが達成`}
-        className="relative flex h-5 min-w-0 gap-px"
+        className={`relative flex h-5 min-w-0 ${cells.length > DENSE_CELL_COUNT ? "gap-0" : "gap-px"}`}
         {...stripHandlers}
       >
         {cells.map((cell, i) => (
           <div
             key={cell.startMs}
-            className={`min-w-px flex-1 rounded-[1px] ${CELL_CLASS[cell.state]} ${i === hovered ? "outline outline-2 outline-offset-1" : ""}`}
-            style={i === hovered ? { outlineColor: "var(--fe-ink)" } : undefined}
+            className={`min-w-0 flex-1 rounded-[1px] ${CELL_CLASS[cell.state]} ${i === hover?.index ? "outline outline-2 outline-offset-1" : ""}`}
+            style={i === hover?.index ? { outlineColor: "var(--fe-ink)" } : undefined}
           />
         ))}
         {/* マスの上に、時刻・判定・内訳の札（グラフの値の札と同じ色。マスの位置に合わせ、端では内側に寄せる） */}
-        {hoveredCell && hovered !== null && (
+        {hoveredCell && hover !== null && (
           <div
             role="status"
             data-testid="strip-cell-label"
             className="pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-bold"
             style={{
-              left: `${((hovered + 0.5) / cells.length) * 100}%`,
-              transform: `translateX(-${Math.min(100, Math.max(0, ((hovered + 0.5) / cells.length) * 100))}%)`,
+              // 札は、マスの中心の上に置く。帯の左端・右端では、札が枠の外へ切れないよう、札の幅の分だけ内側へ寄せる
+              left: `${Math.min(hover.centerX, hover.width)}px`,
+              transform: `translateX(-${hover.width > 0 ? Math.min(100, Math.max(0, (hover.centerX / hover.width) * 100)) : 50}%)`,
               background: "var(--fe-panel)",
               borderColor: "var(--fe-ink)",
               color: "var(--fe-ink)",

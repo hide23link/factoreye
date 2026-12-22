@@ -105,8 +105,12 @@ describe("TargetStripWidget", () => {
     });
     renderWithQueryClient(<TargetStripWidget widget={widget({})} />);
     const strip = await screen.findByRole("img", { name: /atom01-heartbeat: 表示期間/ });
-    // 帯を、マス 1 つが 10px の幅（左端 0）に見せる
-    strip.getBoundingClientRect = () => ({ left: 0, top: 0, right: W1.bucketCount * 10, bottom: 20, width: W1.bucketCount * 10, height: 20, x: 0, y: 0, toJSON: () => ({}) });
+    // 帯とマスの位置を決める: マスは 1 つ 10px 幅で並ぶが、帯の枠は 300px だけ（マスが枠からはみ出す長い期間と同じ形）
+    const rect = (left: number, width: number) => ({ left, top: 0, right: left + width, bottom: 20, width, height: 20, x: left, y: 0, toJSON: () => ({}) });
+    strip.getBoundingClientRect = () => rect(0, 300);
+    Array.from(strip.children).forEach((cell, i) => {
+      cell.getBoundingClientRect = () => rect(i * 10, 9);
+    });
     expect(screen.queryByTestId("strip-cell-label")).not.toBeInTheDocument();
 
     // 受信ありのマス（先頭）→ 達成
