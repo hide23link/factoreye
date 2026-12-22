@@ -10,7 +10,6 @@
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  * linkView = リンクの画面のときだけ、GraphLinkView が渡す（範囲・今か・タップした時刻。graph-parts の LinkGraphView）。
  */
-import type { ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -21,7 +20,6 @@ import {
   LineChart,
   ReferenceArea,
   ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
@@ -64,7 +62,6 @@ import {
   formatTooltipValue,
   formatAxisTick,
   renderAlarmBands,
-  renderCursorLine,
   renderThresholdBands,
   renderThresholdLines,
   type LinkGraphView,
@@ -72,7 +69,9 @@ import {
 } from "./graph-parts";
 import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
-import { CursorResetButton, SharedCursorOverlay } from "./SharedCursor";
+import { usePointerTracker } from "../../hooks/usePointerTracker";
+import { CursorResetButton } from "./SharedCursor";
+import { PointValueLabel } from "./PointValueLabel";
 import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues";
 import { GraphViewControls } from "./GraphViewControls";
 import { MultiSensorComparisonWidget } from "./MultiSensorComparisonWidget";
@@ -131,6 +130,8 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const chartRef = useCursorZoom(drag.hoverTime, (anchor, factor) => {
     if (!hasOwnRange) setRangeByWheel(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
   });
+  // マウス（指ならタップ）の位置。値の札が使う（位置が変わっても、グラフ全体は描き直さない）
+  const pointer = usePointerTracker(coarse && !linkView);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   // 右の今の値の札を置く高さ（グラフの中で測る）
   const [valueMeasure, setValueMeasure] = useGraphValueMeasure();
@@ -253,23 +254,37 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     tickFormatter: formatTime,
     tick: { fontSize: 10 },
   };
-  // カーソルが警報の帯の中にあれば、時刻の後ろに「警報 11:42〜12:58 最高 89.2」を添える
-  // 比較の線があれば、「昨日 62.4（差 +4.1）」も添える（比較の線は今の線と別のデータなので、ツールチップの行ではなく、ここで出す）
-  const tooltipLabelFormatter = (label: ReactNode) => {
-    const time = Number(label);
+  // 値の札に、時刻の下へ添える文。警報の帯の中なら「警報 11:42〜12:58 最高 89.2」、比較の線があれば「昨日 62.4（差 +4.1）」
+  // （比較の線は今の線と別のデータなので、札の値の行ではなく、ここで出す）
+  const pointNotes = (time: number): string[] => {
     const format = (value: number) => formatTooltipValue(value, sensor?.unit);
-    const parts = [formatTime(time)];
+    const notes: string[] = [];
     const band = bandAt(alarmBands, time, halfBucketMs);
-    if (band) parts.push(describeBand(band, formatTime, format));
+    if (band) notes.push(describeBand(band, formatTime, format));
     const comparePoint = compareMode === "none" ? null : pointNear(comparePoints, time, halfBucketMs * 2);
-    if (comparePoint) parts.push(describeCompare(compareMode, comparePoint.value, chartData.find((point) => point.time === time)?.value ?? null, format));
-    return parts.join("\u3000");
+    if (comparePoint) notes.push(describeCompare(compareMode, comparePoint.value, chartData.find((point) => point.time === time)?.value ?? null, format));
+    return notes;
   };
-  // ツールチップは「センサー名: 値 単位」（既定の「value: 83.60231701333902」だと、何の値か分からず、桁も多すぎる）
   const seriesName = sensor?.name ?? "値";
-  const tooltipValueFormatter = (value: unknown) => formatTooltipValue(value, sensor?.unit);
   const selection = drag.selection;
-  const showTooltip = style.showTooltip && !linkView;
+  const showTooltip = style.showTooltip;
+  // マウスを重ねた点の横の値の札（縦線・全系列の吹き出しの代わり。リンクの画面でも出す）
+  const pointLabel = showTooltip ? (
+    <PointValueLabel
+      tracker={pointer.tracker}
+      series={[
+        {
+          name: seriesName,
+          color,
+          unit: sensor?.unit ?? "",
+          points: chartData.flatMap((point) => (typeof point.value === "number" ? [{ time: point.time, plotted: point.value, shown: point.value }] : [])),
+        },
+      ]}
+      spanMs={bounds.to - bounds.from}
+      notes={pointNotes}
+      bar={isBar}
+    />
+  ) : null;
 
   return (
     <div className="relative flex h-full flex-col">
@@ -285,7 +300,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
         </div>
       )}
       <div className="flex min-h-0 flex-1 gap-1.5">
-      <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }}>
+      <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
         <ResponsiveContainer width="100%" height="100%">
           {graphType === "bar" ? (
             <BarChart data={chartData} margin={chartMargin} {...pointerHandlers}>
@@ -293,12 +308,11 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               <XAxis {...xAxisProps} />
               <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
-              {showTooltip && <Tooltip trigger={coarse ? "click" : "hover"} labelFormatter={tooltipLabelFormatter} formatter={tooltipValueFormatter} />}
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
               {renderThresholdBands(bands, ends)}
               {renderThresholdLines(lines)}
               {selection && <ReferenceArea x1={selection.x1} x2={selection.x2} />}
-              {linkView ? renderCursorLine(linkView.cursorTime ?? null) : <SharedCursorOverlay from={bounds.from} to={bounds.to} />}
+              {pointLabel}
               {valueProbe}
             </BarChart>
           ) : graphType === "area" ? (
@@ -307,7 +321,6 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               <XAxis {...xAxisProps} />
               <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
-              {showTooltip && <Tooltip trigger={coarse ? "click" : "hover"} labelFormatter={tooltipLabelFormatter} formatter={tooltipValueFormatter} />}
               {compareLine}
               <Area
                 dataKey="value"
@@ -323,7 +336,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {renderThresholdBands(bands, ends)}
               {renderThresholdLines(lines)}
               {selection && <ReferenceArea x1={selection.x1} x2={selection.x2} />}
-              {linkView ? renderCursorLine(linkView.cursorTime ?? null) : <SharedCursorOverlay from={bounds.from} to={bounds.to} />}
+              {pointLabel}
               {valueProbe}
             </AreaChart>
           ) : (
@@ -332,7 +345,6 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               <XAxis {...xAxisProps} />
               <YAxis domain={yDomain} ticks={yTicks} width={52} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
-              {showTooltip && <Tooltip trigger={coarse ? "click" : "hover"} labelFormatter={tooltipLabelFormatter} formatter={tooltipValueFormatter} />}
               {compareLine}
               <Line
                 type={style.curveType}
@@ -346,7 +358,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {renderThresholdBands(bands, ends)}
               {renderThresholdLines(lines)}
               {selection && <ReferenceArea x1={selection.x1} x2={selection.x2} />}
-              {linkView ? renderCursorLine(linkView.cursorTime ?? null) : <SharedCursorOverlay from={bounds.from} to={bounds.to} />}
+              {pointLabel}
               {valueProbe}
             </LineChart>
           )}

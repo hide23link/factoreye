@@ -1,59 +1,15 @@
 /**
- * ふつうのグラフ（SensorGraph）・複数のグラフ（MultiSensorComparison）に、共有のカーソル（useCursorTimeStore）を出す部品。
- * 計器グラフ（TrendStack）のカーソルと同じ時刻に縦線が動き、縦線の真下（時間の軸の行）に、時刻の札を出す。
+ * ふつうのグラフ（SensorGraph）・複数のグラフ（MultiSensorComparison）の、共有のカーソル（useCursorTimeStore）の部品。
+ * 共有の時刻そのもの（計器グラフ・凡例の表・リンクの画面の上の数字と連動する）は残している。
+ * グラフの上に縦線と時刻の札を描くのはやめた（2026-12-22）。重ねた点の値は PointValueLabel が出す。
  *
- * - SharedCursorOverlay: グラフ（LineChart など）の子に置く。縦線と時刻の札を描く（何も操作しない）
  * - CursorResetButton: カーソルを動かしたあとだけ出る「今に戻す」ボタン
  *
 （マウスを動かしたときに共有の時刻を更新するイベントは、lib/shared-cursor.ts の withSharedCursor）
  *
- * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget（リンクの画面では使わない。リンクが時刻を持つ）。
+ * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget。
  */
-import { useXAxisScale, usePlotArea } from "recharts";
-
-import { estimateTextWidth, formatTickTime, shownCursorTime } from "../../lib/trend-stack";
 import { useCursorTimeStore } from "../../store/useCursorTimeStore";
-
-/** 時刻の札の文字の大きさ（px）と、札の高さ・上のすきま */
-const TIME_FONT_PX = 11;
-const TIME_BOX_HEIGHT = 16;
-
-/**
- * グラフの子に置く。共有の時刻に縦線を引き、縦線の真下（時間の軸の目盛りの行）に、時刻の札を出す（目盛りの文字より札を優先）。
- * 札は、グラフの左端・右端では内側に寄せる。
- * 【引数】from・to = このグラフの表示範囲（ミリ秒）。共有の時刻が範囲の外なら、範囲の端に収める。
- */
-export function SharedCursorOverlay({ from, to }: { from: number; to: number }) {
-  const time = useCursorTimeStore((s) => s.time);
-  const xScale = useXAxisScale();
-  const plot = usePlotArea();
-  if (!xScale || !plot) return null;
-  const shown = shownCursorTime(time, from, to);
-  const x = xScale(shown);
-  if (typeof x !== "number" || !Number.isFinite(x)) return null;
-
-  const text = formatTickTime(shown, to - from);
-  const width = estimateTextWidth(text, TIME_FONT_PX) + 12;
-  const left = Math.min(Math.max(x - width / 2, plot.x), Math.max(plot.x, plot.x + plot.width - width));
-  const top = plot.y + plot.height + 2;
-  return (
-    <g data-testid="shared-cursor" pointerEvents="none">
-      <line x1={x} x2={x} y1={plot.y} y2={plot.y + plot.height} style={{ stroke: "var(--fe-cursor)" }} strokeWidth={1} />
-      <rect x={left} y={top} width={width} height={TIME_BOX_HEIGHT} rx={2} style={{ fill: "var(--fe-ink)" }} />
-      <text
-        x={left + width / 2}
-        y={top + 12}
-        textAnchor="middle"
-        fontSize={TIME_FONT_PX}
-        fontWeight={700}
-        className="font-num"
-        style={{ fill: "var(--fe-panel)" }}
-      >
-        {text}
-      </text>
-    </g>
-  );
-}
 
 /**
  * カーソルを動かしたあとだけ出る「今に戻す」ボタン（共有の時刻を、現在位置に戻す）。

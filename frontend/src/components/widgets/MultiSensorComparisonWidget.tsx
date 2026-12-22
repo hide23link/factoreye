@@ -13,7 +13,6 @@
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { resolveRefetchMs } from "../../lib/refresh-interval";
 import { useRefreshStore } from "../../store/useRefreshStore";
-import type { ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -25,7 +24,6 @@ import {
   LineChart,
   ReferenceArea,
   ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
@@ -35,7 +33,7 @@ import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
 import { fetchSensorReadingsDownsampled } from "../../lib/api";
-import { buildRows, normalizeRows, rawValueOf, summarizeBuckets } from "../../lib/graph-series";
+import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight, summarizeBuckets } from "../../lib/graph-series";
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
 import { formatChartTime } from "../../lib/time";
 import {
@@ -63,9 +61,7 @@ import {
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
-  formatTooltipValue,
   formatAxisTick,
-  renderCursorLine,
   renderThresholdBands,
   renderThresholdLines,
   type LinkGraphView,
@@ -73,7 +69,9 @@ import {
 } from "./graph-parts";
 import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
-import { CursorResetButton, SharedCursorOverlay } from "./SharedCursor";
+import { usePointerTracker } from "../../hooks/usePointerTracker";
+import { CursorResetButton } from "./SharedCursor";
+import { PointValueLabel, type PointSeries } from "./PointValueLabel";
 import { LegendTable, type LegendTableItem } from "./LegendTable";
 import { isDimmed, tableCursorTime, toggleSelection, valueAtCursor } from "../../lib/legend-table";
 import { useCursorTimeStore } from "../../store/useCursorTimeStore";
@@ -114,6 +112,8 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   });
   // リンクの画面は、指の操作を自分で受ける（ドラッグ選択・吹き出しを付けない）
   const pointerHandlers = withSharedCursor(!linkView, (bounds.to - bounds.from) / GRAPH_BUCKETS, coarse || linkView ? {} : drag.handlers, widget.id);
+  // マウス（指ならタップ）の位置。値の札が使う（位置が変わっても、グラフ全体は描き直さない）
+  const pointer = usePointerTracker(coarse && !linkView);
   // Ctrl（⌘）＋ホイールで、カーソルの時刻を中心に拡大・縮小する
   const chartRef = useCursorZoom(drag.hoverTime, (anchor, factor) => {
     if (!hasOwnRange) setRangeByWheel(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
@@ -207,11 +207,6 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     percent: (v: number) => `${Math.round(v)}%`,
     percentStack: (v: number) => `${Math.round(v * 100)}%`,
   }[axisPlan.scale];
-  // ツールチップの値は、有効数字 4 桁＋センサーの単位。0〜100% にそろえたときは、グラフの値が換算後なので、元の値を出す
-  const tooltipValueFormatter = (value: unknown, _name: unknown, item: { dataKey?: unknown; payload?: unknown }) => {
-    const unit = sensors?.find((s) => s.id === item.dataKey)?.unit;
-    return formatTooltipValue(rawValueOf(item) ?? value, unit);
-  };
   // 積み上げるときは、すべての面・棒を同じ積み上げグループに入れる
   const stackId = options.stack === "none" ? undefined : "stack";
 
@@ -265,6 +260,24 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   // 選ばれていない線は薄くする
   const dim = (sensorId: string) => (isDimmed(selected, sensorId) ? 0.15 : 1);
 
+  // マウスを重ねた点の横の値の札（縦線・全系列の吹き出しの代わり。リンクの画面でも出す）。
+  // 線が描かれる高さ（plotted）と、札に出す値（shown）を分ける: 0〜100% にそろえたときは換算前の値、積み上げは線の高さが合計になる
+  const pointSeries: PointSeries[] = sensorIds.map((sensorId, i) => ({
+    name: nameOf(sensorId),
+    color: graphColor(widget, i),
+    unit: sensors?.find((s) => s.id === sensorId)?.unit ?? "",
+    yAxisId: dualAxis ? axis.sides[sensorId] : undefined,
+    points: chartData.flatMap((row) => {
+      const value = row[sensorId];
+      if (typeof value !== "number") return [];
+      const raw = row[`${sensorId}${RAW_SUFFIX}`];
+      return [{ time: Number(row.time), plotted: stackedHeight(row, sensorIds, i, options.stack), shown: typeof raw === "number" ? raw : value }];
+    }),
+  }));
+  const pointLabel = style.showTooltip ? (
+    <PointValueLabel key="point-label" tracker={pointer.tracker} series={pointSeries} spanMs={bounds.to - bounds.from} bar={graphType === "bar"} />
+  ) : null;
+
   // 3種類のグラフで共通の部品（軸・目盛り・凡例・ドラッグ選択・しきい値の線）
   const parts = [
     style.showGrid ? <CartesianGrid key="grid" strokeDasharray="3 3" /> : null,
@@ -316,14 +329,6 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             label={yAxisUnit ? { value: yAxisUnit, position: "top", fontSize: 10 } : undefined}
           />,
         ]),
-    style.showTooltip && !linkView ? (
-      <Tooltip
-        key="tip"
-        trigger={coarse ? "click" : "hover"}
-        labelFormatter={(label: ReactNode) => formatTime(Number(label))}
-        formatter={tooltipValueFormatter}
-      />
-    ) : null,
     // リンクの画面は、上の今の値に色の印を出すので、凡例を出さない。凡例の表を出すときも、重なるので出さない
     style.legendPosition === "off" || linkView || showLegendTable ? null : (
       <Legend
@@ -337,7 +342,6 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     ...renderThresholdBands(bands, ends),
     ...renderThresholdLines(lines),
     drag.selection ? <ReferenceArea key="sel" x1={drag.selection.x1} x2={drag.selection.x2} /> : null,
-    linkView ? renderCursorLine(linkView.cursorTime ?? null, dualAxis ? "left" : undefined) : <SharedCursorOverlay key="shared-cursor" from={bounds.from} to={bounds.to} />,
     linkView ? null : <GraphValueProbe key="value-probe" items={valueItems} onMeasure={setValueMeasure} />,
   ];
   // 各センサーの区間は時刻が揃わないことが多いため（= 行のほとんどは自分の値が無い）、
@@ -414,22 +418,25 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       {/* 1 つのセンサーのときだけ、センサーの名前を見出しに出す（複数のときは見出しを出さない） */}
       {sensorIds.length === 1 && !linkView && <p className="mb-1 text-sm font-medium text-gray-700">{nameOf(sensorIds[0])}</p>}
       <div className="flex min-h-0 flex-1 gap-1.5">
-        <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }}>
+        <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
           <ResponsiveContainer width="100%" height="100%">
             {graphType === "bar" ? (
               <BarChart data={chartData} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
                 {parts}
                 {series}
+                {pointLabel}
               </BarChart>
             ) : graphType === "area" ? (
               <AreaChart data={chartData} margin={chartMargin} stackOffset={percentStack ? "expand" : "none"} {...pointerHandlers}>
                 {parts}
                 {series}
+                {pointLabel}
               </AreaChart>
             ) : (
               <LineChart data={chartData} margin={chartMargin} {...pointerHandlers}>
                 {parts}
                 {series}
+                {pointLabel}
               </LineChart>
             )}
           </ResponsiveContainer>

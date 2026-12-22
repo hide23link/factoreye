@@ -1,31 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { Line, LineChart, XAxis, YAxis } from "recharts";
 
 import { act, fireEvent, render, screen, within } from "../../test/test-utils";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { cancelPendingCursorTime, useCursorTimeStore } from "../../store/useCursorTimeStore";
-import { CursorResetButton, SharedCursorOverlay } from "./SharedCursor";
+import { CursorResetButton } from "./SharedCursor";
 
 const FROM = new Date(2026, 10, 18, 9, 0).getTime();
 const TO = new Date(2026, 10, 18, 10, 0).getTime();
-const data = [
-  { time: FROM, value: 1 },
-  { time: TO, value: 2 },
-];
-
-/** 固定の大きさ（600×200）で描いた、時刻の軸のグラフ。共有のカーソルの縦線と時刻の札を、グラフの子として置く */
-function Chart() {
-  return (
-    <LineChart width={600} height={200} data={data}>
-      <XAxis dataKey="time" type="number" domain={[FROM, TO]} />
-      <YAxis />
-      <Line dataKey="value" isAnimationActive={false} />
-      <SharedCursorOverlay from={FROM} to={TO} />
-    </LineChart>
-  );
-}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"] });
@@ -36,41 +19,6 @@ afterEach(() => {
   cancelPendingCursorTime();
   useCursorTimeStore.getState().reset();
   vi.useRealTimers();
-});
-
-describe("SharedCursorOverlay（ふつうのグラフ・複数のグラフの共有カーソル）", () => {
-  it("動かしていないときは、表示範囲の右端（現在位置）に縦線と時刻の札を出す", () => {
-    render(<Chart />);
-    const cursor = screen.getByTestId("shared-cursor");
-    expect(cursor.textContent).toBe("10:00");
-    // 縦線は、グラフの右端（横軸の終わり）
-    const line = cursor.querySelector("line") as SVGLineElement;
-    expect(Number(line.getAttribute("x1"))).toBeGreaterThan(500);
-  });
-
-  it("共有の時刻を動かすと、その時刻に縦線と札が動く。範囲の外の時刻は、範囲の端に収める", () => {
-    render(<Chart />);
-    const xOf = () => Number((screen.getByTestId("shared-cursor").querySelector("line") as SVGLineElement).getAttribute("x1"));
-    const right = xOf();
-
-    act(() => useCursorTimeStore.getState().setTime(new Date(2026, 10, 18, 9, 30).getTime()));
-    expect(screen.getByTestId("shared-cursor").textContent).toBe("09:30");
-    expect(xOf()).toBeLessThan(right);
-  });
-
-  it("範囲の外の時刻は、範囲の端（右端なら右端）に収める", () => {
-    useCursorTimeStore.getState().setTime(TO + 3 * 3_600_000);
-    render(<Chart />);
-    expect(screen.getByTestId("shared-cursor").textContent).toBe("10:00");
-  });
-
-  it("札は、グラフの左端でも内側に寄って、枠の外へ切れない", () => {
-    useCursorTimeStore.getState().setTime(FROM);
-    render(<Chart />);
-    const rect = screen.getByTestId("shared-cursor").querySelector("rect") as SVGRectElement;
-    // 縦軸の幅の分だけ内側（プロット領域の左端 ≥ 0）に収まっている
-    expect(Number(rect.getAttribute("x"))).toBeGreaterThanOrEqual(0);
-  });
 });
 
 describe("CursorResetButton（カーソルを今に戻す）", () => {
@@ -102,13 +50,7 @@ describe("CursorResetButton は、カーソルを動かしたグラフにだけ�
 });
 
 describe("ふつうのグラフ・複数のグラフの操作（withSharedCursor）→ ほかのグラフの連動", () => {
-  it("1 つのグラフ（ふつうのグラフ・複数のグラフ）の上で動かすと、同じダッシュボードのほかのグラフの縦線と時刻の札が、同じ時刻に動く", () => {
-    render(
-      <>
-        <Chart />
-        <Chart />
-      </>,
-    );
+  it("1 つのグラフの上で動かすと、共有の時刻が動く（計器グラフ・凡例の表・リンクの画面の上の数字が、同じ時刻になる）。縦線は描かない", () => {
     const stepMs = (TO - FROM) / 500;
     // グラフ A（ふつうのグラフ）の上で、9:20 にマウスを動かす
     const handlersA = withSharedCursor(true, stepMs, {});
@@ -116,16 +58,16 @@ describe("ふつうのグラフ・複数のグラフの操作（withSharedCursor
       handlersA.onMouseMove?.({ activeLabel: new Date(2026, 10, 18, 9, 20).getTime() });
       vi.advanceTimersByTime(20);
     });
-    // グラフ B（複数のグラフ）も、同じ時刻（9:20）に動く
-    const labels = screen.getAllByTestId("shared-cursor").map((el) => el.textContent);
-    expect(labels).toEqual(["09:20", "09:20"]);
-    // 今度は B 側で、タップ（click）して 9:45 に動かす → A も 9:45
+    // 時刻は、グラフの 1 区間（stepMs）に丸められる
+    expect(Math.abs((useCursorTimeStore.getState().time ?? 0) - new Date(2026, 10, 18, 9, 20).getTime())).toBeLessThanOrEqual(stepMs);
+    // 今度は B 側（複数のグラフ）で、タップ（click）して 9:45 に動かす → 共有の時刻も 9:45
     const handlersB = withSharedCursor(true, stepMs, {});
     act(() => {
       handlersB.onClick?.({ activeLabel: new Date(2026, 10, 18, 9, 45).getTime() });
       vi.advanceTimersByTime(20);
     });
-    expect(screen.getAllByTestId("shared-cursor").map((el) => el.textContent)).toEqual(["09:45", "09:45"]);
+    expect(Math.abs((useCursorTimeStore.getState().time ?? 0) - new Date(2026, 10, 18, 9, 45).getTime())).toBeLessThanOrEqual(stepMs);
+    expect(screen.queryByTestId("shared-cursor")).not.toBeInTheDocument();
   });
 
   it("ドラッグで期間を選ぶ操作（元のイベント）と両立する（押して・動かして・離すと選択が通り、動かした位置にカーソルも動く）", () => {

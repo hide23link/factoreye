@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { RAW_SUFFIX, bucketValue, buildRows, nearestValue, normalizeRows, rawValueOf, summarizeBuckets, type GraphRow } from "./graph-series";
+import { RAW_SUFFIX, bucketValue, buildRows, nearestValue, normalizeRows, rawValueOf, stackedHeight, summarizeBuckets, type GraphRow } from "./graph-series";
 
 const bucket = (start: string, min: number, avg: number, max: number) => ({ start, min, avg, max });
 
@@ -152,5 +152,25 @@ describe("summarizeBuckets（最高・最低・平均）", () => {
   });
   it("区間が 1 つも無ければ undefined", () => {
     expect(summarizeBuckets([])).toBeUndefined();
+  });
+});
+
+describe("stackedHeight（積み上げた線の高さ）", () => {
+  const row = { time: 0, a: 2, b: 3, c: 5 };
+  const ids = ["a", "b", "c"];
+  it("積み上げなしは、そのセンサー自身の値", () => {
+    expect(stackedHeight(row, ids, 1, "none")).toBe(3);
+  });
+  it("積み上げ（normal）は、そのセンサーまでの合計", () => {
+    expect(stackedHeight(row, ids, 0, "normal")).toBe(2);
+    expect(stackedHeight(row, ids, 1, "normal")).toBe(5);
+    expect(stackedHeight(row, ids, 2, "normal")).toBe(10);
+  });
+  it("百分率（percent）は、行の合計に対する割合（0〜1）。合計が 0 なら 0", () => {
+    expect(stackedHeight(row, ids, 1, "percent")).toBe(0.5);
+    expect(stackedHeight({ time: 0, a: 0, b: 0, c: 0 }, ids, 1, "percent")).toBe(0);
+  });
+  it("値の無いセンサーは 0 として数える", () => {
+    expect(stackedHeight({ time: 0, a: 2 } as GraphRow, ids, 2, "normal")).toBe(2);
   });
 });

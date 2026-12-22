@@ -129,3 +129,18 @@ export function summarizeBuckets(
   }
   return { max, min, average: sum / weight };
 }
+
+/**
+ * 積み上げグラフで、i 番目のセンサーの線が描かれる高さ（それより下に積んだセンサーの値の合計）。
+ * 積み上げなし（"none"）は、そのセンサー自身の値。百分率（"percent"）は、行の合計に対する割合（0〜1）。
+ * 値の札を、積み上げた線の上に置くために使う。
+ * 例: stackedHeight({ time: 0, a: 2, b: 3 }, ["a", "b"], 1, "normal") → 5
+ */
+export function stackedHeight(row: GraphRow, sensorIds: ReadonlyArray<string>, index: number, stack: "none" | "normal" | "percent"): number {
+  const valueOf = (id: string) => (typeof row[id] === "number" ? (row[id] as number) : 0);
+  if (stack === "none") return valueOf(sensorIds[index]);
+  const below = sensorIds.slice(0, index + 1).reduce((sum, id) => sum + valueOf(id), 0);
+  if (stack === "normal") return below;
+  const total = sensorIds.reduce((sum, id) => sum + valueOf(id), 0);
+  return total === 0 ? 0 : below / total;
+}
