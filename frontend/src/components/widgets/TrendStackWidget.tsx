@@ -2,12 +2,11 @@
  * 計器グラフ。1 センサーを 1 行にして、時間の軸をそろえて縦に並べる（操作室の計器のように、値をきちんと読むためのグラフ）。
  *
  * 1 行に出すもの:
- * - 左: センサー名、しきい値の範囲、表示範囲の最高（時刻）・最低（時刻）・平均
+ * - 左: センサー名、しきい値の範囲
  * - 縦軸: 切りのよい目盛りの数字と横線（lib/trend-stack.ts の niceScale）
  * - 線: 区間の値（平均など）。しきい値を超えた部分は、重故障＝赤、軽故障＝橙で重ねる
  * - しきい値の線（水色の点線）と、その数値
- * - 最高・最低の点と、その値・時刻
- * - 右端: 今の値の札（縦軸の今の値の高さを指す）。受信が止まったら橙で「---」
+ * - 受信が止まったら、名前を橙にして「受信なし」と出す（右端の今の値の札・最高・最低・平均は出さない。2026-12-22）
  * 全行で同じ時刻の点と値が出る（カーソル。縦線は引かない）。最初は「現在位置」（表示範囲の右端）に出ていて、直近の表示では、動かすまで今に追従する。
  * グラフの上でマウスを動かす（スマホはタップ・ドラッグ）と、その位置に動き、マウスが外れてもその位置に残る。時刻は、その位置の真下（時間の軸の行）に札で出す。
  * カーソルの時刻は、同じダッシュボードのすべてのグラフ（ふつうのグラフ・複数のグラフも）と共有する（useCursorTimeStore）。
@@ -54,11 +53,9 @@ import {
   maxTimeTicks,
   placeCursorLabel,
   placeCursorNotes,
-  placeExtremeLabels,
   placeTimeLabel,
   shownCursorTime,
   type LabelBox,
-  type PlacedLabel,
   niceScale,
   overPath,
   pointNear,
@@ -69,8 +66,6 @@ import {
   trendStats,
   xPercent,
   yPercent,
-  PLOT_BOTTOM,
-  PLOT_TOP,
   type AxisScale,
   type TrendLimit,
   type TrendPoint,
@@ -172,10 +167,6 @@ export function TrendStackWidget({ widget }: { widget: Widget }) {
           <i className="inline-block h-0.5 w-3.5" style={{ background: RED }} aria-hidden="true" />
           超過
         </span>
-        <span className="trend-legend inline-flex items-center gap-1">
-          <i className="inline-block h-2 w-2 rounded-full border" style={{ borderColor: INK }} aria-hidden="true" />
-          最高・最低
-        </span>
         <GraphViewControls rangeFrom={bounds.from} nowMs={now} />
         {/* カーソルの札と「今に戻す」は、動かしたグラフにだけ出す。1 かたまりにして、狭いときも途中で折れて凡例と重ならないようにする */}
         {cursorIsMine && (
@@ -258,9 +249,6 @@ export function TrendStackWidget({ widget }: { widget: Widget }) {
           </span>
           </div>
         </div>
-        <span className="pr-2 pt-0.5 text-right text-[11px]" style={{ color: MUTED }}>
-          今
-        </span>
       </div>
     </div>
   );
@@ -338,13 +326,12 @@ const TrendRow = memo(function TrendRow({ sensorId, sensor, latest, bounds, live
               "読み込み中..."
             )}
           </div>
-          <span />
         </div>
       </div>
     );
   }
 
-  const { points, stats, limits, scale, now, stale, level, gapMs, color, format, sub, lineD, warningD, criticalD, bands, comparePoints, compareD } = model;
+  const { points, stats, limits, scale, stale, level, gapMs, color, format, sub, lineD, warningD, criticalD, bands, comparePoints, compareD } = model;
   const span = bounds.to - bounds.from;
 
   const cursorPoint = pointNear(points, cursor, gapMs / 2);
@@ -362,7 +349,7 @@ const TrendRow = memo(function TrendRow({ sensorId, sensor, latest, bounds, live
   return (
     <div ref={rowRef} className="trend-cell flex min-h-[88px] flex-1 flex-col border-b" style={{ borderColor: "var(--fe-line)", background: rowBackground }}>
       <CursorValuePublisher widgetId={widgetId} id={sensorId} order={order} name={name} unit={unit} value={cursorText} color={nameColor} notes={rowNotes.length > 0 ? rowNotes : undefined} />
-      {/* 狭い枠（スマホ）では、左の欄が無いので、行の上に名前・範囲・最高・最低を 1 行で出す（グラフの文字と重ならないように） */}
+      {/* 狭い枠（スマホ）では、左の欄が無いので、行の上に名前・範囲を 1 行で出す（グラフの文字と重ならないように） */}
       <div className="trend-headline items-baseline gap-2 px-1.5 pt-1 text-[11px]">
         <span className="min-w-0 truncate font-bold" style={{ color: nameColor }} title={name}>
           {name}
@@ -370,32 +357,13 @@ const TrendRow = memo(function TrendRow({ sensorId, sensor, latest, bounds, live
         <span className="min-w-0 truncate font-num" style={{ color: stale ? AMBER : MUTED }}>
           {sub}
         </span>
-        {stats && (
-          <span className="ml-auto shrink-0 font-num" style={{ color: MUTED }}>
-            最高 <b style={{ color: INK }}>{format(stats.max.value)}</b>&emsp;最低 <b style={{ color: INK }}>{format(stats.min.value)}</b>
-          </span>
-        )}
       </div>
       <div className="trend-row min-h-0 flex-1">
-        <RowSide name={name} nameColor={nameColor} sub={sub} subColor={stale ? AMBER : MUTED}>
-          {stats && (
-            <dl className="mt-1 grid grid-cols-[2.2em_auto_1fr] items-baseline gap-x-1.5 font-num text-[11px]">
-              <dt style={{ color: MUTED }}>最高</dt>
-              <dd className="text-right font-bold">{format(stats.max.value)}</dd>
-              <dd style={{ color: MUTED }}>{formatTickTime(stats.max.time, span)}</dd>
-              <dt style={{ color: MUTED }}>最低</dt>
-              <dd className="text-right font-bold">{format(stats.min.value)}</dd>
-              <dd style={{ color: MUTED }}>{formatTickTime(stats.min.time, span)}</dd>
-              <dt style={{ color: MUTED }}>平均</dt>
-              <dd className="text-right font-bold">{format(stats.average)}</dd>
-              <dd style={{ color: MUTED }}>{unit}</dd>
-            </dl>
-          )}
-        </RowSide>
+        <RowSide name={name} nameColor={nameColor} sub={sub} subColor={stale ? AMBER : MUTED} />
         <YAxis scale={scale} unit={unit} />
         <PlotBox pointer={pointer} shiftPx={shiftPx}>
           {(plot) => {
-            // 札の位置（px）。カーソルの札を先に決め、最高・最低の札はそれと重ならないよう置く
+            // 札の位置（px）。カーソルの札と、その下に添える文の位置
             const cursorText = cursorPoint ? `${format(cursorPoint.value)} ${unit}` : "データなし";
             const cursorX = (xPercent(cursor, bounds.from, bounds.to) / 100) * plot.width;
             const cursorY = cursorPoint ? (yPercent(cursorPoint.value, scale) / 100) * plot.height : plot.height / 2;
@@ -406,24 +374,6 @@ const TrendRow = memo(function TrendRow({ sensorId, sensor, latest, bounds, live
             );
             const notes = rowNotes;
             const placedNotes = placeCursorNotes(cursorBox, notes.map((note) => estimateTextWidth(note.text, 10) + 8), plot);
-            const maxText = stats ? `最高 ${format(stats.max.value)}  ${formatTickTime(stats.max.time, span)}` : "";
-            const minText = stats ? `最低 ${format(stats.min.value)}  ${formatTickTime(stats.min.time, span)}` : "";
-            const extremes = stats
-              ? placeExtremeLabels({
-                  max: {
-                    x: (xPercent(stats.max.time, bounds.from, bounds.to) / 100) * plot.width,
-                    y: (yPercent(stats.max.value, scale) / 100) * plot.height,
-                    width: estimateTextWidth(maxText, 10) + 8,
-                  },
-                  min: {
-                    x: (xPercent(stats.min.time, bounds.from, bounds.to) / 100) * plot.width,
-                    y: (yPercent(stats.min.value, scale) / 100) * plot.height,
-                    width: estimateTextWidth(minText, 10) + 8,
-                  },
-                  cursor: placedNotes.all,
-                  plot,
-                })
-              : null;
             return (
               <>
                 <PlotStatic
@@ -439,12 +389,6 @@ const TrendRow = memo(function TrendRow({ sensorId, sensor, latest, bounds, live
                   compareD={compareD}
                   label={describeRow(name, unit, stats, format)}
                 />
-                {stats && extremes && (
-                  <>
-                    <Extreme point={stats.max} scale={scale} bounds={bounds} placed={extremes.max} text={maxText} />
-                    <Extreme point={stats.min} scale={scale} bounds={bounds} placed={extremes.min} text={minText} />
-                  </>
-                )}
                 <Cursor time={cursor} point={cursorPoint} scale={scale} bounds={bounds} box={cursorBox} text={cursorText} />
                 {selection && <SelectionBand selection={selection} bounds={bounds} />}
                 {notes.map((note, i) => (
@@ -461,24 +405,6 @@ const TrendRow = memo(function TrendRow({ sensorId, sensor, latest, bounds, live
             );
           }}
         </PlotBox>
-        <div className="relative min-h-[64px] border-l" style={{ borderColor: "var(--fe-line)" }}>
-          {now && (
-            <span
-              className="trend-now absolute left-1.5 right-1 -translate-y-1/2 rounded-sm border-[1.5px] px-1 py-px text-right font-num text-[15px] font-bold"
-              style={{ top: `${Math.min(PLOT_BOTTOM, Math.max(PLOT_TOP, yPercent(now.value, scale)))}%`, color, borderColor: color, background: "var(--fe-chrome)" }}
-            >
-              {/* 札の左に、グラフの最後の点を指す小さな左向きの矢印（札と同じ色）。飾りなので読み上げない */}
-              <span
-                data-testid="now-tag-arrow"
-                aria-hidden="true"
-                className="absolute -left-2 top-1/2 -mt-[5px] h-0 w-0 border-y-[5px] border-r-[7px] border-y-transparent"
-                style={{ borderRightColor: color }}
-              />
-              {/* 受信が止まっていても、最後の値は出す（橙で、止まっていると分かるように）。値そのものが無い行だけ「---」 */}
-              {format(now.value)}
-            </span>
-          )}
-        </div>
       </div>
     </div>
   );
@@ -579,7 +505,7 @@ function buildRowModel(input: {
     lineD: linePath(points, scale, bounds.from, bounds.to, gapMs),
     warningD: overPath(points, (v) => levelOf(v, limits) === "warning", scale, bounds.from, bounds.to),
     criticalD: overPath(points, (v) => levelOf(v, limits) === "critical", scale, bounds.from, bounds.to),
-    // 帯は区間の最高・最低で判定する（線の色の切り替えは線の値。行の「最高」札と食い違わないように）
+    // 帯は区間の最高・最低で判定する（線の色の切り替えは線の値）
     bands: computeBands(toBandSamples(data.buckets, data.bucketSeconds, bounds.to), limits, gapMs),
     comparePoints,
     compareD: linePath(comparePoints, scale, bounds.from, bounds.to, gapThreshold(comparePoints, bucketMs)),
@@ -588,7 +514,7 @@ function buildRowModel(input: {
 
 /**
  * 行のグラフの、動かない部分（目盛りの線・しきい値・線の絵）。カーソルが動いても props は変わらないので、描き直さない（React.memo）。
- * 札（最高・最低・カーソル）は、カーソルに合わせて動くので、ここには含めない。
+ * 札（カーソル）は、カーソルに合わせて動くので、ここには含めない。
  */
 const PlotStatic = memo(function PlotStatic({
   scale,
@@ -735,7 +661,7 @@ function describeLimits(limits: ReadonlyArray<TrendLimit>): string {
 /** 画面読み上げ用の、行の説明 */
 function describeRow(name: string, unit: string, stats: ReturnType<typeof trendStats>, format: (v: number) => string): string {
   if (!stats) return `${name}: この期間のデータはありません`;
-  return `${name}の推移。今 ${format(stats.last.value)}${unit}、最高 ${format(stats.max.value)}、最低 ${format(stats.min.value)}`;
+  return `${name}の推移。今 ${format(stats.last.value)}${unit}`;
 }
 
 /** 行の左の欄（名前・範囲・数字）。狭い枠では隠す（index.css の trend-stack） */
@@ -824,31 +750,6 @@ function LimitLines({ limits, scale }: { limits: ReadonlyArray<TrendLimit>; scal
           </span>
         );
       })}
-    </>
-  );
-}
-
-/**
- * 最高・最低の点と、その値・時刻の札。札の位置（box）は呼ぶ側が決める（枠の端で切れない・カーソルの札に重ならない）。
- * どこに置いても重なるとき（placed.faded）は、札を薄くする。
- */
-function Extreme({ point, scale, bounds, placed, text }: { point: TrendPoint; scale: AxisScale; bounds: ResolvedRange; placed: PlacedLabel; text: string }) {
-  const left = xPercent(point.time, bounds.from, bounds.to);
-  const top = yPercent(point.value, scale);
-  return (
-    <>
-      <span
-        className="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px]"
-        style={{ left: `${left}%`, top: `${top}%`, borderColor: INK, background: "var(--fe-panel)" }}
-        aria-hidden="true"
-      />
-      <span
-        className="pointer-events-none absolute whitespace-nowrap px-1 font-num text-[10px] leading-[14px]"
-        style={{ left: placed.box.left, top: placed.box.top, background: "var(--fe-panel)", color: INK, opacity: placed.faded ? 0.25 : 1 }}
-        aria-hidden="true"
-      >
-        {text}
-      </span>
     </>
   );
 }

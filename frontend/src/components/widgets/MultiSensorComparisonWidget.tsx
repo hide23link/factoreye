@@ -32,7 +32,7 @@ import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
 import { fetchSensorReadingsDownsampled } from "../../lib/api";
-import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight, summarizeBuckets } from "../../lib/graph-series";
+import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight } from "../../lib/graph-series";
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
 import { formatChartTime } from "../../lib/time";
 import {
@@ -71,7 +71,6 @@ import {
   type LinkGraphView,
   graphTouchAction,
 } from "./graph-parts";
-import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
 import { useGraphPeriod } from "../../hooks/useGraphPeriod";
@@ -83,7 +82,6 @@ import { LegendTable, type LegendTableItem } from "./LegendTable";
 import { isDimmed, tableCursorTime, toggleSelection, valueAtCursor } from "../../lib/legend-table";
 import { useCursorTimeStore } from "../../store/useCursorTimeStore";
 import { useState } from "react";
-import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues";
 
 /**
  * 複数センサーの比較グラフ。比較するセンサーは graphSensorIds（config.sensorIds）で決まる。
@@ -96,7 +94,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const allSensorIds = graphSensorIds(widget);
   const sensorIds = visibleSensorIds(widget);
   const colorOf = (sensorId: string) => graphColor(widget, allSensorIds.indexOf(sensorId));
-  // 右の「今の値」に使う、全センサーの最新の測定値（1 回の取得で、ほかのウィジェットと共有）
+  // 凡例の表の「今の値」に使う、全センサーの最新の測定値（1 回の取得で、ほかのウィジェットと共有）
   const { data: latest } = useLatestReadings();
   const latestById = new Map((latest?.readings ?? []).map((reading) => [reading.sensorId, reading.value]));
   const dashboardRange = useTimeRangeStore((s) => s.range);
@@ -156,8 +154,6 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       placeholderData: keepPreviousData,
     })),
   });
-  // 右の今の値の札を置く高さ（グラフの中で測る）
-  const [valueMeasure, setValueMeasure] = useGraphValueMeasure();
   // 凡例の表で選んだセンサー（空なら全部表示）。保存しない
   const [selected, setSelected] = useState<string[]>([]);
   // 共有のカーソルの時刻（動かしていなければ null。そのときの表の値は最新）
@@ -224,28 +220,6 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   // 凡例に出す名前: 利用者が付けた名前（空欄なら、センサーの名前）
   const nameOf = (sensorId: string) =>
     widget.config.seriesNames?.[sensorId]?.trim() || sensors?.find((s) => s.id === sensorId)?.name || sensorId;
-  // 右の今の値の札。高さは、その線の最後の点（実際の値のグラフでは最新の測定値、まだ無ければグラフの最後の点）。
-  // 0〜100% にそろえたグラフは、換算後の最後の点。積み上げは線の高さが値と違うので、高さに合わせず縦に並べる
-  const lastPlotted = (sensorId: string) => {
-    const row = [...chartData].reverse().find((r) => typeof r[sensorId] === "number");
-    return row ? (row[sensorId] as number) : undefined;
-  };
-  const valueItems: GraphValueItem[] = sensorIds.map((sensorId, i) => {
-    const value = latestById.get(sensorId);
-    const position =
-      options.stack !== "none" ? undefined : options.axisMode === "normalized" ? lastPlotted(sensorId) : (value ?? lastPlotted(sensorId));
-    return {
-      name: nameOf(sensorId),
-      color: colorOf(sensorId),
-      unit: sensors?.find((s) => s.id === sensorId)?.unit ?? "",
-      value,
-      position,
-      yAxisId: dualAxis ? axis.sides[sensorId] : undefined,
-      // 最高・最低・平均は、区間の max・min・avg（件数で重みづけ）から。実際の値なので、0〜100% にそろえたグラフでも換算前の値
-      stats: summarizeBuckets(results[i]?.data?.buckets ?? []),
-    };
-  });
-
   // 凡例の表（複数センサーのときだけ。リンクの画面・凡例「出さない」・表の設定を切にしたときは出さない。切のときは、元の凡例を位置の設定どおりに出す）
   const showLegendTable = sensorIds.length >= 2 && !linkView && style.legendPosition !== "off" && widget.config.showLegendTable !== false;
   const cursorToleranceMs = (2 * (fetchBounds.to - fetchBounds.from)) / GRAPH_BUCKETS;
@@ -257,14 +231,13 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     const row = [...measuredRows].reverse().find((r) => typeof r[sensorId] === "number");
     return row ? row[sensorId] : undefined;
   };
-  const legendItems: LegendTableItem[] = sensorIds.map((sensorId, i) => ({
+  const legendItems: LegendTableItem[] = sensorIds.map((sensorId) => ({
     sensorId,
-    name: valueItems[i].name,
-    color: valueItems[i].color,
-    unit: valueItems[i].unit,
+    name: nameOf(sensorId),
+    color: colorOf(sensorId),
+    unit: sensors?.find((s) => s.id === sensorId)?.unit ?? "",
     // カーソルがあればその時刻の値（線と同じ実測の行）、なければ最新の値。取れなければ「---」
-    value: tableCursor === null ? (valueItems[i].value ?? lastMeasured(sensorId)) : valueAtCursor(measuredRows, sensorId, tableCursor, cursorToleranceMs),
-    stats: valueItems[i].stats,
+    value: tableCursor === null ? (latestById.get(sensorId) ?? lastMeasured(sensorId)) : valueAtCursor(measuredRows, sensorId, tableCursor, cursorToleranceMs),
   }));
   // 選ばれていない線は薄くする
   const dim = (sensorId: string) => (isDimmed(selected, sensorId) ? 0.15 : 1);
@@ -367,7 +340,6 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     ...renderThresholdBands(bands, ends),
     ...renderThresholdLines(lines),
     drag.selection ? <ReferenceArea key="sel" x1={drag.selection.x1} x2={drag.selection.x2} /> : null,
-    linkView ? null : <GraphValueProbe key="value-probe" items={valueItems} onMeasure={setValueMeasure} />,
   ];
   // 各センサーの区間は時刻が揃わないことが多いため（= 行のほとんどは自分の値が無い）、
   // 線・面には、センサーごとに自分の点だけの行（受信が止まった所は値の無い行で切る）を渡す（seriesLineRows）。
@@ -477,10 +449,6 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             )}
           </ResponsiveContainer>
         </div>
-        {/* 右に、線ごとの今の値（リンクの画面では出さない） */}
-        {!linkView && (
-          <GraphValues items={valueItems} decimals={widget.config.decimals} measure={valueMeasure} />
-        )}
       </div>
       {showLegendTable && (
         <LegendTable

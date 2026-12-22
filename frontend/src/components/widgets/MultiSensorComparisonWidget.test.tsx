@@ -116,28 +116,23 @@ describe("MultiSensorComparisonWidget", () => {
     }
   });
 
-  it("複数のときの最高・最低・平均（札の title）は、センサーごとの区間の max・min と、avg を件数で重みづけした平均", async () => {
+  it("右の「今の値」の札と、最高・最低・平均は出さない（札の title にも入れない）", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([makeSensor("s1", "洋室"), makeSensor("s2", "寝室")]);
-    vi.mocked(api.fetchSensorReadingsDownsampled).mockImplementation(async (sensorId) => ({
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockImplementation(async () => ({
       bucketSeconds: 60,
-      buckets:
-        sensorId === "s1"
-          ? [
-              { start: "2024-01-01T00:10:00.000Z", min: 10, max: 30, avg: 20, count: 3 },
-              { start: "2024-01-01T00:20:00.000Z", min: 0, max: 40, avg: 30, count: 1 },
-            ]
-          : [{ start: "2024-01-01T00:10:00.000Z", min: 5, max: 6, avg: 5, count: 1 }],
+      buckets: [{ start: "2024-01-01T00:10:00.000Z", min: 0, max: 40, avg: 20, count: 3 }],
     }));
 
-    renderWithQueryClient(
+    const { container } = renderWithQueryClient(
       <MultiSensorComparisonWidget widget={makeWidget({ config: { sensorIds: ["s1", "s2"], timeRangeHours: 1, decimals: 1 } as Widget["config"] })} />,
     );
 
-    // 洋室: 最高 40.0（区間 max の最大）、最低 0.0（区間 min の最小）、平均 22.5（(20×3 + 30×1) ÷ 4）
-    await waitFor(() => expect(screen.getByTitle("洋室 最高 40.0 最低 0.0 平均 22.5")).toBeInTheDocument());
+    await screen.findByTestId("legend-table");
+    expect(container.querySelector("[title*='最高']")).toBeNull();
+    expect(screen.queryByText("40.0")).toBeNull();
   });
 
-  it("凡例の表の最小・最大・平均は線と同じ区間データから出し、行を押すとその 1 本だけが選ばれる", async () => {
+  it("凡例の表は名前と値だけを出し（最小・最大・平均は出さない）、行を押すとその 1 本だけが選ばれる", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([makeSensor("s1", "洋室"), makeSensor("s2", "寝室")]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockImplementation(async (sensorId) => ({
       bucketSeconds: 60,
@@ -155,10 +150,9 @@ describe("MultiSensorComparisonWidget", () => {
     );
 
     const row = (await screen.findByRole("button", { name: "洋室 だけ表示する" })).closest("tr") as HTMLElement;
-    // 最小 0.0・最大 40.0・平均 22.5（件数で重みづけ）
-    await waitFor(() => expect(within(row).getByText("22.5")).toBeInTheDocument());
-    expect(within(row).getByText("40.0")).toBeInTheDocument();
-    expect(within(row).getByText("0.0")).toBeInTheDocument();
+    // 値は最新の実測（区間の平均 30）。最小・最大・平均の列は無い
+    await waitFor(() => expect(within(row).getByText("30.0")).toBeInTheDocument());
+    expect(within(row).getAllByRole("cell")).toHaveLength(2);
     const user = userEvent.setup();
     await user.click(within(row).getByRole("button"));
     expect(screen.getByRole("button", { name: "洋室 だけ表示する" })).toHaveAttribute("aria-pressed", "true");
@@ -205,8 +199,8 @@ describe("MultiSensorComparisonWidget", () => {
       />,
     );
     const row = (await screen.findByRole("button", { name: "洋室 だけ表示する" })).closest("tr") as HTMLElement;
-    // 洋室の最後の実測は 7.0。20 分の行に埋めた 0.0 は出さない（値・最小・最大・平均がすべて 7.0 で 4 回）
-    await waitFor(() => expect(within(row).getAllByText("7.0").length).toBe(4));
+    // 洋室の最後の実測は 7.0。20 分の行に埋めた 0.0 は出さない（値の列に 7.0 が 1 回）
+    await waitFor(() => expect(within(row).getAllByText("7.0").length).toBe(1));
   });
 
   it("凡例の表は、未設定・入のとき出る。切のときは出さず、元の凡例を出す", async () => {

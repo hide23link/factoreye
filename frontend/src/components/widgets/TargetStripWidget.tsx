@@ -7,13 +7,15 @@
  * - 勤務時間の外を「対象外」（灰色）にできる。今の途中のマスは、満たすまで「集計中」（灰色）
  * 表示する期間は、グラフと同じ（ダッシュボードの時間操作。ウィジェット個別の期間があればそれ）。
  * 期間が長くてマスが多すぎるときは、マスの長さを自動で広げる（最大 720 マス）。
+ * 帯をマウスで横にドラッグすると、その範囲がダッシュボード全体の期間になる（計器グラフと同じ。ブラウザの履歴に積み、「戻る」で戻せる。
+ * 水色の帯で選択中の範囲を見せる。6px 未満は無視。指では動かない）。ウィジェット固有の期間・リンクの一覧の中では、期間を変えない。
  * 計算は lib/target-strip.ts。データは既存の間引き API（センサーごと）から取る。受信の間隔の判定は、
  * サーバーが返す途切れの一覧（/readings/gaps）で行う（受信の全件は読まない）。
  *
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "TargetStrip" のときに出す。
  * 【引数（props）】widget = このウィジェット（センサーの ID と設定を持つ）。WidgetCard が渡す。
  */
-import { useState, type MouseEvent, type PointerEvent } from "react";
+import { useContext, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
 import {
   LIVE_CHART_INTERVAL_MS,
@@ -22,9 +24,10 @@ import {
   useSensors,
 } from "../../hooks/queries";
 import { useLiveNow } from "../../hooks/useLiveNow";
-import { useWidgetRange } from "../../hooks/useWidgetRange";
+import { LinkRangeContext, useWidgetRange } from "../../hooks/useWidgetRange";
 import { graphSensorIds } from "../../lib/graph-config";
-import { resolveRange } from "../../lib/timeRange";
+import { absoluteRange, resolveRange } from "../../lib/timeRange";
+import { useTimeRangeStore } from "../../store/useTimeRangeStore";
 import {
   bucketTarget,
   buildCells,
@@ -88,15 +91,27 @@ const formatNumber = formatTargetNumber;
  */
 const DENSE_CELL_COUNT = 150;
 
+/** これより短いドラッグ（px）は、範囲の選択にしない（ただのクリック・手ぶれ） */
+const MIN_DRAG_PX = 6;
+
+/** ドラッグで期間を変えてよいか。ウィジェット固有の期間（rangeHours）・リンクの一覧の中では変えない（計器グラフと同じ判定） */
+function useCanDragRange(widget: Widget): boolean {
+  const inLinkList = useContext(LinkRangeContext) !== null;
+  return !inLinkList && !((widget.config.rangeHours ?? 0) > 0);
+}
+
 /** 1 行分の見た目（丸印・名前・達成率・帯）。件数の判定と、受信間隔の判定で共通。 */
 function StripRowView({
   name,
   cells,
   hoverDetail,
   hours,
+  canDragRange,
 }: {
   name: string;
   cells: StripCell[];
+  /** 帯のドラッグで、ダッシュボード全体の期間を変えてよいか */
+  canDragRange: boolean;
   /** マスの hover に出す、判定の説明（例: 「達成（5 / 10）」「受信 1 回」） */
   hoverDetail: (cell: StripCell) => string;
   hours: number;
@@ -121,12 +136,55 @@ function StripRowView({
     return { index, centerX: box.left + box.width / 2 - stripBox.left, width: stripBox.width };
   };
   const stepMs = cells.length > 1 ? cells[1].startMs - cells[0].startMs : 0;
+  // ドラッグで期間を選ぶ（マウスの左ボタンだけ）。押した位置の時刻・画面の位置と、選択中の範囲（帯の左端からの px）
+  const pushRange = useTimeRangeStore((s) => s.pushRange);
+  const dragStart = useRef<{ clientX: number; time: number } | null>(null);
+  const [selection, setSelection] = useState<{ left: number; width: number } | null>(null);
+  /** 帯の上の位置（clientX）の時刻。マスの実際の位置から求め、帯の外は両端の時刻にする */
+  const timeAt = (clientX: number, strip: Element): number | null => {
+    if (cells.length === 0 || stepMs <= 0) return null;
+    const cellElements = strip.children;
+    const index = cellIndexAt(clientX, cells.length, (i) => cellElements[i].getBoundingClientRect().left) ?? 0;
+    const box = cellElements[index].getBoundingClientRect();
+    const ratio = box.width > 0 ? Math.min(1, Math.max(0, (clientX - box.left) / box.width)) : 0;
+    return cells[index].startMs + ratio * stepMs;
+  };
+  const cancelDrag = () => {
+    dragStart.current = null;
+    setSelection(null);
+  };
   // 期間が 1 日を超えるときは、日付も付ける（時刻だけだと、どの日か分からない）
   const formatStart = (ms: number) => (hours > 24 ? dateTimeFormat : timeFormat).format(ms);
   const hoveredCell = hover === null ? null : (cells[hover.index] ?? null);
   // 帯の上のマウス（指ならタップ）の操作。重ねたマスを札で示す
   const stripHandlers = {
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) => setHover(locate(event)),
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (!canDragRange || event.pointerType !== "mouse" || event.button !== 0) return;
+      const time = timeAt(event.clientX, event.currentTarget);
+      if (time === null) return;
+      dragStart.current = { clientX: event.clientX, time };
+      if (typeof event.currentTarget.setPointerCapture === "function") event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      setHover(locate(event));
+      const start = dragStart.current;
+      if (!start) return;
+      // ボタンが離れている（離したことが届かなかった）なら、選択をやめる
+      if (event.buttons === 0) return cancelDrag();
+      if (Math.abs(event.clientX - start.clientX) < MIN_DRAG_PX) return;
+      const left = event.currentTarget.getBoundingClientRect().left;
+      setSelection({ left: Math.min(start.clientX, event.clientX) - left, width: Math.abs(event.clientX - start.clientX) });
+    },
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+      const start = dragStart.current;
+      cancelDrag();
+      if (!start || Math.abs(event.clientX - start.clientX) < MIN_DRAG_PX) return;
+      const end = timeAt(event.clientX, event.currentTarget);
+      const next = end === null ? null : absoluteRange(Math.min(start.time, end), Math.max(start.time, end));
+      if (next) pushRange(next);
+    },
+    onPointerCancel: cancelDrag,
+    onLostPointerCapture: cancelDrag,
     onPointerLeave: (event: PointerEvent<HTMLDivElement>) => {
       if (event.pointerType !== "touch") setHover(null);
     },
@@ -156,7 +214,7 @@ function StripRowView({
       <div
         role="img"
         aria-label={`${name}: 表示期間（約 ${formatNumber(hours)} 時間）で ${summary.okCount} / ${summary.judged} マスが達成`}
-        className={`relative flex h-5 min-w-0 ${cells.length > DENSE_CELL_COUNT ? "gap-0" : "gap-px"}`}
+        className={`relative flex h-5 min-w-0 select-none ${canDragRange ? "cursor-crosshair" : ""} ${cells.length > DENSE_CELL_COUNT ? "gap-0" : "gap-px"}`}
         {...stripHandlers}
       >
         {cells.map((cell, i) => (
@@ -166,6 +224,15 @@ function StripRowView({
             style={i === hover?.index ? { outlineColor: "var(--fe-ink)" } : undefined}
           />
         ))}
+        {/* ドラッグで選んでいる範囲（水色の薄い帯。計器グラフと同じ） */}
+        {selection && (
+          <div
+            data-testid="strip-selection"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0"
+            style={{ left: selection.left, width: selection.width, background: "color-mix(in srgb, var(--fe-cyan, #22d3ee) 30%, transparent)" }}
+          />
+        )}
         {/* マスの上に、時刻・判定・内訳の札（グラフの値の札と同じ色。マスの位置に合わせ、端では内側に寄せる） */}
         {hoveredCell && hover !== null && (
           <div
@@ -200,6 +267,7 @@ interface RowProps {
 
 /** 件数の判定（生産の目標）。マスの合計が目標以上か。データは間引き API から取る。 */
 function CountRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProps) {
+  const canDragRange = useCanDragRange(widget);
   const { data, isError, refetch } = useDownsampledReadings(
     sensorId,
     { from: window.from, to: window.to },
@@ -227,6 +295,7 @@ function CountRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProp
       cells={cells}
       hoverDetail={(cell) => `${formatNumber(cell.sum)} / ${formatNumber(need)}`}
       hours={(window.to - window.from) / HOUR_MS}
+      canDragRange={canDragRange}
     />
   );
 }
@@ -235,6 +304,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 /** 受信間隔の判定（受信の確認）。前回の受信から上限を超えて受信が無い時間にかかるマスを赤にする。 */
 function IntervalRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProps) {
+  const canDragRange = useCanDragRange(widget);
   const fetchRange = intervalFetchRange(window, settings.maxGapSeconds);
   // 途切れの一覧（サーバーで判定）と、マスごとの受信回数（間引き API の件数）
   const gapsQuery = useReceiptGaps(
@@ -285,6 +355,7 @@ function IntervalRow({ widget, sensor, sensorId, window, settings, nowMs }: RowP
       cells={cells}
       hoverDetail={(cell) => `受信 ${cell.sum} 回`}
       hours={(window.to - window.from) / HOUR_MS}
+      canDragRange={canDragRange}
     />
   );
 }

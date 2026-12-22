@@ -5,19 +5,19 @@ import { describe, expect, it, vi } from "vitest";
 import { LegendTable, type LegendTableItem } from "./LegendTable";
 
 const items: LegendTableItem[] = [
-  { sensorId: "a", name: "温度", color: "#ff0000", unit: "°C", value: 21.5, stats: { min: 20, max: 25, average: 22.5 } },
-  { sensorId: "b", name: "湿度", color: "#00ff00", unit: "%", value: undefined, stats: undefined },
+  { sensorId: "a", name: "温度", color: "#ff0000", unit: "°C", value: 21.5 },
+  { sensorId: "b", name: "湿度", color: "#00ff00", unit: "%", value: undefined },
 ];
 
 describe("LegendTable", () => {
-  it("名前・値・最小・最大・平均を出し、値が無ければ --- を出す", () => {
+  it("名前・値だけを出し（最小・最大・平均は出さない）、値が無ければ --- を出す", () => {
     render(<LegendTable items={items} selected={[]} onToggle={() => {}} atCursor={false} />);
     expect(screen.getByText("値（最新）")).toBeInTheDocument();
     expect(screen.getByText("21.5")).toBeInTheDocument();
-    expect(screen.getByText("20")).toBeInTheDocument();
-    expect(screen.getByText("25")).toBeInTheDocument();
-    expect(screen.getByText("22.5")).toBeInTheDocument();
-    expect(screen.getAllByText("---").length).toBe(4);
+    expect(screen.getAllByText("---").length).toBe(1);
+    expect(screen.queryByText("最小")).toBeNull();
+    expect(screen.queryByText("最大")).toBeNull();
+    expect(screen.queryByText("平均")).toBeNull();
   });
 
   it("カーソルがあるときは見出しが変わる", () => {
