@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { MouseEvent, PointerEvent } from "react";
 
+import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { usePointerTracker } from "./usePointerTracker";
 
 /** svg.recharts-surface を持つ要素を、(100, 50) に置いた形で作る */
@@ -60,5 +61,37 @@ describe("usePointerTracker（マウス・指の位置）", () => {
     unsubscribe();
     result.current.tracker.set(null);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("usePointerTracker: マウスがグラフを出たとき、そのグラフが動かした共有のカーソルを今に戻す", () => {
+  it("ownerId のグラフが動かしたカーソルは、マウスが出ると今（null）に戻る。別のグラフが動かしたものは変えない", () => {
+    const { result } = renderHook(() => usePointerTracker(false, "w1"));
+    const target = makeTarget();
+
+    useCursorTimeStore.getState().setTime(1000, "w2");
+    result.current.handlers.onPointerLeave(pointer("mouse", 0, 0, target));
+    expect(useCursorTimeStore.getState().time).toBe(1000);
+
+    useCursorTimeStore.getState().setTime(2000, "w1");
+    result.current.handlers.onPointerLeave(pointer("mouse", 0, 0, target));
+    expect(useCursorTimeStore.getState().time).toBeNull();
+  });
+
+  it("指（touch）が離れたとき・指の画面（tapMode）・ownerId なし（リンクの画面）では、戻さない", () => {
+    const target = makeTarget();
+    const touch = renderHook(() => usePointerTracker(false, "w1"));
+    useCursorTimeStore.getState().setTime(3000, "w1");
+    touch.result.current.handlers.onPointerLeave(pointer("touch", 0, 0, target));
+    expect(useCursorTimeStore.getState().time).toBe(3000);
+
+    const tap = renderHook(() => usePointerTracker(true, "w1"));
+    tap.result.current.handlers.onPointerLeave(pointer("mouse", 0, 0, target));
+    expect(useCursorTimeStore.getState().time).toBe(3000);
+
+    const link = renderHook(() => usePointerTracker(false));
+    link.result.current.handlers.onPointerLeave(pointer("mouse", 0, 0, target));
+    expect(useCursorTimeStore.getState().time).toBe(3000);
+    useCursorTimeStore.getState().reset();
   });
 });

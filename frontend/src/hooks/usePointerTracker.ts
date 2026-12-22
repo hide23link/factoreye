@@ -13,6 +13,7 @@
 import { useMemo, type PointerEvent, type MouseEvent } from "react";
 
 import type { PxPoint } from "../lib/point-label";
+import { releaseCursorOf } from "../store/useCursorTimeStore";
 
 export class PointerTracker {
   private position: PxPoint | null = null;
@@ -47,8 +48,10 @@ function locate(event: { clientX: number; clientY: number; currentTarget: Elemen
  * 【引数】tapMode = true（指の画面）なら、なぞっても位置を更新せず、タップしたときだけ更新する
  * （なぞる操作はスクロールなので、数字を出さない）。false なら、動かすたびに更新する（マウス。指でも、
  * 指の操作を全部こちらで受けるリンクの 1 グラフ画面は、なぞった位置に追う）。マウスがグラフを出たら消す。
+ * ownerId = このグラフ（ウィジェット）の ID。渡すと、マウスがグラフを出たときに、このグラフが動かした共有のカーソルも今に戻す
+ * （凡例の表などが、最後にマウスを置いた時刻の値で止まらないように。リンクの画面は共有しないので渡さない）。
  */
-export function usePointerTracker(tapMode: boolean) {
+export function usePointerTracker(tapMode: boolean, ownerId?: string) {
   const tracker = useMemo(() => new PointerTracker(), []);
   const handlers = useMemo(
     () => ({
@@ -60,12 +63,13 @@ export function usePointerTracker(tapMode: boolean) {
         // 指を離したときは消さない（リンクの画面では、指で動かした位置に札を残す）
         if (tapMode || event.pointerType === "touch") return;
         tracker.set(null);
+        if (ownerId) releaseCursorOf(ownerId);
       },
       onClick: (event: MouseEvent<HTMLElement>) => {
         if (tapMode) tracker.set(locate(event));
       },
     }),
-    [tracker, tapMode],
+    [tracker, tapMode, ownerId],
   );
   return { tracker, handlers };
 }

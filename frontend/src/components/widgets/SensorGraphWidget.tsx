@@ -70,7 +70,6 @@ import {
 import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
-import { CursorResetButton } from "./SharedCursor";
 import { PointValueLabel } from "./PointValueLabel";
 import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues";
 import { GraphViewControls } from "./GraphViewControls";
@@ -131,7 +130,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     if (!hasOwnRange) setRangeByWheel(zoomAround(range, anchor, factor, now, maxRangeForBuild()));
   });
   // マウス（指ならタップ）の位置。値の札が使う（位置が変わっても、グラフ全体は描き直さない）
-  const pointer = usePointerTracker(coarse && !linkView);
+  const pointer = usePointerTracker(coarse && !linkView, linkView ? undefined : widget.id);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   // 右の今の値の札を置く高さ（グラフの中で測る）
   const [valueMeasure, setValueMeasure] = useGraphValueMeasure();
@@ -288,7 +287,6 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
 
   return (
     <div className="relative flex h-full flex-col">
-      {!linkView && <CursorResetButton widgetId={widget.id} />}
       {/* リンクの画面は、上にグラフの名前と今の値を出すので、見出しを出さない */}
       {!linkView && (
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
