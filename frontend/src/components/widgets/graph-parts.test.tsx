@@ -41,6 +41,9 @@ describe("axisName（縦軸の名前の文字）", () => {
   it("センサーの単位「°C」は、モックと同じ「℃」にそろえる", () => {
     expect(axisName(["atom01-temp"], "°C")).toBe("atom01-temp (℃)");
   });
+  it("名前が空（単位から種類名が決まらない）なら、単位だけ", () => {
+    expect(axisName([], "%")).toBe("%");
+  });
   it("同じ名前は 1 つにまとめ、3 つ以上は「A・B ほか N 本」に縮める", () => {
     expect(axisName(["電波強度", "電波強度"], "dBm")).toBe("電波強度 (dBm)");
     expect(axisName(["A", "B", "C", "D", "E", "F"], "dBm")).toBe("A・B ほか 4 本 (dBm)");

@@ -34,6 +34,7 @@ import { useLiveNow } from "../../hooks/useLiveNow";
 import { fetchSensorReadingsDownsampled } from "../../lib/api";
 import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight } from "../../lib/graph-series";
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
+import { axisSensorNames } from "../../lib/axis-kind";
 import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
   maxRangeForBuild,
@@ -268,13 +269,19 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
 
   // 縦軸の名前（グラフの左右の端に縦書き）。0〜100% にそろえた・百分率で積み上げたグラフは、実際の値でないことを名前で示す。
   // 左右 2 軸のときは、軸ごとに、その軸に載せたデータの名前と単位
-  const namesOn = (side: "left" | "right") => sensorIds.filter((id) => axis.sides[id] === side).map(nameOf);
+  // 軸に載るセンサーの単位がすべて同じなら、単位から決めた種類名 1 つ（例: 「電波強度」。決まらない % などは単位だけ）。混ざれば表示名の並び（lib/axis-kind.ts）
+  const axisNamesFor = (ids: string[]) =>
+    axisSensorNames(
+      ids.map((id) => sensors?.find((s) => s.id === id)?.unit ?? ""),
+      ids.map(nameOf),
+    );
+  const namesOn = (side: "left" | "right") => axisNamesFor(sensorIds.filter((id) => axis.sides[id] === side));
   const leftAxisName =
     options.axisMode === "normalized"
       ? axisName(["0〜100% にそろえた値"], "")
       : options.stack === "percent"
         ? axisName(["割合"], "%")
-        : axisName(dualAxis ? namesOn("left") : sensorIds.map(nameOf), axis.leftUnit);
+        : axisName(dualAxis ? namesOn("left") : axisNamesFor(sensorIds), axis.leftUnit);
   const rightAxisName = dualAxis ? axisName(namesOn("right"), axis.rightUnit) : "";
 
   // 3種類のグラフで共通の部品（軸・目盛り・凡例・ドラッグ選択・しきい値の線）

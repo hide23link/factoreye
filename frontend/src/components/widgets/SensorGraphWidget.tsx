@@ -29,6 +29,7 @@ import { useDownsampledReadings, useSensors } from "../../hooks/queries";
 import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
+import { axisSensorNames } from "../../lib/axis-kind";
 import { bucketValue } from "../../lib/graph-series";
 import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
@@ -209,7 +210,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
 
   const color = graphColor(widget, 0);
   // 縦軸の名前（グラフの左端に縦書き。例: 「温度 (℃)」）
-  const yAxisLabel = axisNameLabel(axisName([sensor?.name ?? "値"], sensor?.unit ?? ""), "left");
+  const yAxisLabel = axisNameLabel(axisName(sensor ? axisSensorNames([sensor.unit], [sensor.name]) : ["値"], sensor?.unit ?? ""), "left");
   const chartMargin = GRAPH_MARGIN;
   // 目盛りの線（実線。縦は主・副の 2 段）
   const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);

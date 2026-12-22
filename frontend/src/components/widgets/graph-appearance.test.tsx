@@ -154,7 +154,7 @@ describe("グラフの見た目（ふつうのグラフ）", () => {
 });
 
 describe("グラフの見た目（複数のグラフ）", () => {
-  it("単位の違う 2 つは、左右の端に縦書きで、それぞれ「温度 (℃)」「湿度 (%)」", async () => {
+  it("単位の違う 2 つは、左右の端に縦書きで、それぞれ「温度 (℃)」と、種類名が決まらない % は単位だけ「%」", async () => {
     useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "湿度", "%")]);
     mockReadings();
@@ -163,12 +163,12 @@ describe("グラフの見た目（複数のグラフ）", () => {
     );
     await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
 
-    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(expect.arrayContaining(["温度 (℃)", "湿度 (%)"])));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(expect.arrayContaining(["温度 (℃)", "%"])));
     // 凡例は、下の短い線と名前だけ
     expect(labels(container, ".recharts-legend-item-text")).toEqual(["温度", "湿度"]);
   });
 
-  it("単位が同じ 2 つを同じ軸に載せるときは、名前を並べて 1 つの単位（「温度・湿度 (℃)」）", async () => {
+  it("単位が同じ 2 つを同じ軸に載せるときは、単位から決めた種類名 1 つ（「温度 (℃)」）。単位が混ざる軸は、名前を並べて単位なし", async () => {
     useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "室温", "°C")]);
     mockReadings();
@@ -176,7 +176,18 @@ describe("グラフの見た目（複数のグラフ）", () => {
       <MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"], timeRangeHours: 1 })} />,
     );
     await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
-    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["温度・室温 (℃)"]));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["温度 (℃)"]));
+  });
+
+  it("1 つの軸に単位が混ざるとき（dBm と %）は、センサー名を並べ、単位は付けない", async () => {
+    useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: TO } });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "電波", "dBm"), sensor("s2", "湿度", "%")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(
+      <MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"], timeRangeHours: 1, axisSides: { s1: "left", s2: "left" } })} />,
+    );
+    await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["電波・湿度"]));
   });
 });
 

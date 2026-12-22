@@ -221,5 +221,7 @@ export function axisName(names: string[], unit: string): string {
   const unique = [...new Set(names)];
   const joined = unique.length > 2 ? `${unique[0]}・${unique[1]} ほか ${unique.length - 2} 本` : unique.join("・");
   const shownUnit = displayUnit(unit);
+  // 名前が無い（単位から種類名が決まらない）ときは、単位だけ（例: 「%」）
+  if (!joined) return shownUnit;
   return shownUnit ? `${joined} (${shownUnit})` : joined;
 }
