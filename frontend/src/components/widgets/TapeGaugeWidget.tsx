@@ -17,6 +17,7 @@ import { classifySeverity, type Severity } from "../../lib/severity";
 import { hourlyTrend, tapeRange, tapeTicks } from "../../lib/tape-gauge";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
+import { displayUnit } from "../../lib/units";
 
 // 1 時間の変化に使う区間の数（直近 1 時間を 5 分ずつ）
 const TREND_BUCKETS = 12;
@@ -66,7 +67,7 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
           {severity === "critical" ? "　重故障のしきい値の外" : severity === "warning" ? "　軽故障のしきい値の外" : ""}
           {stale ? "　受信なし" : ""}
         </span>
-        <span className="font-num text-[11px] text-gray-500">{sensor.unit}</span>
+        <span className="font-num text-[11px] text-gray-500">{displayUnit(sensor.unit)}</span>
       </div>
       <div className="flex items-center gap-2.5">
         <span className="rounded-sm border-[1.5px] px-2 font-num text-[28px] font-bold leading-tight" style={{ color, borderColor: color }}>

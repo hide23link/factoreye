@@ -147,7 +147,7 @@ describe("値の札のつなぎ込み（ふつうのグラフ）", () => {
 
     hoverAt(container, pointOf(container, 0));
     const label = await screen.findByTestId("point-value-label");
-    expect(label.textContent).toContain("10 °C");
+    expect(label.textContent).toContain("10 ℃");
     // マウス位置の縦線（共有カーソルの線・recharts のカーソル）は描かない
     expect(screen.queryByTestId("shared-cursor")).not.toBeInTheDocument();
     expect(container.querySelector(".recharts-tooltip-cursor")).toBeNull();
@@ -170,7 +170,7 @@ describe("値の札のつなぎ込み（ふつうのグラフ）", () => {
     await waitFor(() => expect(container.querySelector("path.recharts-line-curve")).not.toBeNull());
 
     hoverAt(container, pointOf(container, 0));
-    expect((await screen.findByTestId("point-value-label")).textContent).toContain("10 °C");
+    expect((await screen.findByTestId("point-value-label")).textContent).toContain("10 ℃");
   });
 
   it("設定「ツールチップ」を切ると、札を出さない", async () => {
@@ -213,7 +213,7 @@ describe("値の札のつなぎ込み（複数のグラフ）", () => {
     hoverAt(container, pointOf(container, 1, 1));
     const text = (await screen.findByTestId("point-value-label")).textContent ?? "";
     expect(text).toContain("湿度");
-    expect(text).toContain("400 °C");
+    expect(text).toContain("400 ℃");
   });
 
   it("単位が違う 2 つのセンサー（左右 2 軸）は、右の軸のセンサーの点にも、その値の札が出る", async () => {
@@ -240,7 +240,7 @@ describe("値の札のつなぎ込み（複数のグラフ）", () => {
     // 左の軸（s1）の点
     hoverAt(container, pointOf(container, 0));
     await waitFor(() =>
-      expect(screen.getByTestId("point-value-label").textContent).toContain("10 °C"),
+      expect(screen.getByTestId("point-value-label").textContent).toContain("10 ℃"),
     );
   });
 
@@ -289,6 +289,6 @@ describe("値の札のつなぎ込み（複数のグラフ）", () => {
     hoverAt(container, pointOf(container, 1, 1, "path.recharts-area-curve"));
     const text = (await screen.findByTestId("point-value-label")).textContent ?? "";
     expect(text).toContain("湿度");
-    expect(text).toContain("400 °C");
+    expect(text).toContain("400 ℃");
   });
 });

@@ -66,6 +66,7 @@ import { TargetStripWidget } from "../widgets/TargetStripWidget";
 import { TrendStackWidget } from "../widgets/TrendStackWidget";
 import { LinkScreen } from "./LinkScreen";
 import { LinkTimeSheet } from "./LinkTimeSheet";
+import { displayUnit } from "../../lib/units";
 
 /**
  * 「今」を進める間隔（30 秒）。一覧では、グラフごとの設定の間隔（refreshSeconds）は使わず、全グラフで 30 秒に固定する
@@ -167,7 +168,7 @@ function GraphCard({
           return (
             <span key={id}>
               <i aria-hidden="true" className="mr-1 inline-block h-2 w-2 rounded-sm align-[1px]" style={{ background: graphColor(widget, i) }} />
-              {nameOf(id)} {sensors?.find((s) => s.id === id)?.unit ?? ""}{" "}
+              {nameOf(id)} {displayUnit(sensors?.find((s) => s.id === id)?.unit ?? "")}{" "}
               <b className="text-sm text-gray-900">{value === null ? "—" : formatYTick(value)}</b>
             </span>
           );
@@ -220,7 +221,7 @@ function ValueTiles({ tiles, sensors, onPick }: { tiles: ValueTile[]; sensors: S
             <span className="line-clamp-2 min-h-[2.3em] text-[11px] leading-tight text-gray-500 landscape:line-clamp-1 landscape:min-h-0">{tile.name}</span>
             <span className={`block border-b border-gray-300 text-right text-2xl font-bold leading-tight landscape:text-xl ${severityColor[severity]}`}>
               {reading ? formatYTick(reading.value) : "—"}
-              <small className="ml-0.5 text-[11px] font-normal text-gray-500">{tile.unit}</small>
+              <small className="ml-0.5 text-[11px] font-normal text-gray-500">{displayUnit(tile.unit)}</small>
             </span>
           </button>
         );

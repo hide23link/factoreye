@@ -15,6 +15,7 @@ import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 import { SensorKindIcon } from "./SensorKindIcon";
 import { ThresholdMeter } from "./ThresholdMeter";
+import { displayUnit } from "../../lib/units";
 
 // 状態ごとの見た目（背景、文字、線の色、説明の文言）
 const SEVERITY_STYLE: Record<Severity, { bg: string; text: string; accent: string; label: string }> = {
@@ -71,7 +72,7 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
         <span className="rounded-sm border-[1.5px] border-current px-2 font-num text-4xl font-bold leading-tight">
           {latest ? latest.value.toFixed(decimals) : "—"}
         </span>
-        <span className="text-base font-normal text-gray-500">{sensor.unit}</span>
+        <span className="text-base font-normal text-gray-500">{displayUnit(sensor.unit)}</span>
       </p>
       {style.label && <span className={`text-xs font-medium ${style.text}`}>{style.label}</span>}
       {latest && <ThresholdMeter sensor={sensor} value={latest.value} />}

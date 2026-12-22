@@ -17,6 +17,7 @@
  */
 import { classifySeverity } from "./severity";
 import type { Alarm, Reading, Sensor } from "../types";
+import { displayUnit } from "./units";
 
 export type StripState = "critical" | "warning" | "normal" | "never";
 
@@ -155,7 +156,7 @@ export function formatSensorNumber(value: number, unit: string): string {
 
 /** 値に単位をつけた文字（例: 22.4℃、49%、1050ppm） */
 export function formatSensorValue(value: number, unit: string): string {
-  return `${formatSensorNumber(value, unit)}${unit}`;
+  return `${formatSensorNumber(value, unit)}${displayUnit(unit)}`;
 }
 
 /** 1 時間の変化の文字（例: ↑0.6、↓0.2、0.0）。丸めて 0 になるときは矢印をつけない */

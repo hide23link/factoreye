@@ -79,6 +79,7 @@ import { useTrendCursorStore } from "../../store/useTrendCursorStore";
 import type { Reading, Sensor, Widget } from "../../types";
 import { GraphViewControls } from "./GraphViewControls";
 import { GRAPH_BUCKETS } from "./graph-parts";
+import { displayUnit } from "../../lib/units";
 
 // 色は theme.css の意味の色（暗い・明るいで切り替わる）。ただし、正常なときの線・名前は、利用者が選んだ設定色（lineColor）
 const INK = "var(--fe-ink)";
@@ -302,7 +303,7 @@ const TrendRow = memo(function TrendRow({ sensorId, sensor, latest, bounds, live
   const { height } = useElementSize(rowRef);
   const maxIntervals = height > 0 ? Math.min(7, Math.max(2, Math.floor(height / 22))) : 7;
   const name = sensor?.name ?? "センサー";
-  const unit = sensor?.unit ?? "";
+  const unit = displayUnit(sensor?.unit ?? "");
   const model = useMemo(
     () =>
       data

@@ -16,6 +16,7 @@ import { describeActionError } from "../../lib/errors";
 import { formatCursorTime } from "../../lib/trend-stack";
 import { firstTrendCursor, useTrendCursorStore } from "../../store/useTrendCursorStore";
 import { ErrorNotice } from "../ErrorNotice";
+import { displayUnit } from "../../lib/units";
 
 /** 一覧に出す件数の上限（状態ごと）。新しい順に取る。全件は取らない（応答が大きくなり、サーバーの負荷になるため）。 */
 const ALERT_LIMIT = 100;
@@ -211,7 +212,7 @@ function CursorValues() {
                 {row.name}
               </span>
               <span className="font-num font-bold">{row.value}</span>
-              <span className="w-8 font-num text-[11px] text-gray-500">{row.unit}</span>
+              <span className="w-8 font-num text-[11px] text-gray-500">{displayUnit(row.unit)}</span>
             </div>
             {/* 警報の帯の中・昨日との差などの注記 */}
             {row.notes?.map((note) => (

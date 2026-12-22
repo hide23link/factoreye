@@ -5,6 +5,7 @@
  */
 import { CartesianGrid, ReferenceArea, ReferenceLine, type LabelProps } from "recharts";
 
+import { displayUnit } from "../../lib/units";
 import type { ThresholdBand, ThresholdLine } from "../../lib/graph-config";
 import type { AlarmBand } from "../../lib/threshold-bands";
 import { timeTicks } from "../../lib/trend-stack";
@@ -117,7 +118,7 @@ function roundForDisplay(value: number): number {
 export function formatTooltipValue(value: unknown, unit: string | undefined): string {
   const number = typeof value === "number" ? value : Number(value);
   const text = Number.isFinite(number) ? formatYTick(number) : String(value);
-  return unit ? `${text} ${unit}` : text;
+  return unit ? `${text} ${displayUnit(unit)}` : text;
 }
 
 /**
@@ -207,10 +208,6 @@ export function axisNameLabel(text: string | undefined, side: "left" | "right") 
 /** 縦軸の名前を置く分を含めた、縦軸の幅（目盛りの文字 + 縦書きの名前） */
 export const Y_AXIS_WIDTH = 72;
 
-/** センサーの単位の「°C」（度記号＋C）を、モックと同じ「℃」（1 文字）にそろえる。他の単位はそのまま */
-export function displayUnit(unit: string): string {
-  return unit.replaceAll("°C", "℃");
-}
 
 /**
  * 縦軸の名前の文字。名前の重複は 1 つにまとめ、3 つ以上のときは「A・B ほか N 本」に縮める。

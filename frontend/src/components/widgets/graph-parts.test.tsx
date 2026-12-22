@@ -50,6 +50,13 @@ describe("axisName（縦軸の名前の文字）", () => {
   });
 });
 
+describe("formatTooltipValue（値の札の文字）", () => {
+  it("単位の「°C」は「℃」で出す", () => {
+    expect(formatTooltipValue(83.6, "°C")).toBe("83.6 ℃");
+    expect(formatTooltipValue(51, "dBm")).toBe("51 dBm");
+  });
+});
+
 describe("fitAxisName（軸の高さに収まる名前にする）", () => {
   it("収まるならそのまま、収まらなければ末尾を「…」にして切る（12px / 文字）", () => {
     expect(fitAxisName("温度 (℃)", 120)).toBe("温度 (℃)");
