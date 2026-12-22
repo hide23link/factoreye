@@ -26,7 +26,7 @@ export interface LinkGraphView {
   fetchBounds: { from: number; to: number };
   /** 今を見ているか（true なら、グラフの設定の間隔で取り直す） */
   live: boolean;
-  /** タップした時刻（縦の点線を引く）。無ければ null */
+  /** タップした時刻（リンクの画面が、上の数字に出す）。グラフには縦線を引かない（点の横の値の札を出す）。無ければ null */
   cursorTime: number | null;
   /** ダッシュボード全体の一覧のとき true。グラフの枠の touch-action を pan-y にして、グラフの上からも縦にスクロールできるようにする */
   scrollY?: boolean;
