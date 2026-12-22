@@ -54,7 +54,7 @@ function sensor(id: string, name: string, unit: string): Sensor {
     thresholdMaxCritical: null,
     thresholdDeadBand: 0,
     enabled: true,
-    createdAt: "2024-01-01T00:00:00.000Z",
+    createdAt: "2023-01-01T00:00:00.000Z",
     updatedAt: "2024-01-01T00:00:00.000Z",
   };
 }
@@ -74,7 +74,7 @@ function widget(
     gridWidth: 6,
     gridHeight: 6,
     config,
-    createdAt: "2024-01-01T00:00:00.000Z",
+    createdAt: "2023-01-01T00:00:00.000Z",
     updatedAt: "2024-01-01T00:00:00.000Z",
   };
 }
@@ -151,6 +151,17 @@ describe("見出し帯の期間（ふつうのグラフ）", () => {
     fireEvent.click(screen.getByRole("button", { name: "次の期間へ送る" }));
     await waitFor(() => expect(fetchedRanges().at(-1)).toEqual([NOW - HOUR, NOW]));
     expect(screen.getByRole("button", { name: "次の期間へ送る" })).toBeDisabled();
+  });
+
+  it("センサーの登録日時（データの先頭の目安）まで送ると、◀ は押せなくなる", async () => {
+    // 登録は NOW の 90 分前。1 時間の期間を 1 回送ると、左端（2 時間前）が先頭より前になる
+    vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor("s1", "温度", "°C"), createdAt: new Date(NOW - 90 * 60_000).toISOString() }]);
+    mockReadings();
+    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", {}, "s1")} />);
+    await screen.findByRole("combobox", { name: "表示する期間" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "前の期間へ送る" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "前の期間へ送る" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "前の期間へ送る" })).toBeDisabled());
   });
 
   it("選んだ期間は、そのグラフだけ。同じ画面のほかのグラフは、全体の期間のまま", async () => {

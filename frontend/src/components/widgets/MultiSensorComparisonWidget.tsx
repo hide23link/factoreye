@@ -76,6 +76,7 @@ import {
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
 import { useGraphPeriod } from "../../hooks/useGraphPeriod";
+import { earliestCreatedMs } from "../../lib/graph-period";
 import { GraphBand } from "./GraphBand";
 import { GraphSettingsDialog } from "./GraphSettingsDialog";
 import { useWidgetFrame } from "./WidgetFrameContext";
@@ -111,7 +112,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const now = useLiveNow(options.refreshMs);
   // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
   // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
-  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild());
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild(), earliestCreatedMs(sensors, sensorIds));
   const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）

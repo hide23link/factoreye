@@ -122,6 +122,11 @@ describe("effectiveRange", () => {
 });
 
 describe("thresholdLines / graphYDomain", () => {
+  it("データが 1 つも無く、しきい値も無いときは、0〜1 の範囲を残す（目盛りを消さない）。手動の範囲は優先", () => {
+    expect(graphYDomain({}, [], [])).toEqual([0, 1]);
+    expect(graphYDomain({ yAxisMax: 50 }, [], [])).toEqual([0, 50]);
+  });
+
   const sensor = {
     thresholdMaxWarning: 190,
     thresholdMaxCritical: 195,

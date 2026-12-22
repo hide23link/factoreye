@@ -48,7 +48,10 @@ export function GraphBand({
           {title}
         </span>
         <span className="inline-flex flex-wrap items-center gap-1">
-          <button type="button" className={BUTTON} style={style} aria-label="前の期間へ送る" title="いまの期間の長さだけ、過去へ送る" onClick={() => control.shift(-1)}>
+          <button type="button" className={BUTTON} style={style} aria-label="前の期間へ送る"
+            title={control.atEarliest ? "これより前のデータはありません" : "いまの期間の長さだけ、過去へ送る"}
+            disabled={control.atEarliest}
+            onClick={() => control.shift(-1)}>
             ◀
           </button>
           <select

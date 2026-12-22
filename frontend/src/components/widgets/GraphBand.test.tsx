@@ -14,6 +14,7 @@ function control(overrides: Partial<GraphPeriodControl> = {}): GraphPeriodContro
     period: null,
     choice: "global",
     atLatest: true,
+    atEarliest: false,
     choose: vi.fn(),
     shift: vi.fn(),
     drag: vi.fn(),
@@ -32,6 +33,16 @@ describe("GraphBand（見出し帯）", () => {
     const options = screen.getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["全体に合わせる", "10分", "1時間", "3時間", "6時間", "12時間", "24時間", "2日", "7日"]);
     expect(screen.getByRole("combobox", { name: "表示する期間" })).toHaveValue("global");
+  });
+
+  it("データの先頭（atEarliest）では ◀ を押せない。先頭でなければ押せる", () => {
+    renderBand(control({ atEarliest: true }));
+    expect(screen.getByRole("button", { name: "前の期間へ送る" })).toBeDisabled();
+  });
+
+  it("先頭でなければ ◀ を押せる", () => {
+    renderBand(control({ atEarliest: false }));
+    expect(screen.getByRole("button", { name: "前の期間へ送る" })).toBeEnabled();
   });
 
   it("プルダウンを選ぶと choose に値が渡る。◀ ▶ は shift に向きが渡る", () => {

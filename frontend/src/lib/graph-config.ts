@@ -232,6 +232,8 @@ export function graphYDomain(config: WidgetConfig, thresholdValues: number[], da
   const low = Math.min(...thresholdValues);
   const high = Math.max(...thresholdValues);
   const hasThresholds = thresholdValues.length > 0;
+  // 表示する範囲にデータが 1 つも無い（データの先頭より前へ送った）ときは、モックと同じ 0〜1 の目盛りを残す
+  if (dataValues && dataValues.length === 0 && !hasThresholds) return [config.yAxisMin ?? 0, config.yAxisMax ?? 1];
   return [
     config.yAxisMin ?? (hasThresholds ? (dataMin: number) => Math.min(dataMin, low) : "auto"),
     config.yAxisMax ?? (hasThresholds ? (dataMax: number) => Math.max(dataMax, high) : "auto"),

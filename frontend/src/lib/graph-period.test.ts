@@ -6,6 +6,8 @@ import {
   describeDuration,
   MIN_DRAG_FRACTION,
   dragPeriod,
+  earliestCreatedMs,
+  isAtEarliest,
   isAtLatest,
   periodFromRange,
   periodToRange,
@@ -48,6 +50,29 @@ describe("shiftPeriod（◀ ▶ で、期間の長さだけ送る）", () => {
     expect(next.custom).toBe(true);
     expect(next.durationMs).toBe(3 * HOUR + 25 * MIN - 3 * HOUR);
     expect(next.end).toBe(NOW - 3 * HOUR - (25 * MIN));
+  });
+});
+
+describe("isAtEarliest（◀ を押せるか）", () => {
+  const range = (from: number) => ({ mode: "absolute" as const, from, to: from + HOUR });
+  it("左端がデータの先頭（登録日時）以前なら止める。先頭より後ろなら止めない", () => {
+    expect(isAtEarliest(range(NOW - 5 * HOUR), NOW, Number.POSITIVE_INFINITY, NOW - 5 * HOUR)).toBe(true);
+    expect(isAtEarliest(range(NOW - 6 * HOUR), NOW, Number.POSITIVE_INFINITY, NOW - 5 * HOUR)).toBe(true);
+    expect(isAtEarliest(range(NOW - 4 * HOUR), NOW, Number.POSITIVE_INFINITY, NOW - 5 * HOUR)).toBe(false);
+  });
+  it("先頭が分からなくても、保持期間（maxMs）の端では止める。どちらも無ければ止めない", () => {
+    expect(isAtEarliest(range(NOW - 14 * 24 * HOUR), NOW, 14 * 24 * HOUR, null)).toBe(true);
+    expect(isAtEarliest(range(NOW - 2 * HOUR), NOW, Number.POSITIVE_INFINITY, null)).toBe(false);
+  });
+  it("earliestCreatedMs: 見える範囲のセンサーのうち、いちばん古い登録日時。無ければ null", () => {
+    const sensors = [
+      { id: "a", createdAt: "2026-12-01T00:00:00Z" },
+      { id: "b", createdAt: "2026-11-01T00:00:00Z" },
+    ];
+    expect(earliestCreatedMs(sensors, ["a"])).toBe(Date.parse("2026-12-01T00:00:00Z"));
+    expect(earliestCreatedMs(sensors, ["a", "b"])).toBe(Date.parse("2026-11-01T00:00:00Z"));
+    expect(earliestCreatedMs(sensors, ["x"])).toBeNull();
+    expect(earliestCreatedMs(undefined, ["a"])).toBeNull();
   });
 });
 
