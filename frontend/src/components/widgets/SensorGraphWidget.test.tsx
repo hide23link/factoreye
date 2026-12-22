@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen } from "../../test/test-utils";
+import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
 import type { Sensor, Widget } from "../../types";
 import { useTimeRangeStore } from "../../store/useTimeRangeStore";
 import { DEFAULT_RANGE } from "../../lib/timeRange";
@@ -258,7 +258,7 @@ describe("SensorGraphWidget", () => {
     expect(screen.queryByText("複数センサー比較")).toBeNull();
   });
 
-  it("札の下の最高・最低・平均は、区間の max の最大・min の最小・avg を件数で重みづけした平均（区間の平均どうしの平均ではない）", async () => {
+  it("右の「今の値」の札と、最高・最低・平均は出さない", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
       bucketSeconds: 60,
@@ -268,11 +268,12 @@ describe("SensorGraphWidget", () => {
       ],
     });
 
-    renderWithQueryClient(<SensorGraphWidget widget={makeWidget()} />);
+    const { container } = renderWithQueryClient(<SensorGraphWidget widget={makeWidget()} />);
 
-    // 最高 40（区間 max の最大）、最低 0（区間 min の最小）、平均 22.5（(20×3 + 30×1) ÷ 4。単純な平均なら 25）
-    expect(await screen.findByText("40")).toBeInTheDocument();
-    expect(screen.getByText("22.5")).toBeInTheDocument();
-    expect(screen.queryByText("25")).not.toBeInTheDocument();
+    await waitFor(() => expect(api.fetchSensorReadingsDownsampled).toHaveBeenCalled());
+    expect(screen.queryByText("最高")).toBeNull();
+    expect(screen.queryByText("最低")).toBeNull();
+    expect(screen.queryByText("平均")).toBeNull();
+    expect(container.querySelector("[title*='最高']")).toBeNull();
   });
 });

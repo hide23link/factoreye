@@ -1,12 +1,12 @@
 /**
- * 複数センサー比較グラフの下に出す「凡例の表」。センサーごとに 1 行で、名前（線の色の見本つき）・値・最小・最大・平均を並べる。
+ * 複数センサー比較グラフの下に出す「凡例の表」。センサーごとに 1 行で、名前（線の色の見本つき）・値を並べる。
  * 値は、カーソルがあればその時刻の値、なければ最新の値（呼び出し側が items の value に入れる）。
  * 行を押すと、その 1 本だけを表示し、ほかの線を薄くする（もう一度押すと戻る。Shift・Ctrl・Cmd を押しながらだと複数）。
- * 名前はボタンなので、Enter・Space でも操作できる（aria-pressed つき）。状態は保存しない（親が持つ）。スマホ幅（sm 未満）では「平均」の列を隠す。
+ * 名前はボタンなので、Enter・Space でも操作できる（aria-pressed つき）。状態は保存しない（親が持つ）。
  *
  * 【誰が使うか】MultiSensorComparisonWidget（リンクの画面では出さない）。
  * 【引数（props）】
- *   items = 行ごとの {センサー ID・名前・線の色・単位・表示する値・最小・最大・平均}。数値は線と同じデータから計算したもの
+ *   items = 行ごとの {センサー ID・名前・線の色・単位・表示する値}
  *   selected = 表示中（強調中）のセンサー ID。空なら全部表示
  *   onToggle = 行を押したとき。(センサー ID, 複数選択か) を渡す
  *   decimals = 小数の桁数（未指定なら有効数字 4 桁）
@@ -22,8 +22,6 @@ export interface LegendTableItem {
   unit: string;
   /** 表示する値（カーソルの時刻、または最新）。無ければ undefined */
   value: number | undefined;
-  /** 表示期間の最小・最大・平均。データが無ければ undefined */
-  stats: { min: number; max: number; average: number } | undefined;
 }
 
 export function LegendTable({
@@ -54,15 +52,6 @@ export function LegendTable({
             </th>
             <th scope="col" className={head}>
               {atCursor ? "値（カーソル）" : "値（最新）"}
-            </th>
-            <th scope="col" className={head}>
-              最小
-            </th>
-            <th scope="col" className={head}>
-              最大
-            </th>
-            <th scope="col" className={`${head} hidden sm:table-cell`}>
-              平均
             </th>
           </tr>
         </thead>
@@ -97,9 +86,6 @@ export function LegendTable({
                   </button>
                 </td>
                 <td className={`${cell} font-bold`}>{format(item.value)}</td>
-                <td className={cell}>{format(item.stats?.min)}</td>
-                <td className={cell}>{format(item.stats?.max)}</td>
-                <td className={`${cell} hidden sm:table-cell`}>{format(item.stats?.average)}</td>
               </tr>
             );
           })}

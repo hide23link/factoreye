@@ -25,11 +25,11 @@ import {
   YAxis,
 } from "recharts";
 
-import { useDownsampledReadings, useLatestReadings, useSensors } from "../../hooks/queries";
+import { useDownsampledReadings, useSensors } from "../../hooks/queries";
 import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
-import { bucketValue, summarizeBuckets } from "../../lib/graph-series";
+import { bucketValue } from "../../lib/graph-series";
 import { formatChartTime } from "../../lib/time";
 import {
   effectiveRange,
@@ -72,7 +72,6 @@ import {
   type LinkGraphView,
   graphTouchAction,
 } from "./graph-parts";
-import { useGraphValueMeasure } from "../../hooks/useGraphValueMeasure";
 import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
 import { useGraphPeriod } from "../../hooks/useGraphPeriod";
@@ -80,7 +79,6 @@ import { GraphBand } from "./GraphBand";
 import { GraphSettingsDialog } from "./GraphSettingsDialog";
 import { useWidgetFrame } from "./WidgetFrameContext";
 import { PointValueLabel } from "./PointValueLabel";
-import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues";
 import { GraphViewControls } from "./GraphViewControls";
 import { MultiSensorComparisonWidget } from "./MultiSensorComparisonWidget";
 
@@ -101,8 +99,6 @@ export function SensorGraphWidget({ widget, linkView }: { widget: Widget; linkVi
 
 function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: LinkGraphView }) {
   const { data: sensors } = useSensors();
-  // 右の「今の値」に使う、全センサーの最新の測定値（1 回の取得で、ほかのウィジェットと共有）
-  const { data: latest } = useLatestReadings();
   const dashboardRange = useTimeRangeStore((s) => s.range);
   // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
   const editing = useEditorStore((s) => s.editing);
@@ -144,8 +140,6 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   // マウス（指ならタップ）の位置。値の札が使う（位置が変わっても、グラフ全体は描き直さない）
   const pointer = usePointerTracker(coarse && !linkView, linkView ? undefined : widget.id);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
-  // 右の今の値の札を置く高さ（グラフの中で測る）
-  const [valueMeasure, setValueMeasure] = useGraphValueMeasure();
   // 警報の帯を出すか（この端末の設定。見出しで切り替える）
   const showBands = useGraphViewStore((s) => s.showBands);
   // 昨日・先週の重ね。リンクの画面・棒グラフ・保持期間の外になる範囲では出さない
@@ -215,20 +209,6 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const chartMargin = undefined;
   // 目盛りの線（実線。縦は主・副の 2 段）
   const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);
-  // 今の値の札。高さは最新の測定値、まだ無ければグラフの最後の点
-  const latestValue = latest?.readings.find((reading) => reading.sensorId === widget.sensorId)?.value;
-  const lastPlotted = [...chartData].reverse().find((point) => typeof point.value === "number")?.value;
-  const valueItems: GraphValueItem[] = [
-    {
-      name: sensor?.name ?? "値",
-      color,
-      unit: sensor?.unit ?? "",
-      value: latestValue,
-      position: latestValue ?? lastPlotted ?? undefined,
-      stats: summarizeBuckets(data.buckets),
-    },
-  ];
-  const valueProbe = linkView ? null : <GraphValueProbe items={valueItems} onMeasure={setValueMeasure} />;
   const graphType = widget.config.graphType ?? "line";
   const style = graphStyle(widget.config);
   const overlay = thresholdOverlay(widget.config, sensor);
@@ -337,7 +317,6 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {renderThresholdLines(lines)}
               {selection && <ReferenceArea x1={selection.x1} x2={selection.x2} />}
               {pointLabel}
-              {valueProbe}
             </BarChart>
           ) : graphType === "area" ? (
             <AreaChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
@@ -362,7 +341,6 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {renderThresholdLines(lines)}
               {selection && <ReferenceArea x1={selection.x1} x2={selection.x2} />}
               {pointLabel}
-              {valueProbe}
             </AreaChart>
           ) : (
             <LineChart data={lineRows} margin={chartMargin} {...pointerHandlers}>
@@ -385,15 +363,10 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {renderThresholdLines(lines)}
               {selection && <ReferenceArea x1={selection.x1} x2={selection.x2} />}
               {pointLabel}
-              {valueProbe}
             </LineChart>
           )}
         </ResponsiveContainer>
       </div>
-      {/* 右に、今の値（リンクの画面では出さない） */}
-      {!linkView && (
-        <GraphValues items={valueItems} decimals={widget.config.decimals} measure={valueMeasure} />
-      )}
       </div>
     </div>
   );

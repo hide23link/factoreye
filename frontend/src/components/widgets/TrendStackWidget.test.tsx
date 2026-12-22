@@ -95,7 +95,7 @@ describe("TrendStackWidget（計器グラフ）", () => {
     expect(screen.getByText(/センサーが設定されていません/)).toBeInTheDocument();
   });
 
-  it("最高・最低・平均・今の値・しきい値の数値を出す", async () => {
+  it("しきい値の数値を出す。最高・最低・平均と、右端の今の値の札は出さない", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("co2", "洋室 CO2", { thresholdMaxCritical: 1000 })]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
       bucketSeconds: 60,
@@ -106,12 +106,14 @@ describe("TrendStackWidget（計器グラフ）", () => {
 
     // 左の欄の名前と、行の上（狭い枠のとき用）の名前
     expect((await screen.findAllByText("洋室 CO2")).length).toBeGreaterThan(0);
-    // 最高は区間の max（1103）、最低は区間の min（580）。左の欄と、行の上（狭い枠のとき用）の両方に出る
-    expect(screen.getAllByText("1103").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("580").length).toBeGreaterThan(0);
-    expect(screen.getByText(/最高 1103/)).toBeInTheDocument();
-    // 今の値の札（最後の区間の値）。重故障のしきい値の外
-    expect(screen.getByText("1050")).toBeInTheDocument();
+    // 最高・最低・平均は出さない（左の欄・行の上・グラフの中の札のどれも）
+    expect(screen.queryByText("1103")).toBeNull();
+    expect(screen.queryByText("580")).toBeNull();
+    expect(screen.queryByText(/最高/)).toBeNull();
+    expect(screen.queryByText(/最低/)).toBeNull();
+    expect(screen.queryByText(/平均/)).toBeNull();
+    // 右端の今の値の札（最後の区間の値 1050）も出さない
+    expect(screen.queryByText("1050")).toBeNull();
     // しきい値の線の数値（軽故障と重故障の両方があるときは、重故障の線にだけ付ける）
     expect(screen.getByText("上限 1000")).toBeInTheDocument();
     expect(screen.getAllByText("上限 1000 ppm").length).toBeGreaterThan(0);
@@ -119,7 +121,7 @@ describe("TrendStackWidget（計器グラフ）", () => {
     expect(screen.getByText("1200")).toBeInTheDocument();
   });
 
-  it("最後の受信が古ければ、最後の値を橙で出し、受信なしと知らせる（数字は消さない）", async () => {
+  it("最後の受信が古ければ、橙の名前と「受信なし」で知らせる", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("t", "外気南 温度")]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
       bucketSeconds: 60,
@@ -128,11 +130,11 @@ describe("TrendStackWidget（計器グラフ）", () => {
 
     renderWithQueryClient(<TrendStackWidget widget={widget(["t"])} />);
 
-    const tag = await screen.findByText(/^9\.1/, { selector: "span.font-num" });
-    expect(tag).toHaveStyle({ color: "var(--fe-amb)" });
-    // 札の左の矢印も、札と同じ色
-    expect(screen.getByTestId("now-tag-arrow")).toHaveStyle({ borderRightColor: "var(--fe-amb)" });
-    expect(screen.getAllByText(/受信なし/).length).toBeGreaterThan(0);
+    const notice = (await screen.findAllByText(/受信なし/))[0];
+    expect(notice).toHaveStyle({ color: "var(--fe-amb)" });
+    expect((await screen.findAllByText("外気南 温度"))[0]).toHaveStyle({ color: "var(--fe-amb)" });
+    // 右端の今の値の札（と矢印）は出さない
+    expect(screen.queryByTestId("now-tag-arrow")).toBeNull();
   });
 
   it("軽故障と重故障の両方があるときは、線は 2 本とも引き、数値は重故障の線にだけ付ける（文字が重ならない）", async () => {
@@ -182,7 +184,7 @@ describe("TrendStackWidget（計器グラフ）", () => {
     expect(screen.getAllByRole("img", { name: /の推移/ })).toHaveLength(2);
   });
 
-  it("今の値は、区間の平均ではなく本当の最新の測定値（区間の平均がしきい値の内でも、最新が外なら赤）", async () => {
+  it("状態は、区間の平均ではなく本当の最新の測定値で決める（区間の平均がしきい値の内でも、最新が外なら赤の名前）", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("co2", "洋室 CO2", { thresholdMaxCritical: 1000 })]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
       bucketSeconds: 60,
@@ -195,8 +197,8 @@ describe("TrendStackWidget（計器グラフ）", () => {
 
     renderWithQueryClient(<TrendStackWidget widget={widget(["co2"])} />);
 
-    const tag = await screen.findByText("1080", { selector: "span.font-num" });
-    expect(tag).toHaveStyle({ color: "var(--fe-red)" });
+    expect((await screen.findAllByText("洋室 CO2"))[0]).toHaveStyle({ color: "var(--fe-red)" });
+    expect(screen.queryByText("1080")).toBeNull();
   });
 
   it("計器グラフを 2 つ置いても、カーソルの値は混ざらない。片方が消えても、もう片方の分は残る", async () => {
@@ -222,7 +224,7 @@ describe("TrendStackWidget（計器グラフ）", () => {
     expect(useTrendCursorStore.getState().widgets.w2?.rows.map((row) => row.name)).toEqual(["センサーB"]);
   });
 
-  it("最高・最低の札とカーソルの札は重ならない（カーソルを優先し、最高・最低を逃がす）", async () => {
+  it("グラフの中に、最高・最低の点と札を出さない（カーソルの札だけ）", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("a", "センサーA")]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
       bucketSeconds: 60,
@@ -230,13 +232,7 @@ describe("TrendStackWidget（計器グラフ）", () => {
     });
     renderWithQueryClient(<TrendStackWidget widget={widget(["a"])} />);
     await screen.findAllByText("センサーA");
-    // 札はどれも px の位置で置かれる（左上の角が、枠の外に出ない）
-    const labels = screen.getAllByText(/^最(高|低) \d/, { selector: "span.font-num" }).filter((el) => el.style.left !== "");
-    expect(labels.length).toBe(2);
-    for (const label of labels) {
-      expect(parseFloat(label.style.left)).toBeGreaterThanOrEqual(0);
-      expect(parseFloat(label.style.top)).toBeGreaterThanOrEqual(0);
-    }
+    expect(screen.queryByText(/^最(高|低) \d/)).toBeNull();
   });
 
   /** 今の時刻の「時:分」（分の変わり目をまたいでも通るよう、1 分前も許す） */
@@ -446,7 +442,7 @@ describe("TrendStackWidget の警報の帯", () => {
     expect(bands[0]).toHaveAttribute("data-level", "critical");
   });
 
-  it("平均は超えていなくても、区間の最高が警報値なら、帯が出る（行の「最高」札と食い違わない）", async () => {
+  it("平均は超えていなくても、区間の最高が警報値なら、帯が出る", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("a", "洋室 CO2", { thresholdMaxCritical: 1000 })]);
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
       bucketSeconds: 600,
@@ -456,7 +452,6 @@ describe("TrendStackWidget の警報の帯", () => {
     const bands = await screen.findAllByTestId("threshold-band");
     expect(bands).toHaveLength(1);
     expect(bands[0]).toHaveAttribute("data-level", "critical");
-    expect(screen.getByText(/最高 1200/)).toBeInTheDocument();
   });
 
   it("しきい値が無ければ、帯は出ない", async () => {
