@@ -26,7 +26,7 @@ export interface LinkGraphView {
   fetchBounds: { from: number; to: number };
   /** 今を見ているか（true なら、グラフの設定の間隔で取り直す） */
   live: boolean;
-  /** タップした時刻（縦の点線を引く）。無ければ null */
+  /** タップした時刻（リンクの画面が、上の数字に出す）。グラフには縦線を引かない（点の横の値の札を出す）。無ければ null */
   cursorTime: number | null;
   /** ダッシュボード全体の一覧のとき true。グラフの枠の touch-action を pan-y にして、グラフの上からも縦にスクロールできるようにする */
   scrollY?: boolean;
@@ -35,12 +35,6 @@ export interface LinkGraphView {
 /** グラフの枠の touch-action。リンクの 1 グラフ画面は none（指の操作を全部こちらで受ける）、一覧・ふつうのダッシュボードは pan-y（縦はスクロール） */
 export function graphTouchAction(linkView: LinkGraphView | undefined): "none" | "pan-y" {
   return linkView && !linkView.scrollY ? "none" : "pan-y";
-}
-
-/** リンクの画面でタップした時刻の、縦の点線。yAxisId は、縦軸が左右 2 つのときに載せる軸 */
-export function renderCursorLine(cursorTime: number | null, yAxisId?: string) {
-  if (cursorTime === null) return null;
-  return <ReferenceLine key="cursor" x={cursorTime} yAxisId={yAxisId} stroke="var(--fe-mut)" strokeDasharray="3 3" ifOverflow="hidden" />;
 }
 
 const THRESHOLD_COLOR: Record<ThresholdLine["severity"], string> = { warning: "var(--fe-amb)", critical: "var(--fe-red)" };
@@ -103,10 +97,19 @@ export function renderAlarmBands(bands: ReadonlyArray<AlarmBand>, from: number, 
   ));
 }
 
-/** 縦軸の目盛りの文字。しきい値で範囲を広げると端数の多い目盛りになり、軸の幅に入らないため、有効数字 4 桁に丸める */
+/** 値の文字（今の値の札・凡例の表・ツールチップ）。端数の多い値が幅に入らないため、有効数字 4 桁に丸める */
 export function formatYTick(value: number): string {
+  return String(roundForDisplay(value));
+}
+
+/** 縦軸の目盛りの文字。formatYTick と同じ丸めに、3 桁区切りを付ける（例: 76500 → 「76,500」）。値の札・表は formatYTick のまま */
+export function formatAxisTick(value: number): string {
+  return roundForDisplay(value).toLocaleString("ja-JP", { maximumFractionDigits: 20 });
+}
+
+function roundForDisplay(value: number): number {
   // 100 以上は小数 2 桁まで（有効数字 4 桁だと、1028.3 も 1028.5 も「1028」になり、狭い幅の値の目盛りが区別できない）
-  return String(Math.abs(value) >= 100 ? Number(value.toFixed(2)) : Number(value.toPrecision(4)));
+  return Math.abs(value) >= 100 ? Number(value.toFixed(2)) : Number(value.toPrecision(4));
 }
 
 /** ツールチップの値の文字。長い小数にならないよう有効数字 4 桁に丸め、単位があれば付ける（例: 「83.6 ℃」） */

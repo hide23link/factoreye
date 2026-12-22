@@ -48,14 +48,21 @@ export function stripSettingsFromConfig(config: WidgetConfig): StripSettings {
   const bucket = config.stripBucketMinutes;
   const target = config.stripHourlyTarget;
   return {
-    bucketMinutes: (STRIP_BUCKET_OPTIONS as readonly number[]).includes(bucket ?? -1) ? (bucket as number) : DEFAULT_STRIP_BUCKET_MINUTES,
+    bucketMinutes: (STRIP_BUCKET_OPTIONS as readonly number[]).includes(bucket ?? -1)
+      ? (bucket as number)
+      : DEFAULT_STRIP_BUCKET_MINUTES,
     // 目標 0 は「常に達成」になり、未達を隠してしまうので認めない（正の数だけ）
-    hourlyTarget: target !== undefined && Number.isFinite(target) && target > 0 ? target : DEFAULT_STRIP_HOURLY_TARGET,
+    hourlyTarget:
+      target !== undefined && Number.isFinite(target) && target > 0
+        ? target
+        : DEFAULT_STRIP_HOURLY_TARGET,
     workOnly: config.stripWorkOnly ?? false,
     tolerant: config.stripTolerant ?? false,
     judge: config.stripJudge === "interval" ? "interval" : "count",
     maxGapSeconds:
-      config.stripMaxGapSeconds !== undefined && Number.isFinite(config.stripMaxGapSeconds) && config.stripMaxGapSeconds >= 10
+      config.stripMaxGapSeconds !== undefined &&
+      Number.isFinite(config.stripMaxGapSeconds) &&
+      config.stripMaxGapSeconds >= 10
         ? Math.min(config.stripMaxGapSeconds, 3600)
         : DEFAULT_MAX_GAP_SECONDS,
   };
@@ -85,7 +92,10 @@ export interface StripWindow {
  * 表示範囲（グラフと同じ時間範囲）から、マスの区切りを決める。
  * マスの境界は分の倍数に合わせる。マスが MAX_STRIP_CELLS を超えるなら、マスの長さを広げる。
  */
-export function stripWindow(range: { from: number; to: number }, minBucketMinutes: number): StripWindow {
+export function stripWindow(
+  range: { from: number; to: number },
+  minBucketMinutes: number,
+): StripWindow {
   const ladder = BUCKET_LADDER.filter((minutes) => minutes >= minBucketMinutes);
   let chosen: number = ladder[ladder.length - 1] ?? minBucketMinutes;
   for (const minutes of ladder) {
@@ -100,7 +110,13 @@ export function stripWindow(range: { from: number; to: number }, minBucketMinute
   const from = Math.floor(range.from / bucketMs) * bucketMs;
   // 右端が境界ちょうどでも、今のマス（次の 1 マス）を含める。固定の期間は、終了を含むマスまで
   const to = (Math.floor(range.to / bucketMs) + 1) * bucketMs;
-  return { from, to, bucketMs, bucketCount: Math.round((to - from) / bucketMs), bucketMinutes: chosen };
+  return {
+    from,
+    to,
+    bucketMs,
+    bucketCount: Math.round((to - from) / bucketMs),
+    bucketMinutes: chosen,
+  };
 }
 
 /** 間引き API の区間（開始・平均・件数）。合計 = 平均 × 件数 */
@@ -154,7 +170,9 @@ export function buildCells(
     let workFraction = 1;
     if (settings.workOnly) {
       const startMinute = minuteOfDay(startMs);
-      workFraction = workMinutesBetween(startMinute, startMinute + window.bucketMinutes, schedule) / window.bucketMinutes;
+      workFraction =
+        workMinutesBetween(startMinute, startMinute + window.bucketMinutes, schedule) /
+        window.bucketMinutes;
     }
     if (beforeSensor || workFraction === 0) {
       cells.push({ startMs, sum, state: "off" });
@@ -168,7 +186,13 @@ export function buildCells(
     let surplus = Math.max(available - need, 0);
     // 遅れて届いた分で、直前の赤が埋まるとき（0 回の次が 2 回）は、直前のマスを緑に直す。埋めた分は、このマスの余りから引く
     const previous = cells[cells.length - 1];
-    if (flexible && enough && previous?.state === "short" && previousDeficit > 0 && surplus >= previousDeficit - 1e-9) {
+    if (
+      flexible &&
+      enough &&
+      previous?.state === "short" &&
+      previousDeficit > 0 &&
+      surplus >= previousDeficit - 1e-9
+    ) {
       previous.state = "ok";
       surplus -= previousDeficit;
     }
@@ -227,7 +251,10 @@ export function summarizeCells(cells: readonly StripCell[]): StripSummary {
  * 受信間隔の判定に必要な、読み込み範囲。前回の受信を捕まえるため、表示の始めより少し前から読む。
  * from は、始めより max(5 分, 最大間隔の 2 倍) 前。
  */
-export function intervalFetchRange(window: StripWindow, maxGapSeconds: number): { from: number; to: number } {
+export function intervalFetchRange(
+  window: StripWindow,
+  maxGapSeconds: number,
+): { from: number; to: number } {
   return { from: window.from - Math.max(5 * MINUTE_MS, maxGapSeconds * 2000), to: window.to };
 }
 
@@ -266,7 +293,10 @@ export function buildIntervalCells(
   const maxGapMs = settings.maxGapSeconds * 1000;
   const truncatedFromMs = receipts.truncatedFromMs;
   // 受信が途切れている時間 [前の受信 + maxGap, 次の受信)
-  const dead: Array<[number, number]> = receipts.gaps.map(([before, after]) => [before + maxGapMs, after]);
+  const dead: Array<[number, number]> = receipts.gaps.map(([before, after]) => [
+    before + maxGapMs,
+    after,
+  ]);
   // 今まで続いている途切れ（最後の受信から maxGap を超えて、まだ次が来ていない）
   const previous = receipts.lastMs ?? truncatedFromMs ?? fetchFromMs;
   if (nowMs - previous > maxGapMs) dead.push([previous + maxGapMs, nowMs]);
@@ -288,14 +318,39 @@ export function buildIntervalCells(
     let outsideWork = false;
     if (settings.workOnly) {
       const startMinute = minuteOfDay(startMs);
-      outsideWork = workMinutesBetween(startMinute, startMinute + window.bucketMinutes, schedule) === 0;
+      outsideWork =
+        workMinutesBetween(startMinute, startMinute + window.bucketMinutes, schedule) === 0;
     }
     if (beforeSensor || beforeKnown || outsideWork) {
       cells.push({ startMs, sum: count, state: "off" });
       continue;
     }
-    const interrupted = dead.some(([from, to]) => Math.min(endMs, to) - Math.max(startMs, from) > 0);
+    const interrupted = dead.some(
+      ([from, to]) => Math.min(endMs, to) - Math.max(startMs, from) > 0,
+    );
     cells.push({ startMs, sum: count, state: interrupted ? "short" : "ok" });
   }
   return cells;
+}
+
+/**
+ * 帯の上で、マウスの位置にあるマスの番号（0 始まり）。マスの左端の位置（leftOf）から、二分探索で求める。
+ * 帯の幅の等分では求めない: 期間が長くてマスが多いと、マスが帯の枠からはみ出し、位置がずれるため（2026-12-22）。
+ * 先頭のマスより左は null。マスとマスの 1px のすき間は、左のマスとして扱う。
+ * 例: マスの左端が 0・10・20・30 のとき、x = 25 → 2
+ */
+export function cellIndexAt(x: number, cellCount: number, leftOf: (index: number) => number): number | null {
+  let low = 0;
+  let high = cellCount - 1;
+  let found: number | null = null;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (leftOf(middle) <= x) {
+      found = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return found;
 }

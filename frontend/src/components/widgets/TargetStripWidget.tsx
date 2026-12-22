@@ -13,7 +13,14 @@
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "TargetStrip" のときに出す。
  * 【引数（props）】widget = このウィジェット（センサーの ID と設定を持つ）。WidgetCard が渡す。
  */
-import { LIVE_CHART_INTERVAL_MS, useDownsampledReadings, useReceiptGaps, useSensors } from "../../hooks/queries";
+import { useState, type MouseEvent, type PointerEvent } from "react";
+
+import {
+  LIVE_CHART_INTERVAL_MS,
+  useDownsampledReadings,
+  useReceiptGaps,
+  useSensors,
+} from "../../hooks/queries";
 import { useLiveNow } from "../../hooks/useLiveNow";
 import { useWidgetRange } from "../../hooks/useWidgetRange";
 import { graphSensorIds } from "../../lib/graph-config";
@@ -22,6 +29,7 @@ import {
   bucketTarget,
   buildCells,
   buildIntervalCells,
+  cellIndexAt,
   formatTargetNumber,
   intervalFetchRange,
   stripSettingsFromConfig,
@@ -42,13 +50,43 @@ const CELL_CLASS: Record<CellState, string> = {
   pending: "bg-gray-200 ring-1 ring-inset ring-gray-300",
   off: "bg-gray-100",
 };
-const CELL_LABEL: Record<CellState, string> = { ok: "達成", short: "未達", pending: "集計中", off: "対象外" };
-const DOT_CLASS: Record<StripLevel, string> = { ok: "bg-green-500", warn: "bg-amber-400", bad: "bg-red-500" };
-const DOT_LABEL: Record<StripLevel, string> = { ok: "正常", warn: "未達あり", bad: "未達が続いています" };
+const CELL_LABEL: Record<CellState, string> = {
+  ok: "達成",
+  short: "未達",
+  pending: "集計中",
+  off: "対象外",
+};
+const DOT_CLASS: Record<StripLevel, string> = {
+  ok: "bg-green-500",
+  warn: "bg-amber-400",
+  bad: "bg-red-500",
+};
+const DOT_LABEL: Record<StripLevel, string> = {
+  ok: "正常",
+  warn: "未達あり",
+  bad: "未達が続いています",
+};
 
-const timeFormat = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
-const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const timeFormat = new Intl.DateTimeFormat("ja-JP", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
+  month: "numeric",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
 const formatNumber = formatTargetNumber;
+
+/**
+ * マスがこの数を超えたら、マスのすき間（1px）をなくす。
+ * 以前は、マスの幅を 1px 以上・すき間を 1px にしていたため、マスが多い長い期間（8 時間以上で 289〜673 マス）は帯が枠より長くなり、
+ * 右端（いちばん新しい側）が枠で切れて見えなかった（2026-12-22）。マスは枠に収まるよう、幅が 1px 未満になってもよい。
+ */
+const DENSE_CELL_COUNT = 150;
 
 /** 1 行分の見た目（丸印・名前・達成率・帯）。件数の判定と、受信間隔の判定で共通。 */
 function StripRowView({
@@ -64,6 +102,41 @@ function StripRowView({
   hours: number;
 }) {
   const summary = summarizeCells(cells);
+  // マウスを重ねた（指ならタップした）マスの番号と、そのマスの中心の位置（帯の左端から px）。その行だけが描き直される
+  const [hover, setHover] = useState<{ index: number; centerX: number; width: number } | null>(
+    null,
+  );
+  const locate = (event: { clientX: number; currentTarget: Element }) => {
+    const strip = event.currentTarget;
+    const cellElements = strip.children;
+    // 帯の幅の等分では求めない（マスが多いと帯の枠からはみ出す）。マスの実際の位置から探す
+    const index = cellIndexAt(
+      event.clientX,
+      cells.length,
+      (i) => cellElements[i].getBoundingClientRect().left,
+    );
+    if (index === null) return null;
+    const box = cellElements[index].getBoundingClientRect();
+    const stripBox = strip.getBoundingClientRect();
+    return { index, centerX: box.left + box.width / 2 - stripBox.left, width: stripBox.width };
+  };
+  const stepMs = cells.length > 1 ? cells[1].startMs - cells[0].startMs : 0;
+  // 期間が 1 日を超えるときは、日付も付ける（時刻だけだと、どの日か分からない）
+  const formatStart = (ms: number) => (hours > 24 ? dateTimeFormat : timeFormat).format(ms);
+  const hoveredCell = hover === null ? null : (cells[hover.index] ?? null);
+  // 帯の上のマウス（指ならタップ）の操作。重ねたマスを札で示す
+  const stripHandlers = {
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => setHover(locate(event)),
+    onPointerLeave: (event: PointerEvent<HTMLDivElement>) => {
+      if (event.pointerType !== "touch") setHover(null);
+    },
+    onClick: (event: MouseEvent<HTMLDivElement>) => setHover(locate(event)),
+  };
+  // 札の文: 「10:15〜10:16 達成（受信 1 回）」（時刻と判定の間は全角の空白）
+  const labelText =
+    hoveredCell === null
+      ? ""
+      : `${formatStart(hoveredCell.startMs)}〜${stepMs > 0 ? timeFormat.format(hoveredCell.startMs + stepMs) : ""}\u3000${CELL_LABEL[hoveredCell.state]}（${hoverDetail(hoveredCell)}）`;
   return (
     <div className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(120px,190px)_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2">
@@ -83,15 +156,34 @@ function StripRowView({
       <div
         role="img"
         aria-label={`${name}: 表示期間（約 ${formatNumber(hours)} 時間）で ${summary.okCount} / ${summary.judged} マスが達成`}
-        className="flex h-5 min-w-0 gap-px"
+        className={`relative flex h-5 min-w-0 ${cells.length > DENSE_CELL_COUNT ? "gap-0" : "gap-px"}`}
+        {...stripHandlers}
       >
-        {cells.map((cell) => (
+        {cells.map((cell, i) => (
           <div
             key={cell.startMs}
-            className={`min-w-px flex-1 rounded-[1px] ${CELL_CLASS[cell.state]}`}
-            title={`${timeFormat.format(cell.startMs)}〜 ${CELL_LABEL[cell.state]}（${hoverDetail(cell)}）`}
+            className={`min-w-0 flex-1 rounded-[1px] ${CELL_CLASS[cell.state]} ${i === hover?.index ? "outline outline-2 outline-offset-1" : ""}`}
+            style={i === hover?.index ? { outlineColor: "var(--fe-ink)" } : undefined}
           />
         ))}
+        {/* マスの上に、時刻・判定・内訳の札（グラフの値の札と同じ色。マスの位置に合わせ、端では内側に寄せる） */}
+        {hoveredCell && hover !== null && (
+          <div
+            role="status"
+            data-testid="strip-cell-label"
+            className="pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-bold"
+            style={{
+              // 札は、マスの中心の上に置く。帯の左端・右端では、札が枠の外へ切れないよう、札の幅の分だけ内側へ寄せる
+              left: `${Math.min(hover.centerX, hover.width)}px`,
+              transform: `translateX(-${hover.width > 0 ? Math.min(100, Math.max(0, (hover.centerX / hover.width) * 100)) : 50}%)`,
+              background: "var(--fe-panel)",
+              borderColor: "var(--fe-ink)",
+              color: "var(--fe-ink)",
+            }}
+          >
+            {labelText}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -117,7 +209,12 @@ function CountRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProp
   );
   const name = sensor?.name ?? sensorId;
   if (!data && isError) {
-    return <ErrorNotice message={`「${name}」の測定値を取得できませんでした。`} onRetry={() => void refetch()} />;
+    return (
+      <ErrorNotice
+        message={`「${name}」の測定値を取得できませんでした。`}
+        onRetry={() => void refetch()}
+      />
+    );
   }
   if (!data) return <p className="text-sm text-gray-500">{name} 読み込み中...</p>;
 
@@ -140,7 +237,12 @@ const HOUR_MS = 60 * 60 * 1000;
 function IntervalRow({ widget, sensor, sensorId, window, settings, nowMs }: RowProps) {
   const fetchRange = intervalFetchRange(window, settings.maxGapSeconds);
   // 途切れの一覧（サーバーで判定）と、マスごとの受信回数（間引き API の件数）
-  const gapsQuery = useReceiptGaps(sensorId, fetchRange, settings.maxGapSeconds, LIVE_CHART_INTERVAL_MS);
+  const gapsQuery = useReceiptGaps(
+    sensorId,
+    fetchRange,
+    settings.maxGapSeconds,
+    LIVE_CHART_INTERVAL_MS,
+  );
   const countsQuery = useDownsampledReadings(
     sensorId,
     { from: window.from, to: window.to },
@@ -156,7 +258,8 @@ function IntervalRow({ widget, sensor, sensorId, window, settings, nowMs }: RowP
     };
     return <ErrorNotice message={`「${name}」の測定値を取得できませんでした。`} onRetry={retry} />;
   }
-  if (!gapsQuery.data || !countsQuery.data) return <p className="text-sm text-gray-500">{name} 読み込み中...</p>;
+  if (!gapsQuery.data || !countsQuery.data)
+    return <p className="text-sm text-gray-500">{name} 読み込み中...</p>;
 
   const { gaps, lastAt, truncated } = gapsQuery.data;
   const receipts = {
@@ -195,7 +298,11 @@ export function TargetStripWidget({ widget }: { widget: Widget }) {
   const ids = graphSensorIds(widget);
 
   if (ids.length === 0) {
-    return <p className="text-sm text-gray-500">センサーが設定されていません（編集モードで設定できます）</p>;
+    return (
+      <p className="text-sm text-gray-500">
+        センサーが設定されていません（編集モードで設定できます）
+      </p>
+    );
   }
   // センサーの一覧（名前・作成時刻）が来る前に描くと、作る前の期間が未達に見え、名前が ID のままになる
   if (!sensors) {
@@ -210,14 +317,20 @@ export function TargetStripWidget({ widget }: { widget: Widget }) {
   const spansDays = range.to - range.from > 24 * 60 * 60 * 1000;
   const tickFormat = spansDays ? dateTimeFormat : timeFormat;
   const ticks = [
-    ...[0, 0.25, 0.5, 0.75].map((ratio) => tickFormat.format(window.from + Math.round(ratio * window.bucketCount) * window.bucketMs)),
+    ...[0, 0.25, 0.5, 0.75].map((ratio) =>
+      tickFormat.format(window.from + Math.round(ratio * window.bucketCount) * window.bucketMs),
+    ),
     tickFormat.format(Math.min(range.to, now)),
   ];
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-auto">
       <p className="text-xs text-gray-500">
-        1 マス = {window.bucketMinutes} 分{window.bucketMinutes > settings.bucketMinutes ? "（表示期間が長いので自動で広げています）" : ""} ／{" "}
+        1 マス = {window.bucketMinutes} 分
+        {window.bucketMinutes > settings.bucketMinutes
+          ? "（表示期間が長いので自動で広げています）"
+          : ""}{" "}
+        ／{" "}
         {settings.judge === "interval"
           ? `前回の受信から ${formatNumber(settings.maxGapSeconds)} 秒以内に次の受信があれば緑`
           : `目標 ${formatNumber(need)} 以上で緑（1 時間あたり ${formatNumber(settings.hourlyTarget)}）`}
@@ -244,10 +357,22 @@ export function TargetStripWidget({ widget }: { widget: Widget }) {
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-        <span><i className="mr-1 inline-block h-3 w-3 rounded-sm bg-green-500 align-[-2px]" />達成</span>
-        <span><i className="mr-1 inline-block h-3 w-3 rounded-sm bg-red-400 align-[-2px]" />未達</span>
-        <span><i className="mr-1 inline-block h-3 w-3 rounded-sm bg-gray-200 align-[-2px] ring-1 ring-inset ring-gray-300" />集計中</span>
-        <span><i className="mr-1 inline-block h-3 w-3 rounded-sm bg-gray-100 align-[-2px]" />対象外</span>
+        <span>
+          <i className="mr-1 inline-block h-3 w-3 rounded-sm bg-green-500 align-[-2px]" />
+          達成
+        </span>
+        <span>
+          <i className="mr-1 inline-block h-3 w-3 rounded-sm bg-red-400 align-[-2px]" />
+          未達
+        </span>
+        <span>
+          <i className="mr-1 inline-block h-3 w-3 rounded-sm bg-gray-200 align-[-2px] ring-1 ring-inset ring-gray-300" />
+          集計中
+        </span>
+        <span>
+          <i className="mr-1 inline-block h-3 w-3 rounded-sm bg-gray-100 align-[-2px]" />
+          対象外
+        </span>
       </div>
     </div>
   );

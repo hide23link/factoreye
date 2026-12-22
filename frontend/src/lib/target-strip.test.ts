@@ -5,6 +5,7 @@ import {
   bucketTarget,
   buildCells,
   buildIntervalCells,
+  cellIndexAt,
   intervalFetchRange,
   stripSettingsFromConfig,
   stripWindow,
@@ -19,8 +20,17 @@ const MIN = 60000;
 // 表示範囲は、グラフと同じ「今から hours 時間前〜今」
 const rangeOf = (hours: number) => ({ from: NOW - hours * 60 * MIN, to: NOW });
 
-function bucketAt(window: { from: number; bucketMs: number }, index: number, sum: number, count = 1): DownsampledBucketLike {
-  return { start: new Date(window.from + index * window.bucketMs).toISOString(), avg: sum / count, count };
+function bucketAt(
+  window: { from: number; bucketMs: number },
+  index: number,
+  sum: number,
+  count = 1,
+): DownsampledBucketLike {
+  return {
+    start: new Date(window.from + index * window.bucketMs).toISOString(),
+    avg: sum / count,
+    count,
+  };
 }
 
 describe("stripSettingsFromConfig", () => {
@@ -124,13 +134,27 @@ describe("buildCells（受信の確認: 1 分・値 1）", () => {
   });
 
   it("遅れて届いた分も融通する（0 回の次が 2 回なら、前のマスを緑にする）", () => {
-    const cells = buildCells([bucketAt(window, 101, 2, 2), bucketAt(window, 99, 1)], window, NOW, tolerant, {}, null);
+    const cells = buildCells(
+      [bucketAt(window, 101, 2, 2), bucketAt(window, 99, 1)],
+      window,
+      NOW,
+      tolerant,
+      {},
+      null,
+    );
     expect(cells[100].state).toBe("ok");
     expect(cells[101].state).toBe("ok");
   });
 
   it("0 回・2 回・0 回なら、最後は赤（2 回で救えるのは 1 マスだけ）", () => {
-    const cells = buildCells([bucketAt(window, 101, 2, 2), bucketAt(window, 99, 1)], window, NOW, tolerant, {}, null);
+    const cells = buildCells(
+      [bucketAt(window, 101, 2, 2), bucketAt(window, 99, 1)],
+      window,
+      NOW,
+      tolerant,
+      {},
+      null,
+    );
     expect(cells[100].state).toBe("ok");
     expect(cells[102].state).toBe("short");
   });
@@ -154,7 +178,11 @@ describe("buildCells（生産の目標: 5 分・1 時間 120 → 1 マス 10 個
   const last = window.bucketCount - 1;
 
   it("合計が目標以上なら緑、未満なら赤（合計 = 平均 × 件数）", () => {
-    const buckets = [bucketAt(window, last - 1, 10, 5), bucketAt(window, last - 2, 9, 3), bucketAt(window, last - 3, 12, 4)];
+    const buckets = [
+      bucketAt(window, last - 1, 10, 5),
+      bucketAt(window, last - 2, 9, 3),
+      bucketAt(window, last - 3, 12, 4),
+    ];
     const cells = buildCells(buckets, window, NOW, settings, {}, null);
     expect(cells[last - 1].state).toBe("ok"); // 10 = 目標ちょうど
     expect(cells[last - 2].state).toBe("short"); // 9 < 10
@@ -170,20 +198,31 @@ describe("buildCells（生産の目標: 5 分・1 時間 120 → 1 マス 10 個
 
   it("勤務時間に一部だけかかるマスは、稼働時間の割合に目標を減らして判定する", () => {
     // 昼休みを 45 分（12:00〜12:45）にして、10 分マス 12:40〜12:50 は稼働 5 分 → 目標 5 個
-    const lunch = stripSettingsFromConfig({ stripBucketMinutes: 10, stripHourlyTarget: 60, stripWorkOnly: true });
+    const lunch = stripSettingsFromConfig({
+      stripBucketMinutes: 10,
+      stripHourlyTarget: 60,
+      stripWorkOnly: true,
+    });
     const lunchNow = new Date(2026, 10, 2, 14, 0, 0).getTime();
     const w = stripWindow({ from: lunchNow - 6 * 60 * MIN, to: lunchNow }, 10);
-    const cellAt = (h: number, m: number) => (new Date(2026, 10, 2, h, m).getTime() - w.from) / w.bucketMs;
+    const cellAt = (h: number, m: number) =>
+      (new Date(2026, 10, 2, h, m).getTime() - w.from) / w.bucketMs;
     const config = { workStartHour: 8, workEndHour: 17, breakMinutes: 45 };
     const idx = cellAt(12, 40);
-    const buckets = [{ start: new Date(w.from + idx * w.bucketMs).toISOString(), avg: 5, count: 1 }];
+    const buckets = [
+      { start: new Date(w.from + idx * w.bucketMs).toISOString(), avg: 5, count: 1 },
+    ];
     const cells = buildCells(buckets, w, lunchNow, lunch, config, null);
     expect(cells[idx].state).toBe("ok"); // 5 個 ≥ 5（半分の目標）
     expect(cells[cellAt(12, 10)].state).toBe("off"); // 昼休み中
   });
 
   it("勤務時間だけ判定: 時間外は対象外", () => {
-    const work = stripSettingsFromConfig({ stripBucketMinutes: 5, stripHourlyTarget: 120, stripWorkOnly: true });
+    const work = stripSettingsFromConfig({
+      stripBucketMinutes: 5,
+      stripHourlyTarget: 120,
+      stripWorkOnly: true,
+    });
     const config = { workStartHour: 13, workEndHour: 17 }; // 12:07 は勤務前
     const cells = buildCells([], window, NOW, work, config, null);
     expect(cells.every((c) => c.state === "off")).toBe(true);
@@ -203,8 +242,19 @@ describe("summarizeCells", () => {
   it("丸印: 末尾の未達の連続で決まる（集計中・対象外は飛ばす）", () => {
     expect(summarizeCells([cell("ok"), cell("ok"), cell("pending")]).level).toBe("ok");
     expect(summarizeCells([cell("ok"), cell("short"), cell("pending")]).level).toBe("warn");
-    expect(summarizeCells([cell("ok"), cell("short"), cell("short"), cell("pending")]).level).toBe("warn");
-    expect(summarizeCells([cell("ok"), cell("short"), cell("off"), cell("short"), cell("short"), cell("pending")]).level).toBe("bad");
+    expect(summarizeCells([cell("ok"), cell("short"), cell("short"), cell("pending")]).level).toBe(
+      "warn",
+    );
+    expect(
+      summarizeCells([
+        cell("ok"),
+        cell("short"),
+        cell("off"),
+        cell("short"),
+        cell("short"),
+        cell("pending"),
+      ]).level,
+    ).toBe("bad");
   });
 });
 
@@ -228,7 +278,11 @@ describe("buildIntervalCells（受信の間隔）", () => {
       if (t - previous > 90 * SEC) gaps.push([previous, t]);
       previous = t;
     }
-    return { gaps, lastMs: sorted.length > 0 ? sorted[sorted.length - 1] : null, truncatedFromMs: truncatedFrom };
+    return {
+      gaps,
+      lastMs: sorted.length > 0 ? sorted[sorted.length - 1] : null,
+      truncatedFromMs: truncatedFrom,
+    };
   };
   // 間引き API と同じ区切りで、マスごとの受信回数を作る
   const bucketsOf = (times: number[]) => {
@@ -244,14 +298,30 @@ describe("buildIntervalCells（受信の間隔）", () => {
       count,
     }));
   };
-  const build = (times: number[], createdAt: number | null = null, truncatedFrom: number | null = null) =>
-    buildIntervalCells(receiptsOf(times, truncatedFrom), bucketsOf(times), window, NOW, settings, {}, createdAt, fetchFrom);
+  const build = (
+    times: number[],
+    createdAt: number | null = null,
+    truncatedFrom: number | null = null,
+  ) =>
+    buildIntervalCells(
+      receiptsOf(times, truncatedFrom),
+      bucketsOf(times),
+      window,
+      NOW,
+      settings,
+      {},
+      createdAt,
+      fetchFrom,
+    );
 
   it("60 秒おきなら全部緑（分の境目をまたいでも、赤にならない）", () => {
     // 分の境目 xx:59.2 と xx:00.2 が交互に来る（実機の atom04 と同じ形）。間隔は 59〜61 秒
     const base = Math.floor(fetchFrom / MIN) * MIN - 1000; // xx:59
     const times: number[] = [];
-    for (let t = base, i = 0; t < NOW; i++) { times.push(t + (i === 3 ? 1100 : 0)); t += 60 * SEC + (i === 3 ? 100 : 0); }
+    for (let t = base, i = 0; t < NOW; i++) {
+      times.push(t + (i === 3 ? 1100 : 0));
+      t += 60 * SEC + (i === 3 ? 100 : 0);
+    }
     const cells = build(times);
     expect(cells.every((c) => c.state === "ok")).toBe(true);
   });
@@ -259,7 +329,11 @@ describe("buildIntervalCells（受信の間隔）", () => {
   it("1 回抜けて 141 秒あくと、その間の途切れた時間にかかるマスだけ赤", () => {
     const all = every60(fetchFrom, NOW, 10);
     const gapStart = all[20]; // この受信の次が 141 秒後
-    const times = [...all.slice(0, 21), gapStart + 141 * SEC, ...every60(gapStart + 141 * SEC + 60 * SEC, NOW)];
+    const times = [
+      ...all.slice(0, 21),
+      gapStart + 141 * SEC,
+      ...every60(gapStart + 141 * SEC + 60 * SEC, NOW),
+    ];
     const cells = build(times);
     const reds = cells.filter((c) => c.state === "short");
     // 途切れた時間 = [gapStart + 90 秒, gapStart + 141 秒)。51 秒なので、1〜2 マス
@@ -274,7 +348,11 @@ describe("buildIntervalCells（受信の間隔）", () => {
 
   it("65〜77 秒の遅れでは赤にならない（実機で見えた小さな遅れ）", () => {
     const base = every60(fetchFrom, NOW, 5);
-    const times = [...base.slice(0, 10), base[9] + 77 * SEC, ...base.slice(11).map((t) => t + 17 * SEC)];
+    const times = [
+      ...base.slice(0, 10),
+      base[9] + 77 * SEC,
+      ...base.slice(11).map((t) => t + 17 * SEC),
+    ];
     expect(build(times).every((c) => c.state === "ok")).toBe(true);
   });
 
@@ -306,5 +384,22 @@ describe("buildIntervalCells（受信の間隔）", () => {
     const times = every60(fetchFrom, NOW, 10);
     const cells = build(times);
     expect(cells.slice(1, -1).every((c) => c.sum === 1)).toBe(true);
+  });
+});
+
+describe("cellIndexAt（帯の上のマウスの位置から、マスの番号を求める）", () => {
+  const lefts = [0, 10, 20, 30];
+  const leftOf = (index: number) => lefts[index];
+  it("マスの実際の左端の位置から求める", () => {
+    expect(cellIndexAt(0, 4, leftOf)).toBe(0);
+    expect(cellIndexAt(25, 4, leftOf)).toBe(2);
+    expect(cellIndexAt(99, 4, leftOf)).toBe(3);
+  });
+  it("先頭のマスより左・マスが無いときは null", () => {
+    expect(cellIndexAt(-1, 4, leftOf)).toBeNull();
+    expect(cellIndexAt(5, 0, leftOf)).toBeNull();
+  });
+  it("マスが枠からはみ出して、幅の等分とずれる場合でも、実際の位置で求める（2px 間隔で 600 マス）", () => {
+    expect(cellIndexAt(1001, 600, (index) => index * 2)).toBe(500);
   });
 });

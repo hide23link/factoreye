@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { stripWindow } from "../../lib/target-strip";
 import { useTimeRangeStore } from "../../store/useTimeRangeStore";
-import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
+import { fireEvent, renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
 import type { Sensor, Widget } from "../../types";
 import { TargetStripWidget } from "./TargetStripWidget";
 
@@ -94,6 +94,39 @@ describe("TargetStripWidget", () => {
     expect(cells[last].className).toContain("ring-gray-300"); // 今のマスは集計中
     // 末尾の完結したマスが未達（4 連続）→ 赤い丸印
     expect(screen.getByRole("img", { name: "未達が続いています" })).toBeInTheDocument();
+  });
+
+  it("マスにマウスを重ねると、そのマスの時刻・判定・内訳の札がすぐ出る（枠でマスを示す）。離すと消える", async () => {
+    const last = W1.bucketCount - 1;
+    const present = Array.from({ length: last - 5 }, (_, i) => i);
+    vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
+      bucketSeconds: 60,
+      buckets: present.map((i) => bucket(i, 1)),
+    });
+    renderWithQueryClient(<TargetStripWidget widget={widget({})} />);
+    const strip = await screen.findByRole("img", { name: /atom01-heartbeat: 表示期間/ });
+    // 帯とマスの位置を決める: マスは 1 つ 10px 幅で並ぶが、帯の枠は 300px だけ（マスが枠からはみ出す長い期間と同じ形）
+    const rect = (left: number, width: number) => ({ left, top: 0, right: left + width, bottom: 20, width, height: 20, x: left, y: 0, toJSON: () => ({}) });
+    strip.getBoundingClientRect = () => rect(0, 300);
+    Array.from(strip.children).forEach((cell, i) => {
+      cell.getBoundingClientRect = () => rect(i * 10, 9);
+    });
+    expect(screen.queryByTestId("strip-cell-label")).not.toBeInTheDocument();
+
+    // 受信ありのマス（先頭）→ 達成
+    fireEvent.pointerMove(strip, { clientX: 5, pointerType: "mouse" });
+    expect(screen.getByTestId("strip-cell-label").textContent).toMatch(/^\d{2}:\d{2}〜\d{2}:\d{2}\u3000達成（1 \/ 1）$/);
+    expect(strip.children[0].className).toContain("outline");
+
+    // 欠けたマス（最後から 4 番目）→ 未達
+    fireEvent.pointerMove(strip, { clientX: (last - 3) * 10 + 5, pointerType: "mouse" });
+    expect(screen.getByTestId("strip-cell-label").textContent).toContain("未達（0 / 1）");
+
+    // ブラウザ標準の遅い吹き出し（title）は使わない
+    expect(strip.querySelector("[title]")).toBeNull();
+
+    fireEvent.pointerLeave(strip, { pointerType: "mouse" });
+    expect(screen.queryByTestId("strip-cell-label")).not.toBeInTheDocument();
   });
 
   it("複数センサーは 1 行ずつ出る", async () => {
