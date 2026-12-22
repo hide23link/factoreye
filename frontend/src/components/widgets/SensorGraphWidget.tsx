@@ -61,6 +61,8 @@ import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
   Y_AXIS_WIDTH,
+  TICK_FONT_SIZE,
+  GRAPH_MARGIN,
   axisName,
   axisNameLabel,
   formatTooltipValue,
@@ -206,7 +208,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const color = graphColor(widget, 0);
   // 縦軸の名前（グラフの左端に縦書き。例: 「温度 (℃)」）
   const yAxisLabel = axisNameLabel(axisName([sensor?.name ?? "値"], sensor?.unit ?? ""), "left");
-  const chartMargin = undefined;
+  const chartMargin = GRAPH_MARGIN;
   // 目盛りの線（実線。縦は主・副の 2 段）
   const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);
   const graphType = widget.config.graphType ?? "line";
@@ -244,7 +246,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
     // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻（9:58:22 など）になる
     ticks: timeTicks(bounds.from, bounds.to),
     tickFormatter: formatTime,
-    tick: { fontSize: 10 },
+    tick: { fontSize: TICK_FONT_SIZE },
     axisLine: false,
   };
   // 値の札に、時刻の下へ添える文。警報の帯の中なら「警報 11:42〜12:58 最高 89.2」、比較の線があれば「昨日 62.4（差 +4.1）」
@@ -310,7 +312,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
               {renderThresholdBands(bands, ends)}
@@ -323,7 +325,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Area
@@ -335,6 +337,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
                 fill={color}
                 fillOpacity={style.fillOpacity}
                 dot={style.showPoints}
+                activeDot={false}
                 isAnimationActive={false}
               />
               {renderThresholdBands(bands, ends)}
@@ -347,7 +350,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               {alarmBandElements}
               {compareLine}
               <Line
@@ -357,6 +360,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
                 stroke={color}
                 strokeWidth={style.lineWidth}
                 dot={style.showPoints}
+                activeDot={false}
                 isAnimationActive={false}
               />
               {renderThresholdBands(bands, ends)}

@@ -5,13 +5,26 @@ import type { MouseEvent, PointerEvent } from "react";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { usePointerTracker } from "./usePointerTracker";
 
-/** svg.recharts-surface を持つ要素を、(100, 50) に置いた形で作る */
+/**
+ * グラフ本体の svg を (100, 50) に置いた形で作る。本物と同じく、凡例の小さな svg.recharts-surface を本体より前に置く
+ * （凡例の svg を拾うと位置がずれて、値の札が出なくなる）
+ */
 function makeTarget(): Element {
+  const wrapper = document.createElement("div");
+  wrapper.setAttribute("class", "recharts-wrapper");
+  const legend = document.createElement("div");
+  legend.setAttribute("class", "recharts-legend-wrapper");
+  const legendIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  legendIcon.setAttribute("class", "recharts-surface");
+  legendIcon.getBoundingClientRect = () => ({ left: 290, top: 638, right: 304, bottom: 652, width: 14, height: 14, x: 290, y: 638, toJSON: () => ({}) });
+  legend.appendChild(legendIcon);
+  wrapper.appendChild(legend);
   const root = document.createElement("div");
+  root.appendChild(wrapper);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "recharts-surface");
   svg.getBoundingClientRect = () => ({ left: 100, top: 50, right: 700, bottom: 250, width: 600, height: 200, x: 100, y: 50, toJSON: () => ({}) });
-  root.appendChild(svg);
+  wrapper.appendChild(svg);
   return root;
 }
 

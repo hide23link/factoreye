@@ -386,7 +386,7 @@ export function graphDataOptions(config: WidgetConfig, sensorCount: number): Gra
 
 export type AxisSide = "left" | "right";
 
-/** 縦軸の左右の割り当て。sides = センサーID → 左か右、leftUnit・rightUnit = その軸に載る単位（混ざるときは " / " でつなぐ）、dual = 右の軸を使うか */
+/** 縦軸の左右の割り当て。sides = センサーID → 左か右、leftUnit・rightUnit = その軸に載る単位（混ざるときは空）、dual = 右の軸を使うか */
 export interface GraphAxisSides {
   sides: Record<string, AxisSide>;
   leftUnit: string;
@@ -414,11 +414,16 @@ export function graphAxisSides(
   const unitsOn = (side: AxisSide) =>
     [...new Set(sensorIds.filter((id) => sides[id] === side).map((id) => unitOf(id) ?? ""))].filter((u) => u !== "");
   // 単位の文字は、設定で入力したものを優先する（空欄は自動に戻る）
+  // 単位が混ざるとき（例: dBm と %）は、軸の名前に単位を付けない（空にする）。1 種類のときだけ、その単位
+  const unitOn = (side: AxisSide) => {
+    const units = unitsOn(side);
+    return units.length === 1 ? units[0] : "";
+  };
   const custom = (value: string | undefined) => (value?.trim() ? value.trim() : undefined);
   return {
     sides,
-    leftUnit: custom(config.axisUnits?.left) ?? unitsOn("left").join(" / "),
-    rightUnit: custom(config.axisUnits?.right) ?? unitsOn("right").join(" / "),
+    leftUnit: custom(config.axisUnits?.left) ?? unitOn("left"),
+    rightUnit: custom(config.axisUnits?.right) ?? unitOn("right"),
     dual: sensorIds.some((id) => sides[id] === "right"),
   };
 }

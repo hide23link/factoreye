@@ -119,9 +119,9 @@ describe("グラフの見た目（ふつうのグラフ）", () => {
     const { container } = renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", { timeRangeHours: 1 }, "s1")} />);
     await waitFor(() => expect(container.querySelector("path.recharts-line-curve")).not.toBeNull());
 
-    await waitFor(() => expect(labels(container, ".recharts-label")).toContain("温度 (°C)"));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toContain("温度 (℃)"));
     // 回転（縦書き）して、左の端に置く
-    const text = [...container.querySelectorAll(".recharts-label")].find((e) => e.textContent === "温度 (°C)") as SVGTextElement;
+    const text = [...container.querySelectorAll(".recharts-label")].find((e) => e.textContent === "温度 (℃)") as SVGTextElement;
     expect(text.closest("[transform]")?.getAttribute("transform") ?? text.getAttribute("transform") ?? "").toMatch(/rotate\(-90/);
     expect(container.querySelector(".recharts-legend-item-text")?.textContent).toBe("温度");
   });
@@ -163,7 +163,7 @@ describe("グラフの見た目（複数のグラフ）", () => {
     );
     await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
 
-    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(expect.arrayContaining(["温度 (°C)", "湿度 (%)"])));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(expect.arrayContaining(["温度 (℃)", "湿度 (%)"])));
     // 凡例は、下の短い線と名前だけ
     expect(labels(container, ".recharts-legend-item-text")).toEqual(["温度", "湿度"]);
   });
@@ -176,6 +176,6 @@ describe("グラフの見た目（複数のグラフ）", () => {
       <MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"], timeRangeHours: 1 })} />,
     );
     await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(2));
-    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["温度・室温 (°C)"]));
+    await waitFor(() => expect(labels(container, ".recharts-label")).toEqual(["温度・室温 (℃)"]));
   });
 });

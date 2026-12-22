@@ -62,6 +62,8 @@ import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
   Y_AXIS_WIDTH,
+  TICK_FONT_SIZE,
+  GRAPH_MARGIN,
   axisName,
   axisNameLabel,
   formatAxisTick,
@@ -206,7 +208,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     widget.config.yAxisRightMin ?? rightRange?.low ?? "auto",
     widget.config.yAxisRightMax ?? rightRange?.high ?? "auto",
   ];
-  const chartMargin = undefined;
+  const chartMargin = GRAPH_MARGIN;
   const formatYAxis = {
     values: formatAxisTick,
     percent: (v: number) => `${Math.round(v)}%`,
@@ -284,7 +286,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻になる
       ticks={timeTicks(bounds.from, bounds.to)}
       tickFormatter={formatTime}
-      tick={{ fontSize: 10 }}
+      tick={{ fontSize: TICK_FONT_SIZE }}
       axisLine={false}
     />,
     ...(dualAxis
@@ -297,7 +299,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             ticks={axisPlan.scale === "values" ? axisTicks(axisPlan.domain) : undefined}
             width={Y_AXIS_WIDTH}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatAxisTick}
             label={axisNameLabel(leftAxisName, "left")}
           />,
@@ -309,7 +311,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             ticks={axisTicks(rightDomain)}
             width={Y_AXIS_WIDTH}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatAxisTick}
             label={axisNameLabel(rightAxisName, "right")}
           />,
@@ -321,7 +323,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             ticks={axisPlan.scale === "values" ? axisTicks(axisPlan.domain) : undefined}
             width={Y_AXIS_WIDTH}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatYAxis}
             label={axisNameLabel(leftAxisName, "left")}
           />,
@@ -381,6 +383,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
           type={style.curveType}
           strokeWidth={style.lineWidth}
           dot={style.showPoints}
+          activeDot={false}
           fill={color}
           stackId={stackId}
           fillOpacity={style.fillOpacity * dim(sensorId)}
@@ -402,6 +405,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
         strokeWidth={style.lineWidth}
         strokeOpacity={dim(sensorId)}
         dot={style.showPoints}
+        activeDot={false}
         isAnimationActive={false}
         connectNulls
         {...ownRows(sensorId, i)}

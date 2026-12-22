@@ -3,7 +3,7 @@
  *
  * 【誰が使うか】SensorGraphWidget、MultiSensorComparisonWidget、GraphLinkView（LinkGraphView の型）。
  */
-import { CartesianGrid, ReferenceArea, ReferenceLine } from "recharts";
+import { CartesianGrid, ReferenceArea, ReferenceLine, type LabelProps } from "recharts";
 
 import type { ThresholdBand, ThresholdLine } from "../../lib/graph-config";
 import type { AlarmBand } from "../../lib/threshold-bands";
@@ -138,29 +138,77 @@ export function renderGraphGrid(bounds: { from: number; to: number }) {
   ];
 }
 
+/** 目盛りの文字の大きさ（モックと同じ 11px） */
+export const TICK_FONT_SIZE = 11;
+
+/** グラフの余白。上を 14px あけて、いちばん上の目盛りの数字が上端に貼りつかないようにする（モックと同じ） */
+export const GRAPH_MARGIN = { top: 14, right: 5, bottom: 5, left: 5 };
+
+/** 縦軸の名前の文字の大きさ（px）。縦書きなので、文字数 × これ ＝ 名前の長さ */
+const AXIS_NAME_FONT_SIZE = 12;
+
+/**
+ * 名前を、軸の高さ（px）に収まる長さにする。収まらなければ、末尾を「…」にして切る。
+ * 全角も半角も 1 文字 12px として数える（半角は余るが、はみ出すよりよい）。
+ * 例: fitAxisName("リビング 電波強度・洋室 電波強度", 120) → "リビング 電波強…"
+ */
+export function fitAxisName(text: string, heightPx: number): string {
+  const maxChars = Math.max(1, Math.floor(heightPx / AXIS_NAME_FONT_SIZE));
+  return text.length <= maxChars ? text : `${text.slice(0, Math.max(0, maxChars - 1))}…`;
+}
+
 /**
  * 縦軸の名前（グラフの左端・右端に縦書き）。YAxis の label に渡す。名前が無ければ undefined（何も出さない）。
+ * 軸の高さに収まらない名前は、fitAxisName で「…」にして切る（全文はマウスを重ねたときの title に残す）。
  * 例: <YAxis label={axisNameLabel("温度 (℃)", "left")} width={70} />
  */
 export function axisNameLabel(text: string | undefined, side: "left" | "right") {
   if (!text) return undefined;
   return {
     value: text,
-    angle: side === "left" ? -90 : 90,
-    position: side === "left" ? ("insideLeft" as const) : ("insideRight" as const),
-    offset: 4,
-    style: { textAnchor: "middle" as const, fill: "var(--fe-ink)", fontSize: 12, fontWeight: 700 },
+    content: (props: LabelProps) => {
+      // 軸の枠（左上の位置と大きさ）。recharts の型は広いので、使う形に絞る
+      const box = (props.viewBox ?? {}) as { x?: number; y?: number; width?: number; height?: number };
+      const centerX = side === "left" ? (box.x ?? 0) + 9 : (box.x ?? 0) + (box.width ?? 0) - 9;
+      const centerY = (box.y ?? 0) + (box.height ?? 0) / 2;
+      return (
+        <g>
+          <title>{text}</title>
+          <text
+            className="recharts-label"
+            x={centerX}
+            y={centerY}
+            transform={`rotate(${side === "left" ? -90 : 90}, ${centerX}, ${centerY})`}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="var(--fe-ink)"
+            fontSize={AXIS_NAME_FONT_SIZE}
+            fontWeight={700}
+          >
+            {fitAxisName(text, box.height ?? Infinity)}
+          </text>
+        </g>
+      );
+    },
   };
 }
 
 /** 縦軸の名前を置く分を含めた、縦軸の幅（目盛りの文字 + 縦書きの名前） */
 export const Y_AXIS_WIDTH = 72;
 
+/** センサーの単位の「°C」（度記号＋C）を、モックと同じ「℃」（1 文字）にそろえる。他の単位はそのまま */
+export function displayUnit(unit: string): string {
+  return unit.replaceAll("°C", "℃");
+}
+
 /**
- * 縦軸の名前の文字。データが 1 つなら「温度 (℃)」、複数なら「温度・湿度 (℃)」（単位が同じとき）か「温度・湿度」（違うとき）。
- * 例: axisName(["温度"], "℃") → "温度 (℃)"、axisName(["温度", "湿度"], "") → "温度・湿度"
+ * 縦軸の名前の文字。名前の重複は 1 つにまとめ、3 つ以上のときは「A・B ほか N 本」に縮める。
+ * 単位は、1 つだけのときに「(℃)」を付ける（呼び出し側が、単位が混ざるときは空にして渡す）。
+ * 例: axisName(["温度"], "°C") → "温度 (℃)"、axisName(["A","B","C","D"], "dBm") → "A・B ほか 2 本 (dBm)"
  */
 export function axisName(names: string[], unit: string): string {
-  const joined = names.join("・");
-  return unit ? `${joined} (${unit})` : joined;
+  const unique = [...new Set(names)];
+  const joined = unique.length > 2 ? `${unique[0]}・${unique[1]} ほか ${unique.length - 2} 本` : unique.join("・");
+  const shownUnit = displayUnit(unit);
+  return shownUnit ? `${joined} (${shownUnit})` : joined;
 }
