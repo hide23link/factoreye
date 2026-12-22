@@ -215,4 +215,81 @@ describe("TargetStripWidget", () => {
     renderWithQueryClient(<TargetStripWidget widget={widget({})} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("測定値を取得できませんでした");
   });
+
+  /** 帯とマスの位置を決める（マスは 10px 幅で 1px のすき間、帯は左端 0）。ドラッグの位置から時刻を求めるため */
+  const placeStrip = (strip: HTMLElement) => {
+    const rect = (left: number, width: number) => ({ left, top: 0, right: left + width, bottom: 20, width, height: 20, x: left, y: 0, toJSON: () => ({}) });
+    strip.getBoundingClientRect = () => rect(0, W1.bucketCount * 10);
+    Array.from(strip.children).forEach((cell, i) => {
+      cell.getBoundingClientRect = () => rect(i * 10, 9);
+    });
+  };
+  const mouseLeft = { pointerType: "mouse", button: 0, buttons: 1 };
+
+  describe("帯のドラッグで期間を決める（計器グラフと同じ。ダッシュボード全体の期間になる）", () => {
+    const setup = async (config: Widget["config"] = {}) => {
+      vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [bucket(0, 1)] });
+      renderWithQueryClient(<TargetStripWidget widget={widget(config)} />);
+      const strip = await screen.findByRole("img", { name: /atom01-heartbeat: 表示期間/ });
+      placeStrip(strip);
+      return strip;
+    };
+
+    it("マウスで横にドラッグすると、押したマスの始めから離したマスの始めまでが、全体の期間になる（ドラッグ中は水色の帯）", async () => {
+      const strip = await setup();
+      fireEvent.pointerDown(strip, { clientX: 50, ...mouseLeft });
+      fireEvent.pointerMove(strip, { clientX: 100, ...mouseLeft });
+      expect(screen.getByTestId("strip-selection")).toHaveStyle({ left: "50px", width: "50px" });
+      // まだ期間は変わらない
+      expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: TWO_HOURS });
+      fireEvent.pointerUp(strip, { clientX: 150, ...mouseLeft });
+      expect(useTimeRangeStore.getState().range).toEqual({
+        mode: "absolute",
+        from: W1.from + 5 * W1.bucketMs,
+        to: W1.from + 15 * W1.bucketMs,
+      });
+      expect(screen.queryByTestId("strip-selection")).toBeNull();
+    });
+
+    it("右から左へドラッグしても、同じ範囲になる", async () => {
+      const strip = await setup();
+      fireEvent.pointerDown(strip, { clientX: 150, ...mouseLeft });
+      fireEvent.pointerUp(strip, { clientX: 50, ...mouseLeft });
+      expect(useTimeRangeStore.getState().range).toMatchObject({ mode: "absolute", from: W1.from + 5 * W1.bucketMs, to: W1.from + 15 * W1.bucketMs });
+    });
+
+    it("6px 未満の動き（クリック・手ぶれ）は、期間を変えない", async () => {
+      const strip = await setup();
+      fireEvent.pointerDown(strip, { clientX: 50, ...mouseLeft });
+      fireEvent.pointerUp(strip, { clientX: 54, ...mouseLeft });
+      expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: TWO_HOURS });
+    });
+
+    it("指（タッチ）・マウスの右ボタンでは、期間を変えない", async () => {
+      const strip = await setup();
+      fireEvent.pointerDown(strip, { clientX: 50, pointerType: "touch", button: 0, buttons: 1 });
+      fireEvent.pointerUp(strip, { clientX: 150, pointerType: "touch", button: 0, buttons: 1 });
+      fireEvent.pointerDown(strip, { clientX: 50, pointerType: "mouse", button: 2, buttons: 2 });
+      fireEvent.pointerUp(strip, { clientX: 150, pointerType: "mouse", button: 2, buttons: 2 });
+      expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: TWO_HOURS });
+    });
+
+    it("ウィジェット固有の期間（rangeHours）があるときは、期間を変えない", async () => {
+      const strip = await setup({ rangeHours: 1 });
+      fireEvent.pointerDown(strip, { clientX: 50, ...mouseLeft });
+      fireEvent.pointerMove(strip, { clientX: 100, ...mouseLeft });
+      expect(screen.queryByTestId("strip-selection")).toBeNull();
+      fireEvent.pointerUp(strip, { clientX: 150, ...mouseLeft });
+      expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: TWO_HOURS });
+    });
+
+    it("ボタンを離したことが届かなかったとき（buttons が 0）は、選択をやめる", async () => {
+      const strip = await setup();
+      fireEvent.pointerDown(strip, { clientX: 50, ...mouseLeft });
+      fireEvent.pointerMove(strip, { clientX: 100, pointerType: "mouse", button: 0, buttons: 0 });
+      expect(screen.queryByTestId("strip-selection")).toBeNull();
+      fireEvent.pointerUp(strip, { clientX: 150, ...mouseLeft });
+      expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: TWO_HOURS });
+    });
+  });
 });
