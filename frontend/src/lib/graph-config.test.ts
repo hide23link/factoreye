@@ -320,6 +320,17 @@ describe("autoAxisRange（縦軸が自動のときの範囲）", () => {
     expect(autoAxisRange([-3, -3])).toEqual({ low: -4, high: -2 });
   });
 
+  it("全部同じ 1 未満の小数（0.05 V など）は、値に比例して広げ、線が底に貼りつかない", () => {
+    for (const value of [0.05, 0.003, -0.05]) {
+      const range = autoAxisRange([value, value])!;
+      const position = (value - range.low) / (range.high - range.low);
+      expect(position).toBeGreaterThan(0.2);
+      expect(position).toBeLessThan(0.8);
+    }
+    // 0 と整数は、回数なので 1 広げる（0 は下端の 0 に置く）
+    expect(autoAxisRange([0, 0])).toEqual({ low: 0, high: 1 });
+  });
+
   it("ふつうの幅の値", () => {
     expect(autoAxisRange([20.3, 25.1])).toEqual({ low: 18, high: 26 });
     expect(autoAxisRange([-12.5, -3])).toEqual({ low: -14, high: -2 });

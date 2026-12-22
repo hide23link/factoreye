@@ -149,9 +149,12 @@ function marginAxisTargets(min: number, max: number): { lowTarget: number; highT
  * 値が全部同じとき: 値の前後に「値の 1%、ただし 1 以上」ずつ広げる（例: 1 → 0〜2、1028.4 → 約 1018〜1039）。
  * 以前は値の 1% だけ広げていたため、回数のような小さい整数で 0.998〜1.002 の細かすぎる目盛りになった（2026-12-22）。
  * 0 以上の値は 0 より下へ広げない。
+ * 1 未満の小数（0.05 V など）は、1 広げると 0〜1.2 になって線が底に貼りつくため、値に比例して広げる（QA 指摘 2026-12-22）。
+ * 0 と整数は、回数なので 1 広げる。
  */
 function flatAxisTargets(value: number): { lowTarget: number; highTarget: number } {
-  const halfWidth = Math.max(Math.abs(value) * 0.01, 1);
+  const smallFraction = Math.abs(value) < 1 && !Number.isInteger(value);
+  const halfWidth = smallFraction ? Math.abs(value) * 0.5 : Math.max(Math.abs(value) * 0.01, 1);
   return { lowTarget: value >= 0 ? Math.max(0, value - halfWidth) : value - halfWidth, highTarget: value + halfWidth };
 }
 
