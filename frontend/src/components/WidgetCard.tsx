@@ -229,7 +229,10 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
         <WidgetFullscreen label={title || label} onClose={closeFullscreen} returnFocus={menuButton}>
           <ChunkErrorBoundary>
             <Suspense fallback={<p className="text-sm text-gray-500">読み込み中...</p>}>
-              <WidgetBody widget={widget} />
+              {/* 全画面の中でも ⚙（設定）を出す。⤢ は出さない（onFullscreen を渡さない） */}
+              <WidgetFrameContext.Provider value={{ onPatchConfig: kiosk ? undefined : (change) => actions.patchConfig(widget, change) }}>
+                <WidgetBody widget={widget} />
+              </WidgetFrameContext.Provider>
             </Suspense>
           </ChunkErrorBoundary>
         </WidgetFullscreen>

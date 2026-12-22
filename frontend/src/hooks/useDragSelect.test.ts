@@ -53,4 +53,35 @@ describe("useDragSelect", () => {
 
     expect(result.current.hoverTime()).toBeNull();
   });
+
+  it("ドラッグ中にグラフの外へ出ても取り消さない。外で離すと、出る直前の位置までを範囲にする", () => {
+    const onSelect = vi.fn();
+    const { result } = renderHook(() => useDragSelect(onSelect));
+
+    act(() => result.current.handlers.onMouseDown({ activeLabel: 2000 }));
+    act(() => result.current.handlers.onMouseMove({ activeLabel: 9000 }));
+    act(() => result.current.handlers.onMouseLeave());
+    expect(result.current.selection).toEqual({ x1: 2000, x2: 9000 });
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mouseup"));
+    });
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(2000, 9000);
+    expect(result.current.selection).toBeNull();
+  });
+
+  it("グラフの上で離したときは、1 回だけ確定する（window の mouseup と二重にしない）", () => {
+    const onSelect = vi.fn();
+    const { result } = renderHook(() => useDragSelect(onSelect));
+
+    act(() => result.current.handlers.onMouseDown({ activeLabel: 2000 }));
+    act(() => result.current.handlers.onMouseMove({ activeLabel: 6000 }));
+    act(() => {
+      result.current.handlers.onMouseUp();
+      window.dispatchEvent(new MouseEvent("mouseup"));
+    });
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
 });

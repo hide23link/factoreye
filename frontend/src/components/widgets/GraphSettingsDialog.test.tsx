@@ -187,4 +187,20 @@ describe("GraphSettingsDialog（⚙ のチャート設定）", () => {
     fireEvent.keyDown(last, { key: "Tab" });
     expect(screen.getByRole("button", { name: /閉じる/ })).toHaveFocus();
   });
+
+  it("外側（暗い所）を押して離すと閉じる。中で押して外で離したとき・中を押したときは閉じない", () => {
+    const { onClose } = open(widget());
+    const dialog = screen.getByRole("dialog");
+    const backdrop = dialog.parentElement as HTMLElement;
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    // 中で押して、外で離した（文字の選択など）: 閉じない
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

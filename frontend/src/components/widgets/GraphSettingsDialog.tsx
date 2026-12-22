@@ -142,6 +142,7 @@ export function GraphSettingsDialog({
   const id = (name: string) => `${uid}-${name}`;
   const titleId = id("title");
   const dialogRef = useRef<HTMLDivElement>(null);
+  const backdropPressedRef = useRef(false);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const sensorList = useMemo(() => sensors ?? [], [sensors]);
   const base = useMemo(() => makeDraft(widget, sensorList), [widget, sensorList]);
@@ -211,7 +212,17 @@ export function GraphSettingsDialog({
   const colorChoices = (current: string) => (GRAPH_COLORS.includes(current) ? GRAPH_COLORS : [...GRAPH_COLORS, current]);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3">
+    // 外側（暗い所）を押して離したときも閉じる（モックと同じ）。中で押して外で離した（文字の選択など）ときは閉じない
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- 背景のクリックは補助の操作（キーボードは Esc・キャンセルで閉じられる）
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
+      onMouseDown={(e) => {
+        backdropPressedRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && backdropPressedRef.current) onClose();
+      }}
+    >
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- ダイアログの Esc・Tab は、中の入力から伝わるキー入力をここで受ける標準的な作り方 */}
       <div
         ref={dialogRef}
