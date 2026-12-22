@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 
-import { act, fireEvent, render, screen, within } from "../../test/test-utils";
+import { act, screen } from "../../test/test-utils";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { withSharedCursor } from "../../lib/shared-cursor";
-import { cancelPendingCursorTime, useCursorTimeStore } from "../../store/useCursorTimeStore";
-import { CursorResetButton } from "./SharedCursor";
+import { cancelPendingCursorTime, releaseCursorOf, requestCursorTime, useCursorTimeStore } from "../../store/useCursorTimeStore";
 
 const FROM = new Date(2026, 10, 18, 9, 0).getTime();
 const TO = new Date(2026, 10, 18, 10, 0).getTime();
@@ -19,34 +18,6 @@ afterEach(() => {
   cancelPendingCursorTime();
   useCursorTimeStore.getState().reset();
   vi.useRealTimers();
-});
-
-describe("CursorResetButton（カーソルを今に戻す）", () => {
-  it("動かしていないときは出さない。動かしたあとに出て、押すと現在位置に戻る", () => {
-    render(<CursorResetButton widgetId="w1" />);
-    expect(screen.queryByRole("button", { name: "カーソルを今に戻す" })).not.toBeInTheDocument();
-
-    act(() => useCursorTimeStore.getState().setTime(FROM));
-    fireEvent.click(screen.getByRole("button", { name: "カーソルを今に戻す" }));
-    expect(useCursorTimeStore.getState().time).toBeNull();
-  });
-});
-
-describe("CursorResetButton は、カーソルを動かしたグラフにだけ出る", () => {
-  it("別のグラフ（owner が違う）には出さず、動かしたグラフと、動かした人が不明のときには出す", () => {
-    render(
-      <>
-        <div data-testid="a"><CursorResetButton widgetId="a" /></div>
-        <div data-testid="b"><CursorResetButton widgetId="b" /></div>
-      </>,
-    );
-    act(() => useCursorTimeStore.getState().setTime(FROM, "a"));
-    expect(within(screen.getByTestId("a")).queryByRole("button")).toBeInTheDocument();
-    expect(within(screen.getByTestId("b")).queryByRole("button")).not.toBeInTheDocument();
-
-    act(() => useCursorTimeStore.getState().setTime(FROM + 60_000));
-    expect(within(screen.getByTestId("b")).queryByRole("button")).toBeInTheDocument();
-  });
 });
 
 describe("ふつうのグラフ・複数のグラフの操作（withSharedCursor）→ ほかのグラフの連動", () => {
@@ -93,15 +64,25 @@ describe("ふつうのグラフ・複数のグラフの操作（withSharedCursor
   });
 });
 
-describe("CursorResetButton の色", () => {
-  it("固定の色ではなく、画面の明るさに合わせた変数の色（暗い画面で白く浮かない）", () => {
-    render(<CursorResetButton widgetId="w1" />);
-    act(() => useCursorTimeStore.getState().setTime(FROM));
-    const button = screen.getByRole("button", { name: "カーソルを今に戻す" });
-    const style = button.getAttribute("style") ?? "";
-    expect(style).toContain("var(--fe-line)");
-    expect(style).toContain("var(--fe-chrome)");
-    expect(style).toContain("var(--fe-ink)");
-    expect(button.className).not.toMatch(/gray|white/);
+describe("releaseCursorOf（マウスがグラフを出たとき、そのグラフが動かしたカーソルを今に戻す）", () => {
+  it("自分（owner）が動かしたカーソルだけ、今（null）に戻す。別のグラフが動かしたものには何もしない", () => {
+    useCursorTimeStore.getState().setTime(FROM, "a");
+    releaseCursorOf("b");
+    expect(useCursorTimeStore.getState().time).toBe(FROM);
+    releaseCursorOf("a");
+    expect(useCursorTimeStore.getState().time).toBeNull();
+    expect(useCursorTimeStore.getState().owner).toBeNull();
+  });
+
+  it("動かしていないときは何もしない。出たあとに、遅れて古い時刻が入らない（予約も取り消す）", () => {
+    releaseCursorOf("a");
+    expect(useCursorTimeStore.getState().time).toBeNull();
+
+    requestCursorTime(FROM, 0, "a");
+    releaseCursorOf("a");
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(useCursorTimeStore.getState().time).toBeNull();
   });
 });

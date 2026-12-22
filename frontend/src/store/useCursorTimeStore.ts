@@ -14,8 +14,9 @@
  * DashboardView が、ダッシュボードを閉じるときに reset する（次に開いたときは「今」から）。リンクの画面は使わない（リンクが時刻を持つ）。
  * 例: time = 1763400000000（利用者が動かした時刻）、または null（今に追従）
  *
- * owner は、カーソルを動かしたグラフ（ウィジェット）の ID。「今に戻す」の札とボタンは、動かしたグラフにだけ出し、
- * ほかのグラフの見出しはすっきりさせる（縦線は全グラフで連動のまま）。owner が null（不明）のときは、どのグラフにも出す。
+ * owner は、カーソルを動かしたグラフ（ウィジェット）の ID。計器グラフの「今に戻す」ボタンと札は、動かしたグラフにだけ出し、
+ * ほかのグラフの見出しはすっきりさせる（時刻は全グラフで連動のまま）。owner が null（不明）のときは、どのグラフにも出す。
+ * ふつうのグラフ・複数のグラフは、マウスがグラフから出たときに、自分が動かしたカーソルを releaseCursorOf で手放す（今に戻す）。
  */
 import { create } from "zustand";
 
@@ -71,6 +72,16 @@ export function requestCursorTime(time: number, stepMs = 0, owner: string | null
     pendingTime = null;
     useCursorTimeStore.getState().setTime(next, pendingOwner);
   });
+}
+
+/**
+ * ownerId のグラフが動かしたカーソルなら、今に戻す（マウスがそのグラフから出たとき）。
+ * 別のグラフが動かしたカーソルや、動かしていない状態には何もしない。マウスが出たあとに、遅れて古い時刻が入らないよう、予約も取り消す。
+ * 例: releaseCursorOf("w1") → owner が "w1" のとき time が null に戻る
+ */
+export function releaseCursorOf(ownerId: string): void {
+  const state = useCursorTimeStore.getState();
+  if (state.owner === ownerId || pendingOwner === ownerId) state.reset();
 }
 
 /** 予約した時刻の更新を取り消す（「今に戻す」のあとに、遅れて古い時刻が入らないように） */
