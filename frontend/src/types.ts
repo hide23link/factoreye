@@ -284,6 +284,8 @@ export interface WidgetConfig {
   floorPlacements?: FloorPlacements;
   // グラフ用: 凡例に出す系列の名前（センサーID → 名前）。未指定はセンサーの名前
   seriesNames?: Record<string, string>;
+  // グラフ用: 非表示にしたセンサーの ID（設定ダイアログの「表示」を外したもの）。グラフ・凡例・今の値の札から外す。全部は隠せない（1 つは残す）
+  hiddenSensorIds?: string[];
   // 計器グラフ用: 行（センサー）ごとの縦軸の最小・最大。キーはセンサー ID。値を入れた行は、その範囲で描き、データがはみ出したら広げる（soft）。
   // 入れていない行・片方だけ空の側は自動
   rowAxisRanges?: Record<string, { min?: number; max?: number }>;

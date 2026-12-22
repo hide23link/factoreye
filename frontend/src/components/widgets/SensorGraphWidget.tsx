@@ -10,6 +10,7 @@
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  * linkView = リンクの画面のときだけ、GraphLinkView が渡す（範囲・今か・タップした時刻。graph-parts の LinkGraphView）。
  */
+import { useState } from "react";
 import {
   Area,
   AreaChart,
@@ -76,6 +77,8 @@ import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
 import { useGraphPeriod } from "../../hooks/useGraphPeriod";
 import { GraphBand } from "./GraphBand";
+import { GraphSettingsDialog } from "./GraphSettingsDialog";
+import { useWidgetFrame } from "./WidgetFrameContext";
 import { PointValueLabel } from "./PointValueLabel";
 import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues";
 import { GraphViewControls } from "./GraphViewControls";
@@ -103,6 +106,9 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const dashboardRange = useTimeRangeStore((s) => s.range);
   // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
   const editing = useEditorStore((s) => s.editing);
+  // ⚙ の設定ダイアログ。設定を保存する入口は、枠が渡す（編集できるときだけ）
+  const frame = useWidgetFrame();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // 直近モードでは、横軸（表示範囲）を時間経過で動かす。動かすのは 設定の間隔（既定 30 秒）ごと
   // 描画のたびに Date.now() を読むと、取得の完了による再描画で秒が変わるたびに取得のキーが変わり、
   // 取得 → 再描画 → 新しいキー → 取得、の連鎖で毎秒取り直すため、現在時刻は useNow の値を使う
@@ -305,7 +311,11 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
           rangeFrom={bounds.from}
           rangeTo={bounds.to}
           locked={editing}
+          onOpenSettings={frame.onPatchConfig ? () => setSettingsOpen(true) : undefined}
         />
+      )}
+      {settingsOpen && frame.onPatchConfig && (
+        <GraphSettingsDialog widget={widget} sensors={sensors} onSave={frame.onPatchConfig} onClose={() => setSettingsOpen(false)} />
       )}
       {!linkView && (
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">

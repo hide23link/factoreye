@@ -16,6 +16,7 @@ import { useWidgetActions } from "../hooks/useWidgetActions";
 import { lazyNamed } from "../lib/lazyWithRetry";
 import { widgetLabel } from "../lib/widget-catalog";
 import { useEditorStore } from "../store/useEditorStore";
+import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget } from "../types";
 import { ChunkErrorBoundary } from "./ChunkErrorBoundary";
 import { WidgetFullscreen } from "./WidgetFullscreen";
@@ -89,6 +90,8 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   // このウィジェットの設定パネルが開いているか（その場合は、設定ボタンをもう一度押すと閉じる）
   const settingsShown = useEditorStore((s) => s.panelOpen && s.selectedWidgetId === widget.id);
   const actions = useWidgetActions(dashboard);
+  // 壁掛けの画面表示のあいだは、設定を変えられない（⚙ を出さない）
+  const kiosk = useUiStore((s) => s.kiosk);
   const label = widgetLabel(widget.type);
   // 利用者が付けたタイトル（空なら出さない）。枠の上に 1 行で出し、中身はその下に収める
   const title = widget.config.title?.trim() ?? "";
@@ -199,8 +202,13 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
             {fullscreen ? (
               <p className="text-sm text-gray-500">全画面で表示中</p>
             ) : (
-              // 見出し帯の ⤢ が、この枠の全画面を開けるようにする
-              <WidgetFrameContext.Provider value={{ onFullscreen: hasMenu ? () => setFullscreen(true) : undefined }}>
+              // 見出し帯の ⤢（全画面）と ⚙（設定の保存）が、この枠の機能を使えるようにする
+              <WidgetFrameContext.Provider
+                value={{
+                  onFullscreen: hasMenu ? () => setFullscreen(true) : undefined,
+                  onPatchConfig: kiosk ? undefined : (change) => actions.patchConfig(widget, change),
+                }}
+              >
                 <WidgetBody widget={widget} />
               </WidgetFrameContext.Provider>
             )}

@@ -13,6 +13,8 @@ import { DEFAULT_RANGE } from "../../lib/timeRange";
 import { useTimeRangeStore } from "../../store/useTimeRangeStore";
 import { MultiSensorComparisonWidget } from "./MultiSensorComparisonWidget";
 import { SensorGraphWidget } from "./SensorGraphWidget";
+import { WidgetFrameContext } from "./WidgetFrameContext";
+import userEvent from "@testing-library/user-event";
 
 vi.mock("recharts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("recharts")>();
@@ -223,5 +225,84 @@ describe("見出し帯の期間（複数のグラフ）", () => {
     expect(useTimeRangeStore.getState().range).toEqual(DEFAULT_RANGE);
     // グラフ名は、センサーの名前をつないだもの
     expect(within(document.body).getByTitle("温度・湿度")).toBeInTheDocument();
+  });
+});
+
+describe("⚙ の設定ダイアログ（枠が設定を保存する入口を渡したときだけ）", () => {
+  it("入口が無ければ、⚙ を出さない（全画面の中・壁掛けの画面表示のあいだ）", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C")]);
+    mockReadings();
+    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", {}, "s1")} />);
+    await screen.findByRole("combobox", { name: "表示する期間" });
+    expect(screen.queryByRole("button", { name: "設定" })).not.toBeInTheDocument();
+  });
+
+  it("入口があれば ⚙ を出し、押すと設定ダイアログが開く。「設定を変更」で、変えた項目だけが入口へ渡る", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C")]);
+    mockReadings();
+    const onPatchConfig = vi.fn(async () => undefined);
+    renderWithQueryClient(
+      <WidgetFrameContext.Provider value={{ onPatchConfig }}>
+        <SensorGraphWidget widget={widget("SensorGraph", {}, "s1")} />
+      </WidgetFrameContext.Provider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "設定" }));
+    const dialog = await screen.findByRole("dialog", { name: "チャート設定" });
+    await user.type(within(dialog).getByLabelText("グラフ名"), "居間の温度");
+    await user.click(within(dialog).getByRole("button", { name: "設定を変更" }));
+    await waitFor(() => expect(onPatchConfig).toHaveBeenCalledWith({ title: "居間の温度" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("キャンセルでは入口へ渡さず、閉じる", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C")]);
+    mockReadings();
+    const onPatchConfig = vi.fn(async () => undefined);
+    renderWithQueryClient(
+      <WidgetFrameContext.Provider value={{ onPatchConfig }}>
+        <SensorGraphWidget widget={widget("SensorGraph", {}, "s1")} />
+      </WidgetFrameContext.Provider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "設定" }));
+    const dialog = await screen.findByRole("dialog", { name: "チャート設定" });
+    await user.type(within(dialog).getByLabelText("グラフ名"), "x");
+    await user.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+    expect(onPatchConfig).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("複数のグラフでも ⚙ が開き、そのグラフの全センサーが「データ」に並ぶ", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "湿度", "%")]);
+    mockReadings();
+    renderWithQueryClient(
+      <WidgetFrameContext.Provider value={{ onPatchConfig: vi.fn(async () => undefined) }}>
+        <MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"] })} />
+      </WidgetFrameContext.Provider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "設定" }));
+    const dialog = await screen.findByRole("dialog", { name: "チャート設定" });
+    expect(within(dialog).getByLabelText("温度を表示")).toBeChecked();
+    expect(within(dialog).getByLabelText("湿度を表示")).toBeChecked();
+  });
+});
+
+describe("非表示にしたセンサー（hiddenSensorIds）", () => {
+  it("非表示のセンサーは、線・凡例・グラフ名から外れる。残ったセンサーの色は、全体の並びの番号で引く", async () => {
+    useTimeRangeStore.setState({ range: { mode: "absolute", from: FROM, to: FROM + 30 * 60_000 } });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "湿度", "%")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(
+      <MultiSensorComparisonWidget
+        widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"], hiddenSensorIds: ["s1"], colors: ["#111111", "#222222"], showLegendTable: false })}
+      />,
+    );
+    await waitFor(() => expect(container.querySelectorAll("path.recharts-line-curve").length).toBe(1));
+    // 残ったのは 2 番目（湿度）。色は、2 番目の色（#222222）。1 番目の色（#111111）にならない
+    expect(container.querySelector("path.recharts-line-curve")?.getAttribute("stroke")).toBe("#222222");
+    expect(container.querySelector('span[title].font-bold.truncate.flex-1')?.textContent).toBe("湿度");
+    expect(container.querySelector(".recharts-legend-item-text")?.textContent).toBe("湿度");
   });
 });

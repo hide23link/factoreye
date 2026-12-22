@@ -57,6 +57,7 @@ import {
   graphStyle,
   thresholdOverlay,
 } from "../../lib/graph-config";
+import { visibleSensorIds } from "../../lib/graph-settings";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   GRAPH_BUCKETS,
@@ -75,6 +76,8 @@ import { withSharedCursor } from "../../lib/shared-cursor";
 import { usePointerTracker } from "../../hooks/usePointerTracker";
 import { useGraphPeriod } from "../../hooks/useGraphPeriod";
 import { GraphBand } from "./GraphBand";
+import { GraphSettingsDialog } from "./GraphSettingsDialog";
+import { useWidgetFrame } from "./WidgetFrameContext";
 import { PointValueLabel, type PointSeries } from "./PointValueLabel";
 import { LegendTable, type LegendTableItem } from "./LegendTable";
 import { isDimmed, tableCursorTime, toggleSelection, valueAtCursor } from "../../lib/legend-table";
@@ -89,13 +92,19 @@ import { GraphValueProbe, GraphValues, type GraphValueItem } from "./GraphValues
  */
 export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widget; linkView?: LinkGraphView }) {
   const { data: sensors } = useSensors();
-  const sensorIds = graphSensorIds(widget);
+  // 設定ダイアログで「表示」を外したセンサーは、グラフ・凡例・今の値の札から外す（色は、センサー全体の並びの番号で引く）
+  const allSensorIds = graphSensorIds(widget);
+  const sensorIds = visibleSensorIds(widget);
+  const colorOf = (sensorId: string) => graphColor(widget, allSensorIds.indexOf(sensorId));
   // 右の「今の値」に使う、全センサーの最新の測定値（1 回の取得で、ほかのウィジェットと共有）
   const { data: latest } = useLatestReadings();
   const latestById = new Map((latest?.readings ?? []).map((reading) => [reading.sensorId, reading.value]));
   const dashboardRange = useTimeRangeStore((s) => s.range);
   // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
   const editing = useEditorStore((s) => s.editing);
+  // ⚙ の設定ダイアログ。設定を保存する入口は、枠が渡す（編集できるときだけ）
+  const frame = useWidgetFrame();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // 直近モードでは、横軸（表示範囲）を設定の間隔（既定 30 秒）ごとに動かす
   // 描画のたびに Date.now() を読むと、取得の完了による再描画で取得のキーが毎秒変わり、毎秒取り直すため、useNow の値を使う
   const options = graphDataOptions(widget.config, sensorIds.length);
@@ -227,7 +236,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       options.stack !== "none" ? undefined : options.axisMode === "normalized" ? lastPlotted(sensorId) : (value ?? lastPlotted(sensorId));
     return {
       name: nameOf(sensorId),
-      color: graphColor(widget, i),
+      color: colorOf(sensorId),
       unit: sensors?.find((s) => s.id === sensorId)?.unit ?? "",
       value,
       position,
@@ -264,7 +273,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   // 線が描かれる高さ（plotted）と、札に出す値（shown）を分ける: 0〜100% にそろえたときは換算前の値、積み上げは線の高さが合計になる
   const pointSeries: PointSeries[] = sensorIds.map((sensorId, i) => ({
     name: nameOf(sensorId),
-    color: graphColor(widget, i),
+    color: colorOf(sensorId),
     unit: sensors?.find((s) => s.id === sensorId)?.unit ?? "",
     yAxisId: dualAxis ? axis.sides[sensorId] : undefined,
     points: chartData.flatMap((row) => {
@@ -372,7 +381,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     return { data: seriesLineRows(chartData, sensorId, bucketMs), connectNulls: false };
   };
   const series = sensorIds.map((sensorId, i) => {
-    const color = graphColor(widget, i);
+    const color = colorOf(sensorId);
     // 二軸のときは、センサーごとに載せる軸を指定する（指定しないと、どの軸にも載らない）
     const yAxisId = dualAxis ? axis.sides[sensorId] : undefined;
     if (graphType === "bar") {
@@ -438,7 +447,11 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
           rangeFrom={bounds.from}
           rangeTo={bounds.to}
           locked={editing}
+          onOpenSettings={frame.onPatchConfig ? () => setSettingsOpen(true) : undefined}
         />
+      )}
+      {settingsOpen && frame.onPatchConfig && (
+        <GraphSettingsDialog widget={widget} sensors={sensors} onSave={frame.onPatchConfig} onClose={() => setSettingsOpen(false)} />
       )}
       <div className="flex min-h-0 flex-1 gap-1.5">
         <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>
