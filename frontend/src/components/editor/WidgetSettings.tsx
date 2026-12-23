@@ -841,7 +841,7 @@ function StateTimelineSettings({ widget, actions }: SectionProps) {
   );
 }
 
-/** ラインモニターの設定。間隔と通過数のセンサー（流れる順に 2 つまで）、基準の間隔、停止とみなす秒数。 */
+/** ラインモニターの設定。間隔と通過数のセンサー（流れる順に 2 つまで）、基準の間隔、停止とみなす秒数、目標の個数。 */
 function LineMonitorSettings({ widget, actions }: SectionProps) {
   const config = widget.config;
   const field = (key: "sensorIds" | "countSensorIds", suited: "measure" | "count") => {
@@ -883,6 +883,16 @@ function LineMonitorSettings({ widget, actions }: SectionProps) {
           value={config.lineStopSeconds ?? 25}
           min={1}
           onCommit={(v) => void changeConfig(actions, widget, { lineStopSeconds: v ?? undefined })}
+        />
+      </Section>
+      <Section title="本日の目標の個数" note="空欄なら、達成率を出しません">
+        <NumberField
+          label="本日の目標の個数"
+          value={config.lineTargetCount ?? null}
+          min={1}
+          allowEmpty
+          placeholder="なし"
+          onCommit={(v) => void changeConfig(actions, widget, { lineTargetCount: v ?? undefined })}
         />
       </Section>
     </>
