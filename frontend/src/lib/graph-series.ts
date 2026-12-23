@@ -13,14 +13,16 @@ export type GraphRow = { time: number } & Record<string, number>;
 /** 0〜100% にそろえたときの、元の値を持つキーの末尾。ツールチップで元の値を出すのに使う */
 export const RAW_SUFFIX = "__raw";
 
-export function bucketValue(bucket: Pick<DownsampledBucket, "avg" | "max" | "min">, aggregation: Aggregation): number {
+export function bucketValue(bucket: Pick<DownsampledBucket, "avg" | "max" | "min"> & { count?: number }, aggregation: Aggregation): number {
+  // 合計 = 平均 × 件数（小数の誤差は丸める）
+  if (aggregation === "sum") return Math.round(bucket.avg * (bucket.count ?? 0) * 1000) / 1000;
   return aggregation === "max" ? bucket.max : aggregation === "min" ? bucket.min : bucket.avg;
 }
 
 export interface SeriesInput {
   sensorId: string;
   bucketSeconds: number;
-  buckets: ReadonlyArray<Pick<DownsampledBucket, "start" | "avg" | "max" | "min">>;
+  buckets: ReadonlyArray<Pick<DownsampledBucket, "start" | "avg" | "max" | "min"> & { count?: number }>;
 }
 
 /**
@@ -50,7 +52,7 @@ export function buildRows(
       let previous = 0;
       rows.forEach((row, index) => {
         if (row[sensorId] !== undefined) previous = row[sensorId];
-        else row[sensorId] = index < lastIndex ? previous : 0;
+        else row[sensorId] = index < lastIndex && aggregation !== "sum" ? previous : 0;
       });
     }
   }
@@ -118,4 +120,49 @@ export function stackedHeight(row: GraphRow, sensorIds: ReadonlyArray<string>, i
   if (stack === "normal") return below;
   const total = sensorIds.reduce((sum, id) => sum + valueOf(id), 0);
   return total === 0 ? 0 : below / total;
+}
+
+/** 間引き API の区間の数の上限（backend の sensors.py と同じ） */
+const MAX_BUCKETS = 1000;
+/** 区間が多すぎるときに使う長さ（分）。切りのよいものだけ */
+const WIDE_MINUTES = [2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+
+/**
+ * グラフの取得の範囲と区間の数。ふつうは表示の範囲を buckets 区間に分ける。
+ * 合計のときは、区間を sumMinutes 分の区切りのよい時刻にそろえる（同じ区間の合計が、取り直しのたびに変わらないように）。
+ * 区間が多すぎるときは、区間を整数倍に広げる。
+ */
+export function fetchSpec(
+  options: { aggregation: Aggregation; sumMinutes: number },
+  bounds: { from: number; to: number },
+  buckets: number,
+): { from: number; to: number; buckets: number; widenedMinutes?: number } {
+  if (options.aggregation !== "sum") return { from: bounds.from, to: bounds.to, buckets };
+  for (const minutes of [options.sumMinutes, ...WIDE_MINUTES.filter((m) => m > options.sumMinutes)]) {
+    const width = minutes * 60_000;
+    const from = Math.floor(bounds.from / width) * width;
+    const to = Math.ceil(bounds.to / width) * width;
+    const count = Math.max(1, Math.round((to - from) / width));
+    if (count <= MAX_BUCKETS) return { from, to, buckets: count, ...(minutes === options.sumMinutes ? {} : { widenedMinutes: minutes }) };
+  }
+  return { from: bounds.from, to: bounds.to, buckets: MAX_BUCKETS };
+}
+
+/**
+ * 合計のときは、測定がない区間を 0 件の区間で埋める（折れ線が前後をつないで、個数があるように見えないように）。
+ * 測定が 1 件もないときは埋めない（「データなし」の表示のまま）。これからの区間は埋めない。
+ */
+export function withEmptyBuckets<B extends { start: string; avg: number; max: number; min: number; count: number }>(
+  buckets: ReadonlyArray<B>,
+  spec: { from: number; to: number; buckets: number },
+  aggregation: Aggregation,
+  now: number,
+): ReadonlyArray<B | { start: string; avg: number; max: number; min: number; count: number }> {
+  if (aggregation !== "sum" || buckets.length === 0) return buckets;
+  const width = (spec.to - spec.from) / spec.buckets;
+  const byIndex = new Map(buckets.map((bucket) => [Math.round((Date.parse(bucket.start) - spec.from) / width), bucket]));
+  const end = Math.min(spec.to, now);
+  return Array.from({ length: Math.max(0, Math.ceil((end - spec.from) / width)) }, (_, i) =>
+    byIndex.get(i) ?? { start: new Date(spec.from + i * width).toISOString(), avg: 0, max: 0, min: 0, count: 0 },
+  );
 }

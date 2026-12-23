@@ -29,7 +29,7 @@ import { useDownsampledReadings, useSensors } from "../../hooks/queries";
 import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
-import { bucketValue } from "../../lib/graph-series";
+import { bucketValue, fetchSpec, withEmptyBuckets } from "../../lib/graph-series";
 import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
   effectiveRange,
@@ -120,10 +120,13 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
   const fetchBounds = linkView?.fetchBounds ?? bounds;
+  const spec = fetchSpec(options, fetchBounds, GRAPH_BUCKETS);
+  // 合計は、横軸を区間の区切りまで広げる（今の区間と左端の区間の棒が、枠で切れないように）。リンクの画面は表示の範囲のまま
+  const axisBounds = options.aggregation === "sum" && !linkView ? spec : bounds;
   const { data, isError, refetch } = useDownsampledReadings(
     widget.sensorId,
-    fetchBounds,
-    GRAPH_BUCKETS,
+    spec,
+    spec.buckets,
     linkView ? linkView.live : range.mode === "relative",
     options.refreshMs,
   );
@@ -158,7 +161,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
 
   // 区間の中央の時刻に、区間の平均を置く（区間の幅の半分ずらす）
   const halfBucketMs = (data.bucketSeconds * 1000) / 2;
-  const chartData = data.buckets.map((b) => ({
+  const chartData = withEmptyBuckets(data.buckets, spec, options.aggregation, Date.now()).map((b) => ({
     time: new Date(b.start).getTime() + halfBucketMs,
     value: bucketValue(b, options.aggregation),
   }));
@@ -172,13 +175,15 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const yAxisLabel = axisNameLabel(graphAxisTitles(widget, sensors).left, "left");
   const chartMargin = GRAPH_MARGIN;
   // 目盛りの線（実線。縦は主・副の 2 段）
-  const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);
+  const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(axisBounds);
   const graphType = widget.config.graphType ?? "line";
   const style = graphStyle(widget.config);
   const overlay = thresholdOverlay(widget.config, sensor);
   const { lines, bands } = overlay;
+  // 合計（個数）の縦軸は、指定がなければ 0 から
+  const isSum = options.aggregation === "sum";
   const yDomain = graphYDomain(
-    widget.config,
+    isSum ? { ...widget.config, yAxisMin: widget.config.yAxisMin ?? 0 } : widget.config,
     overlay.axisValues,
     chartData.flatMap((point) => (typeof point.value === "number" ? [point.value] : [])),
   );
@@ -196,11 +201,11 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const xAxisProps = {
     dataKey: "time",
     type: "number" as const,
-    domain: [bounds.from, bounds.to] as [number, number],
+    domain: [axisBounds.from, axisBounds.to] as [number, number],
     // リンクの画面では、取得の範囲が表示の範囲より広いことがある。はみ出す線は枠で切る（軸を広げない）
     allowDataOverflow: linkView !== undefined,
     // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻（9:58:22 など）になる
-    ticks: timeTicks(bounds.from, bounds.to),
+    ticks: timeTicks(axisBounds.from, axisBounds.to),
     tickFormatter: formatTime,
     tick: { fontSize: TICK_FONT_SIZE },
     axisLine: false,
@@ -232,7 +237,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
       {/* リンクの画面は、上にグラフの名前と今の値を出すので、見出しを出さない */}
       {!linkView && (
         <GraphBand
-          title={widget.config.title?.trim() || sensor?.name || "センサー"}
+          title={`${widget.config.title?.trim() || sensor?.name || "センサー"}${spec.widenedMinutes ? `（${spec.widenedMinutes}分ごと）` : ""}`}
           control={periodControl}
           rangeFrom={bounds.from}
           rangeTo={bounds.to}

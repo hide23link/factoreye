@@ -7,6 +7,7 @@
  * 【引数】widget = 対象のウィジェット、snapshot = 取得する範囲（null の間は取得しない）。
  * 【戻り値】series = 線ごとの結果、rows = 表の行（古い順）、aggregation = 値の選び方、isLoading・isError・refetch。
  */
+import { fetchSpec, withEmptyBuckets } from "../lib/graph-series";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -44,16 +45,18 @@ export function takeSnapshot(widget: Widget): WidgetSnapshot {
 export function useWidgetSeries(widget: Widget, snapshot: WidgetSnapshot | null) {
   const { data: sensors } = useSensors();
   const ids = graphSensorIds(widget);
-  const aggregation = graphDataOptions(widget.config, ids.length).aggregation;
+  const options = graphDataOptions(widget.config, ids.length);
+  const aggregation = options.aggregation;
+  const spec = snapshot ? fetchSpec(options, snapshot.bounds, GRAPH_BUCKETS) : null;
   const results = useQueries({
     queries: ids.map((id) => ({
-      queryKey: ["widget-export", id, snapshot?.nonce ?? 0, snapshot?.bounds.from, snapshot?.bounds.to, GRAPH_BUCKETS],
+      queryKey: ["widget-export", id, snapshot?.nonce ?? 0, spec?.from, spec?.to, spec?.buckets],
       queryFn: () =>
         fetchSensorReadingsDownsampled(
           id,
-          new Date((snapshot as WidgetSnapshot).bounds.from).toISOString(),
-          new Date((snapshot as WidgetSnapshot).bounds.to).toISOString(),
-          GRAPH_BUCKETS,
+          new Date((spec as { from: number }).from).toISOString(),
+          new Date((spec as { to: number }).to).toISOString(),
+          (spec as { buckets: number }).buckets,
         ),
       enabled: snapshot !== null,
       staleTime: 0,
@@ -74,7 +77,7 @@ export function useWidgetSeries(widget: Widget, snapshot: WidgetSnapshot | null)
       return {
         name: widget.config.seriesNames?.[id]?.trim() || sensor?.name || id,
         unit: sensor?.unit ?? "",
-        buckets: results[i].data?.buckets ?? [],
+        buckets: spec ? [...withEmptyBuckets(results[i].data?.buckets ?? [], spec, aggregation, Date.now())] : [],
       };
     });
     return { series: made, rows: buildTableRows(made, aggregation) };
