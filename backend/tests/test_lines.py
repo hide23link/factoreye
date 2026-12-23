@@ -90,10 +90,16 @@ async def test_stale_revision_is_rejected(client: httpx.AsyncClient, stale: int)
         [{**_line(), "baseSeconds": 0}],
         [{**_line(), "name": ""}],
         [_line(perSignal=0)],
+        [{**_line(), "name": "a\u0000b"}],
     ],
 )
 async def test_limits(client: httpx.AsyncClient, lines: list[dict[str, Any]]) -> None:
     assert (await client.put("/api/lines", json=_body(0, *lines))).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_huge_revision_is_rejected(client: httpx.AsyncClient) -> None:
+    assert (await client.put("/api/lines", json=_body(2**40))).status_code == 422
 
 
 @pytest.mark.asyncio

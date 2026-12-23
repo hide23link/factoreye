@@ -17,6 +17,7 @@ import pytest
 import pytest_asyncio
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.models import (
@@ -41,6 +42,21 @@ from app.migrate_saas_to_oss import (
     export_workspace,
     import_bundle,
 )
+
+# ライン 1 本の定義（取り込みで形を確かめるので、正しい形にする）
+_LINES = {
+    "lines": [
+        {
+            "id": "l1",
+            "name": "組立",
+            "baseSeconds": 10,
+            "stages": [
+                {"id": "g1", "name": "加工", "stations": [{"id": "s1", "name": "1号機"}]}
+            ],
+        }
+    ],
+    "shifts": [],
+}
 
 
 @pytest_asyncio.fixture
@@ -127,7 +143,7 @@ async def saas_data(alembic_table: None) -> AsyncGenerator[dict[str, UUID], None
                 url="https://example.com/hook",
             )
         )
-        session.add(LineConfig(workspace_id=ws_a.id, definition={"lines": [{"id": "l1"}]}))
+        session.add(LineConfig(workspace_id=ws_a.id, definition=_LINES))
         session.add(
             NotificationSettings(
                 workspace_id=ws_a.id,
@@ -315,6 +331,23 @@ async def test_import_into_target_with_line_config(
     else:
         await import_bundle(engine, out)
         assert await _count("SELECT COUNT(*) FROM line_configs WHERE workspace_id IS NULL") == 1
+
+
+@pytest.mark.asyncio
+async def test_import_rejects_broken_line_definition(
+    tmp_path: Path, saas_data: dict[str, UUID]
+) -> None:
+    async with AsyncSession(engine) as session:
+        row = (await session.exec(select(LineConfig))).one()
+        row.definition = {"lines": [{"id": "l1"}]}
+        session.add(row)
+        await session.commit()
+    out = tmp_path / "a.jsonl.gz"
+    await export_workspace(engine, saas_data["ws_a"], out)
+    await _remove_workspace_a(saas_data["ws_a"])
+
+    with pytest.raises(MigrationError, match="line_configs"):
+        await import_bundle(engine, out)
 
 
 @pytest.mark.asyncio

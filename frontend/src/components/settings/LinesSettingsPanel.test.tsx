@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { act } from "@testing-library/react";
 
 import { renderWithQueryClient, screen } from "../../test/test-utils";
+import { resetAccountScopedState } from "../../lib/account-reset";
 import { useLineDialogStore } from "../../store/useLineDialogStore";
 import type { LineConfig } from "../../types";
 import { LineSettingsHost } from "../line/LineSettingsHost";
@@ -39,6 +41,15 @@ describe("設定 › ライン", () => {
     await user.click(screen.getByRole("button", { name: "保存" }));
     expect(api.saveLineConfig).toHaveBeenCalledWith(expect.objectContaining({ revision: 0 }));
     expect(await screen.findByText(/工程 2・号機 2/)).toBeInTheDocument();
+  });
+
+  it("アカウントが替わったら、窓を閉じる（下書きを持ち越さない）", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "ラインを作る" }));
+    expect(await screen.findByRole("dialog")).toHaveFocus();
+    act(() => resetAccountScopedState());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("ほかの画面が先に保存していたら、閉じずに知らせる", async () => {
