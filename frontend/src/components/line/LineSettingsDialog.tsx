@@ -5,7 +5,7 @@
  * 【誰が使うか】LineSettingsHost。【引数（props）】target = 開いたときに選ぶラインなど（store/useLineDialogStore.ts）。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useLineConfig, useSensors } from "../../hooks/queries";
 import { saveLineConfig } from "../../lib/api";
@@ -41,10 +41,13 @@ export function LineSettingsDialog({ target }: { target: LineDialogTarget }) {
 }
 
 function Frame({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // 開いたら窓にフォーカスを移す（Esc が効き、Tab が後ろの画面ではなく窓の中から始まる）
+  useEffect(() => dialogRef.current?.focus(), []);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 sm:p-4">
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- ダイアログの Esc は、中の入力欄から伝わるキー入力をここで受ける */}
-      <div role="dialog" aria-modal="true" aria-label="ラインの設定" onKeyDown={(e) => e.key === "Escape" && onClose()} className="flex h-full w-full max-w-4xl flex-col overflow-hidden bg-white shadow-xl sm:h-[min(720px,92vh)] sm:rounded-lg">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="ラインの設定" onKeyDown={(e) => e.key === "Escape" && onClose()} className="flex h-full w-full max-w-4xl flex-col overflow-hidden bg-white shadow-xl sm:h-[min(720px,92vh)] sm:rounded-lg">
         {children}
       </div>
     </div>
@@ -58,6 +61,9 @@ function startDraft(config: LineConfig, target: LineDialogTarget): { lines: Line
   const added = newLine(`ライン${lines.length + 1}`);
   return { lines: [...lines, added], selected: added.id };
 }
+
+/** 選んでいるラインが、一覧の隠れた所にあれば見える所まで送る（スマホは一覧が低い） */
+const showSelected = (element: HTMLButtonElement | null) => element?.scrollIntoView?.({ block: "nearest" });
 
 function Editor({ config, target }: { config: LineConfig; target: LineDialogTarget }) {
   // 開いた時点の内容と番号を持ち続ける（途中の取り直しで、下書きを失わないように）
@@ -137,7 +143,7 @@ function Editor({ config, target }: { config: LineConfig; target: LineDialogTarg
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav aria-label="ライン" className="flex max-h-32 shrink-0 flex-wrap content-start gap-1 overflow-auto border-b border-gray-200 p-2 sm:max-h-none sm:w-52 sm:flex-col sm:flex-nowrap sm:border-b-0 sm:border-r">
           {lines.map((l) => (
-            <button key={l.id} type="button" aria-current={l.id === selectedId} onClick={() => setSelected(l.id)} className={`${BUTTON} max-w-full shrink-0 break-words text-left ${l.id === selectedId ? "border-blue-600 bg-blue-50 font-semibold text-blue-700" : ""}`}>
+            <button key={l.id} ref={l.id === selectedId ? showSelected : undefined} type="button" aria-current={l.id === selectedId} onClick={() => setSelected(l.id)} className={`${BUTTON} max-w-full shrink-0 break-words text-left ${l.id === selectedId ? "border-blue-600 bg-blue-50 font-semibold text-blue-700" : ""}`}>
               {l.name || "（名前なし）"}
             </button>
           ))}
@@ -219,16 +225,19 @@ function LineFields({ line, onChange }: { line: Line; onChange: (line: Line) => 
         {number("停止とみなす秒数", line.stopSeconds, 5, 86400, required("stopSeconds", true))}
         {number("通信なしとみなす秒数（0 は判定しない）", line.offlineSeconds, 0, 3600, (v) => v !== null && set({ offlineSeconds: v > 0 ? Math.max(15, Math.round(v)) : 0 }))}
         {number("1直の目標（個）", line.shiftTarget, 1, 10_000_000, (v) => set({ shiftTarget: v === null ? null : Math.round(v) }), true)}
-        <Field label="出口の工程">
-          <select aria-label="出口の工程" className={INPUT} value={line.outputStageId ?? ""} onChange={(e) => set({ outputStageId: e.target.value || null })}>
-            <option value="">自動（最後の計測工程）</option>
-            {line.stages.map((stage, i) => (
-              <option key={stage.id} value={stage.id}>
-                {i + 1}. {stage.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {/* 選択肢の文が長いので、2 列の幅では横いっぱいに使う（切れないように） */}
+        <div className="min-w-0 min-[360px]:col-span-2 md:col-span-1">
+          <Field label="出口の工程">
+            <select aria-label="出口の工程" className={INPUT} value={line.outputStageId ?? ""} onChange={(e) => set({ outputStageId: e.target.value || null })}>
+              <option value="">自動（最後の計測工程）</option>
+              {line.stages.map((stage, i) => (
+                <option key={stage.id} value={stage.id}>
+                  {i + 1}. {stage.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
       </div>
       <p className="mt-1 text-xs text-gray-500">{stopText(line)}</p>
       {line.stages.map((stage, i) => (
@@ -284,7 +293,7 @@ function StageFields({ number, stage, first, last, onChange, onMove, onRemove }:
         <StationFields
           key={station.id}
           station={station}
-          sensors={sensors ?? []}
+          sensors={sensors}
           onChange={(next) => set(stage.stations.map((s) => (s.id === next.id ? next : s)))}
           onMove={(delta) => set(moved(stage.stations, j, delta))}
           first={j === 0}
@@ -301,7 +310,8 @@ function StageFields({ number, stage, first, last, onChange, onMove, onRemove }:
 
 interface StationProps {
   station: LineStation;
-  sensors: Sensor[];
+  /** 読み込み中は undefined */
+  sensors: Sensor[] | undefined;
   first: boolean;
   last: boolean;
   onChange: (station: LineStation) => void;
@@ -315,8 +325,8 @@ function StationFields({ station, sensors, first, last, onChange, onMove, onRemo
     <Field label={label}>
       <select aria-label={label} className={INPUT} value={value ?? ""} onChange={(e) => commit(e.target.value || null)}>
         <option value="">なし</option>
-        {value !== null && !sensors.some((s) => s.id === value) && <option value={value}>未設定（削除されたセンサー）</option>}
-        {sensors.map((sensor) => (
+        {value !== null && !sensors?.some((s) => s.id === value) && <option value={value}>{sensors ? "未設定（削除されたセンサー）" : "読み込み中..."}</option>}
+        {sensors?.map((sensor) => (
           <option key={sensor.id} value={sensor.id}>
             {sensor.name}（{sensor.unit}）
           </option>

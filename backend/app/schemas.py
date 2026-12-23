@@ -566,9 +566,11 @@ MAX_STATIONS_PER_STAGE = 8
 MAX_ITEMS_PER_STATION = 8
 MAX_SHIFTS = 4
 
+# NUL 文字は PostgreSQL の JSON に保存できない（保存で 500 になる）ので、入力で断る
+_NO_NUL = r"^[^\x00]*$"
 # 画面が作る ID（ウィジェットの設定がラインを指すのに使う）
-LineKey = Annotated[str, Field(min_length=1, max_length=36)]
-ShortName = Annotated[str, Field(min_length=1, max_length=40)]
+LineKey = Annotated[str, Field(min_length=1, max_length=36, pattern=_NO_NUL)]
+ShortName = Annotated[str, Field(min_length=1, max_length=40, pattern=_NO_NUL)]
 # 時刻 "HH:MM"
 ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 # 秒数（基準の間隔など）。0 より大きく 1 日まで
@@ -583,7 +585,7 @@ class LineItem(CamelModel):
     name: ShortName
     sensor_id: UUID | None = None
     # 異常コードの名前（例: "1=過負荷, 2=扉が開"）
-    codes: str = Field(default="", max_length=500)
+    codes: str = Field(default="", max_length=500, pattern=_NO_NUL)
 
 
 class LineStation(CamelModel):
@@ -628,7 +630,7 @@ class BreakTime(CamelModel):
 class Shift(CamelModel):
     """直（画面はまだ無い。形だけ先に決めておく）。終了が開始より前なら日をまたぐ。"""
 
-    name: str = Field(min_length=1, max_length=12)
+    name: str = Field(min_length=1, max_length=12, pattern=_NO_NUL)
     start: ClockTime
     end: ClockTime
     breaks: list[BreakTime] = Field(default_factory=list, max_length=8)
@@ -668,4 +670,5 @@ class LineConfigUpdate(CamelModel):
     """保存の入力。revision は、編集を始めたときに読んだ値。"""
 
     definition: LineDocument
-    revision: int = Field(ge=0)
+    # 上限は、DB の整数（32 ビット）に収まる値（保存すると 1 増える）
+    revision: int = Field(ge=0, le=2_000_000_000)

@@ -15,7 +15,7 @@
 workspace_id が NULL の全データ（self-hosted には複数ワークスペースという概念が無いため）。
 
 移すもの: センサー・測定値・アラーム・ダッシュボード（削除済みを除く）・ウィジェット・
-ウィジェット設定・Webhook 購読。
+ウィジェット設定・ラインの定義・Webhook 購読。
 通知設定は --with-notifications を付けたときだけ移す（移行先の id=1 を上書き）。
 移さないもの: ユーザー・リフレッシュトークン・ワークスペース（self-hosted は認証なし）。
 
@@ -47,6 +47,7 @@ from sqlmodel import SQLModel
 
 # テーブル定義（SQLModel.metadata）を登録するため。CLI は単独で起動されるので、ここで読み込む
 import app.db.models  # noqa: F401
+from app.schemas import LineDocument
 
 # 書き出しファイルの識別子と版。取り込み側は、この2つが一致しないファイルを拒否する。
 # 形式を変えたら VERSION を上げる（版 1 は未リリースのため、互換性は持たない）
@@ -318,12 +319,15 @@ def _prepare_row(
     - 型を戻す（_decode）
     - SaaS のワークスペース列（workspace_id）は NULL にする
       （OSS には、ワークスペースの概念がないため）
+    - ラインの定義は形を確かめる（壊れたまま入れると、画面で読めなくなる）
     - 通知設定は、--with-notifications のときだけ id=1 の行として入れる
       （それ以外は None を返し、読み飛ばす）
     """
     row = {k: _decode(table, k, v) for k, v in raw.items()}
     if name in _WORKSPACE_SCOPED and "workspace_id" in row:
         row["workspace_id"] = None
+    if name == "line_configs":
+        LineDocument.model_validate(row.get("definition"))  # 違えば ValueError
     if name == "notification_settings":
         if not with_notifications:
             return None
@@ -380,12 +384,13 @@ async def import_bundle(
         raise MigrationError(f"書き出しファイルが見つかりません: {in_path}")
     with gzip.open(in_path, "rt", encoding="utf-8") as f:
         header = _parse_line(_read_line(f))
-        if (
-            not isinstance(header, dict)
-            or header.get("format") != FORMAT
-            or header.get("version") != VERSION
-        ):
+        if not isinstance(header, dict) or header.get("format") != FORMAT:
             raise MigrationError("書き出しファイルの形式が違います")
+        if header.get("version") != VERSION:
+            raise MigrationError(
+                f"書き出しファイルの形式が違います（ファイルの版: {header.get('version')}、"
+                f"このサーバーの版: {VERSION}）。両方を同じ版にそろえて、書き出し直してください"
+            )
 
         try:
             async with engine.begin() as conn:
