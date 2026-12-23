@@ -5,17 +5,16 @@
  *
  * 【誰が使うか】同じフォルダの 4 つの部品。children には、読み込めたラインと測定値の結果を渡す。
  */
-import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { useLineConfig, useSensors } from "../../hooks/queries";
+import { useLineConfig } from "../../hooks/queries";
 import { useLineData, type LineData } from "../../hooks/useLineData";
-import { lineFromMonitor } from "../../lib/line-definition";
 import { useLineDialogStore } from "../../store/useLineDialogStore";
 import { useUiStore } from "../../store/useUiStore";
-import type { DashboardDetail, Line, Widget } from "../../types";
+import type { Line, Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
-import { BUTTON, SELECT, SHELL } from "./line-style";
+import { BUTTON, SHELL } from "./line-style";
+import { LineSelect } from "./LineSelect";
 import { useViewSetting } from "./useViewSetting";
 
 interface Props {
@@ -32,8 +31,6 @@ export function LinePart({ widget, ...rest }: Props) {
   const [lineId, setLineId] = useViewSetting(widget, "lineId");
   const open = useLineDialogStore((s) => s.open);
   const kiosk = useUiStore((s) => s.kiosk);
-  const queryClient = useQueryClient();
-  const { data: sensors } = useSensors();
 
   if (!config) {
     return isError ? <ErrorNotice message="ラインの定義を取得できませんでした。" onRetry={() => void refetch()} /> : <p className="text-sm text-gray-500">読み込み中...</p>;
@@ -42,16 +39,11 @@ export function LinePart({ widget, ...rest }: Props) {
   const line = lineId ? lines.find((l) => l.id === lineId) : lines[0];
 
   if (lines.length === 0) {
-    const create = () => {
-      const old = queryClient.getQueryData<DashboardDetail>(["dashboard", widget.dashboardId])?.widgets.find((w) => w.type === "LineMonitor" && (w.config.sensorIds?.length ?? 0) > 0);
-      const seed = old ? lineFromMonitor(old, (id) => sensors?.find((s) => s.id === id)?.name) : null;
-      open({ create: true, seed });
-    };
     return (
       <div className={`${SHELL} items-center justify-center text-center`}>
         <p className="text-sm">ラインがまだありません。工程と号機を登録すると表示できます。</p>
         {!kiosk && (
-          <button type="button" className={`${BUTTON} !px-4 !py-2 !text-sm`} onClick={create}>
+          <button type="button" className={`${BUTTON} !px-4 !py-2 !text-sm`} onClick={() => open({ create: true })}>
             ラインを作る
           </button>
         )}
@@ -60,14 +52,13 @@ export function LinePart({ widget, ...rest }: Props) {
   }
 
   const selector = (
-    <select aria-label="表示するライン" className={`${SELECT} flex-[1_1_8rem]`} value={line?.id ?? ""} onChange={(e) => setLineId(e.target.value)}>
-      {!line && <option value="">（削除されたライン）</option>}
-      {lines.map((l) => (
-        <option key={l.id} value={l.id}>
-          {l.name}
-        </option>
-      ))}
-    </select>
+    <LineSelect
+      label="表示するライン"
+      className="flex-[1_1_6rem] font-bold"
+      value={line?.id ?? ""}
+      options={[...(line ? [] : [{ value: "", label: "（削除されたライン）" }]), ...lines.map((l) => ({ value: l.id, label: l.name }))]}
+      onChange={setLineId}
+    />
   );
   if (!line) {
     return (
@@ -83,17 +74,17 @@ export function LinePart({ widget, ...rest }: Props) {
 function LineBody({ line, selector, onSettings, spanMs = 0, controls, children }: Omit<Props, "widget"> & { line: Line; selector: ReactNode; onSettings: (() => void) | null }) {
   const data = useLineData(line, typeof spanMs === "function" ? spanMs(line) : spanMs);
   return (
-    <div className={SHELL}>
+    <div className={`${SHELL} overflow-auto`}>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
         {selector ?? (
-          <p className="min-w-0 flex-[1_1_8rem] break-words text-sm font-bold" title={line.name}>
+          <p className="min-w-0 flex-[1_1_6rem] break-words text-sm font-bold" title={line.name}>
             {line.name}
           </p>
         )}
         {controls?.(line, data)}
         {onSettings && (
           <button type="button" className={BUTTON} onClick={onSettings} aria-label="ラインの設定" title="ラインの設定">
-            ⚙ 設定
+            ⚙
           </button>
         )}
       </div>

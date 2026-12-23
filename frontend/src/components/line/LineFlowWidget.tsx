@@ -18,8 +18,11 @@ export function LineFlowWidget({ widget }: { widget: Widget }) {
 
 /** この幅より狭いと、上から下へ並べる（px） */
 const VERTICAL = 420;
-/** 表示の詰め方: 0 = そのまま、1 = 号機の間隔と生産数を消す、2 = 工程名も消して 1 行にする */
-const DENSEST = 2;
+/**
+ * 表示の詰め方。入りきる最初のものを使う。
+ * 0 = そのまま、1 = 名前と状態を 1 行にする、2 = 工程名を消して全部を続けて書く、3 = 間隔と生産数を消す（最後の手段）
+ */
+const DENSEST = 3;
 
 function useFit(count: number) {
   const ref = useRef<HTMLDivElement>(null);
@@ -47,8 +50,8 @@ function Flow({ line, data }: { line: Line; data: LineData }) {
                 {vertical ? "↓" : "→"}
               </span>
             )}
-            <div className={`flex min-w-0 flex-col justify-center gap-1 ${vertical ? "w-full max-w-xs" : `max-w-60 ${level === DENSEST ? "flex-[1_1_7rem]" : "flex-[1_1_8rem]"}`}`}>
-              {level < DENSEST && (
+            <div className={`flex min-w-0 flex-col justify-center gap-1 ${vertical ? "w-full max-w-xs" : `max-w-60 ${level >= 2 ? "flex-[1_1_7rem]" : "flex-[1_1_8rem]"}`}`}>
+              {level < 2 && (
                 <h3 className="break-words text-center text-xs font-bold text-[#4a5d85]">
                   {stage.name}
                   {stage.id === data.summary.stage?.id && <span className="ml-1 rounded bg-[#10346e] px-1 text-[10px] text-[#fff]">出口</span>}
@@ -73,17 +76,18 @@ function Station({ view, level, dayStart }: { view: StationView; level: number; 
   const count = passedSince(signals.passes, dayStart) * station.perSignal;
   // 通信なしの号機の値は「—」
   const values = state === "offline" ? "—" : `${estimated && interval !== null ? "約" : ""}${formatSeconds(interval)} / ${count.toLocaleString("ja-JP")}個`;
+  const inline = level >= 2;
   return (
     <div
-      className={`min-w-0 rounded-lg border-2 px-1.5 ${level === DENSEST ? "flex flex-wrap items-center gap-x-1.5 text-[11px]" : "py-0.5"} ${state === "none" ? "border-dashed" : ""}`}
+      className={`min-w-0 rounded-lg border-2 px-1.5 [overflow-wrap:anywhere] ${level === 0 ? "py-0.5" : "flex flex-wrap items-baseline gap-x-1.5"} ${inline ? "text-[11px]" : ""} ${state === "none" ? "border-dashed" : ""}`}
       style={{ borderColor: color, background: `color-mix(in srgb, ${color} 7%, #fff)` }}
       title={station.name}
     >
-      <p className="break-words text-sm font-bold leading-tight">{station.name}</p>
-      <p className="whitespace-nowrap text-sm font-extrabold leading-tight" style={{ color }}>
+      <p className={`font-bold leading-tight ${inline ? "" : "text-sm"}`}>{station.name}</p>
+      <p className={`whitespace-nowrap font-extrabold leading-tight ${inline ? "" : "text-sm"}`} style={{ color }}>
         {PART_MARK[state]} {PART_LABEL[state]}
       </p>
-      {level === 0 && state !== "none" && state !== "unset" && <p className="text-xs tabular-nums leading-tight text-[#4a5d85]">{values}</p>}
+      {level < DENSEST && state !== "none" && state !== "unset" && <p className={`tabular-nums leading-tight text-[#4a5d85] ${inline ? "" : "w-full text-xs"}`}>{values}</p>}
     </div>
   );
 }

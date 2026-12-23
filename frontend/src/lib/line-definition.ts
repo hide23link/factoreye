@@ -5,6 +5,7 @@
  * 【誰が使うか】components/line/LineSettingsDialog.tsx と、ラインの部品。
  */
 import type { Line, LineStage, LineStation, Widget } from "../types";
+import { DEFAULT_OFFLINE_SECONDS, DEFAULT_STOP_SECONDS } from "./line-monitor";
 
 export const MAX_LINES = 20;
 export const MAX_STAGES = 20;
@@ -77,26 +78,42 @@ export const sensorIdsOf = (line: Line): string[] => [...new Set(stationsOf(line
 
 /**
  * 今の「ラインモニター」部品の設定を、ラインの定義にする（流れる順の地点が、そのまま工程になる）。
- * センサーが設定されていなければ null。
+ * 削除されたセンサーは外す。間隔のセンサーが 1 つも残らなければ null。
  */
-export function lineFromMonitor(widget: Widget, sensorName: (id: string) => string | undefined): Line | null {
+export function lineFromMonitor(widget: Widget, sensorName: (id: string) => string | undefined, name = "生産ライン1"): Line | null {
   const { config } = widget;
-  const cycles = config.sensorIds ?? [];
-  if (cycles.length === 0) return null;
-  const line = newLine(config.title?.trim() || "生産ライン1");
-  line.stages = cycles.slice(0, 2).map((cycle, i) => {
-    const name = (config.seriesNames?.[cycle]?.trim() || sensorName(cycle) || `工程${i + 1}`).slice(0, 40);
-    const stage = newStage(name);
-    stage.stations[0] = { ...stage.stations[0], cycleSensorId: cycle, countSensorId: config.countSensorIds?.[i] ?? null };
+  const known = (id: string | undefined) => (id !== undefined && sensorName(id) !== undefined ? id : null);
+  const points = (config.sensorIds ?? [])
+    .slice(0, 2)
+    .map((cycle, i) => ({ cycle, count: known(config.countSensorIds?.[i]) }))
+    .filter((point) => known(point.cycle) !== null);
+  if (points.length === 0) return null;
+  const line = newLine((config.title?.trim() || name).slice(0, 40));
+  line.stages = points.map(({ cycle, count }, i) => {
+    const stage = newStage((config.seriesNames?.[cycle]?.trim() || sensorName(cycle) || `工程${i + 1}`).slice(0, 40));
+    stage.stations[0] = { ...stage.stations[0], cycleSensorId: cycle, countSensorId: count };
     return stage;
   });
   return {
     ...line,
     baseSeconds: config.lineBaseSeconds ?? line.baseSeconds,
-    stopSeconds: Math.max(5, Math.round(config.lineStopSeconds ?? 25)),
-    offlineSeconds: Math.round(config.lineOfflineSeconds ?? line.offlineSeconds),
+    stopSeconds: Math.max(5, Math.round(config.lineStopSeconds ?? DEFAULT_STOP_SECONDS)),
+    offlineSeconds: Math.round(config.lineOfflineSeconds ?? DEFAULT_OFFLINE_SECONDS),
     shiftTarget: config.lineTargetCount ?? null,
   };
+}
+
+/** 置いてある「ラインモニター」を、ラインの定義にする。同じセンサーの組は 1 本にする（ラインの上限まで） */
+export function linesFromMonitors(widgets: readonly Widget[], sensorName: (id: string) => string | undefined): Line[] {
+  const found = new Map<string, Line>();
+  for (const widget of widgets) {
+    if (widget.type !== "LineMonitor" || found.size >= MAX_LINES) continue;
+    const line = lineFromMonitor(widget, sensorName, `生産ライン${found.size + 1}`);
+    if (!line) continue;
+    const key = stationsOf(line).map((s) => `${s.cycleSensorId}/${s.countSensorId}`).join(",");
+    if (!found.has(key)) found.set(key, line);
+  }
+  return [...found.values()];
 }
 
 /** 保存する前の確認。問題があれば、直す場所が分かる文を返す */

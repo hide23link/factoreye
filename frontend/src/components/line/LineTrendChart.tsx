@@ -113,7 +113,7 @@ export function LineTrendChart({ line, data, views, over, spanMs }: Props) {
   const stepName = step >= 60 ? `${step / 60}分` : `${step}秒`;
 
   return (
-    <div ref={ref} className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-[#9cc0ea] bg-[#fff]">
+    <div ref={ref} className="relative min-h-[7.5rem] flex-1 overflow-hidden rounded-lg border border-[#9cc0ea] bg-[#fff]">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="absolute inset-0 h-full w-full cursor-crosshair touch-pan-y tabular-nums"

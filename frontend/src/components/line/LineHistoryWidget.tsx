@@ -13,7 +13,8 @@ import { placeName } from "../../lib/line-definition";
 import type { HistoryRow } from "../../lib/line-state";
 import { formatChartTime } from "../../lib/time";
 import type { Widget } from "../../types";
-import { BOX, SELECT } from "./line-style";
+import { BOX } from "./line-style";
+import { LineSelect } from "./LineSelect";
 import { LinePart } from "./LinePart";
 import { useViewSetting } from "./useViewSetting";
 
@@ -23,16 +24,13 @@ export function LineHistoryWidget({ widget }: { widget: Widget }) {
     <LinePart
       widget={widget}
       controls={(line) => (
-        <select aria-label="地点で絞る" className={`${SELECT} flex-[1_1_7rem]`} value={stationId ?? ""} onChange={(e) => setStationId(e.target.value || undefined)}>
-          <option value="">すべての地点</option>
-          {line.stages.flatMap((stage) =>
-            stage.stations.map((station) => (
-              <option key={station.id} value={station.id}>
-                {placeName(stage, station)}
-              </option>
-            )),
-          )}
-        </select>
+        <LineSelect
+          label="地点で絞る"
+          className="flex-[1_1_5rem]"
+          value={stationId ?? ""}
+          options={[{ value: "", label: "すべての地点" }, ...line.stages.flatMap((stage) => stage.stations.map((station) => ({ value: station.id, label: placeName(stage, station) })))]}
+          onChange={(id) => setStationId(id || undefined)}
+        />
       )}
     >
       {(_line, data) => <History data={data} stationId={stationId} />}
@@ -42,11 +40,14 @@ export function LineHistoryWidget({ widget }: { widget: Widget }) {
 
 /** この幅より狭いと、場所の列を内容の上に移す（px） */
 const WITH_PLACE = 420;
+/** この幅より狭いと、表にせず、1 件を縦に並べる（px） */
+const TABLE = 230;
 /** 部品の中でスクロールさせない画面（スマホ）で、最初に出す件数 */
 const PHONE_ROWS = 10;
 /** 一度に描く件数の上限 */
 const MAX_ROWS = 100;
 
+const EMPTY = "本日の停止・遅れはありません";
 const KIND = { stop: ["停止", "#c01d3b"], slow: ["注意", "#b45309"], offline: ["通信なし", "#64748b"] } as const;
 
 function History({ data, stationId }: { data: LineData; stationId: string | undefined }) {
@@ -58,8 +59,18 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
   const shown = rows.slice(0, phone && !all ? PHONE_ROWS : MAX_ROWS);
   const withPlace = width === 0 || width >= WITH_PLACE;
 
+  const narrow = width > 0 && width < TABLE;
+
   return (
     <div ref={ref} className={`min-h-0 flex-1 overflow-auto ${BOX}`}>
+      {narrow ? (
+        <ul className="text-xs tabular-nums">
+          {shown.map((row) => (
+            <Item key={`${row.stationId}-${row.kind}-${row.time}`} row={row} />
+          ))}
+          {rows.length === 0 && <li className="px-1.5 py-2 text-[#4a5d85]">{EMPTY}</li>}
+        </ul>
+      ) : (
       <table className="w-full text-xs tabular-nums">
         <thead>
           <tr className="bg-[#ddecfd] text-left">
@@ -76,12 +87,13 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
           {rows.length === 0 && (
             <tr>
               <td colSpan={4} className="px-1.5 py-2 text-[#4a5d85]">
-                本日の停止・遅れはありません
+                {EMPTY}
               </td>
             </tr>
           )}
         </tbody>
       </table>
+      )}
       {phone && !all && rows.length > PHONE_ROWS && (
         <button type="button" className="w-full py-2 text-xs font-semibold text-[#1668d6]" onClick={() => setAll(true)}>
           もっと見る（全 {rows.length} 件）
@@ -91,8 +103,23 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
   );
 }
 
+const stateWord = (row: HistoryRow) => (row.ongoing && row.kind === "stop" ? "停止中" : KIND[row.kind][0]);
+
+function Item({ row }: { row: HistoryRow }) {
+  return (
+    <li className="border-b border-[#cfe0f5] px-1.5 py-1 [overflow-wrap:anywhere]">
+      <span className="flex flex-wrap justify-between gap-x-2 font-bold">
+        <span>{formatChartTime(row.time, false)}</span>
+        <span style={{ color: KIND[row.kind][1] }}>{stateWord(row)}</span>
+      </span>
+      <span className="block text-[11px] text-[#4a5d85]">{row.place}</span>
+      {row.text}
+    </li>
+  );
+}
+
 function Row({ row, withPlace }: { row: HistoryRow; withPlace: boolean }) {
-  const [word, color] = KIND[row.kind];
+  const color = KIND[row.kind][1];
   return (
     <tr className="border-b border-[#cfe0f5] align-top">
       <td className="whitespace-nowrap px-1.5 py-1 font-bold">{formatChartTime(row.time, false)}</td>
@@ -102,7 +129,7 @@ function Row({ row, withPlace }: { row: HistoryRow; withPlace: boolean }) {
         {row.text}
       </td>
       <td className="whitespace-nowrap px-1.5 py-1 font-bold" style={{ color }}>
-        {row.ongoing && row.kind === "stop" ? "停止中" : word}
+        {stateWord(row)}
       </td>
     </tr>
   );

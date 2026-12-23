@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { useLineConfig, useSensors } from "../../hooks/queries";
+import { useOldMonitorLines } from "../../hooks/useOldMonitorLines";
 import { saveLineConfig } from "../../lib/api";
 import { describeActionError, errorStatus } from "../../lib/errors";
 import { MAX_LINES, MAX_STAGES, MAX_STATIONS, copyLine, formatDuration, lineProblem, moved, newLine, newStage, newStation, placeName, stopLimit } from "../../lib/line-definition";
@@ -22,7 +23,9 @@ const BUTTON = "min-h-10 rounded-md border border-gray-300 px-2.5 py-1 text-sm h
 export function LineSettingsDialog({ target }: { target: LineDialogTarget }) {
   const { data: config, isError, refetch } = useLineConfig();
   const close = useLineDialogStore((s) => s.close);
-  if (!config) {
+  // ラインがまだ無いときは、今の「ラインモニター」の設定を読み替えて、初めの入力にする
+  const seeds = useOldMonitorLines(Boolean(target.create && config && config.definition.lines.length === 0));
+  if (!config || !seeds) {
     return (
       <Frame onClose={close}>
         <div className="p-4 text-sm">
@@ -37,7 +40,7 @@ export function LineSettingsDialog({ target }: { target: LineDialogTarget }) {
       </Frame>
     );
   }
-  return <Editor config={config} target={target} />;
+  return <Editor config={config} target={target} seeds={seeds} />;
 }
 
 function Frame({ children, onClose }: { children: ReactNode; onClose: () => void }) {
@@ -51,18 +54,18 @@ function Frame({ children, onClose }: { children: ReactNode; onClose: () => void
   );
 }
 
-/** 開いたときの下書き。ラインが無ければ、今の「ラインモニター」の設定（あれば）か空の 1 本から始める */
-function startDraft(config: LineConfig, target: LineDialogTarget): { lines: Line[]; selected: string | undefined } {
+/** 開いたときの下書き。「作る」で開いたときは、読み替えたライン（あれば）か、空の 1 本を足して選ぶ */
+function startDraft(config: LineConfig, target: LineDialogTarget, seeds: Line[]): { lines: Line[]; selected: string | undefined } {
   const lines = config.definition.lines;
   if (!target.create || lines.length >= MAX_LINES) return { lines, selected: target.lineId ?? lines[0]?.id };
-  const added = target.seed ?? newLine(`ライン${lines.length + 1}`);
-  return { lines: [...lines, added], selected: added.id };
+  const added = seeds.length > 0 ? seeds : [newLine(`ライン${lines.length + 1}`)];
+  return { lines: [...lines, ...added], selected: added[0].id };
 }
 
-function Editor({ config, target }: { config: LineConfig; target: LineDialogTarget }) {
+function Editor({ config, target, seeds }: { config: LineConfig; target: LineDialogTarget; seeds: Line[] }) {
   // 開いた時点の内容と番号を持ち続ける（途中の取り直しで、下書きを失わないように）
   const [base, setBase] = useState(config);
-  const [initial] = useState(() => startDraft(config, target));
+  const [initial] = useState(() => startDraft(config, target, seeds));
   const [lines, setLines] = useState(initial.lines);
   const [selectedId, setSelected] = useState(initial.selected);
   const [message, setMessage] = useState<string | null>(null);

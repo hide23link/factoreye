@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+
+import type { Line } from "../types";
+import { toSignals, type Sample } from "./line-data";
+import { newLine, newStation } from "./line-definition";
+import { judgeStation, passedSince, summarizeLine, type StationView } from "./line-state";
+
+const NOW = 10_000_000;
+/** 5 秒ごとの受信。agoSeconds 秒前で終わる */
+const samples = (value: number, agoSeconds = 0): Sample[] =>
+  Array.from({ length: 60 }, (_, i) => ({ time: NOW - (agoSeconds + (59 - i) * 5) * 1000, n: 1, sum: value, avg: value, max: value }));
+
+function judge(line: Line, count: Sample[] | null, cycle: Sample[] | null, perSignal = 1): StationView {
+  const station = { ...line.stages[0].stations[0], countSensorId: "c", cycleSensorId: "t", perSignal };
+  line.stages[0].stations = [station];
+  const signals = toSignals(count, cycle);
+  return judgeStation({ line, station, stage: line.stages[0], signals, missing: false, lastSeen: signals.receipts.at(-1) ?? null, lastCycleAt: null, dayStart: 0, now: NOW });
+}
+
+describe("号機とラインの状態", () => {
+  it("1 信号 4 個の号機で 10 回信号が来ると、生産数は 40", () => {
+    const line = newLine("a");
+    const view = judge(line, samples(1).slice(-10), null, 4);
+    expect(passedSince(view.signals.passes, 0)).toBe(10);
+    expect(summarizeLine(line, [view], 0).produced).toBe(40);
+  });
+
+  it("0 を送り続けていた機器が黙ると通信なし、0 が届いていれば停止", () => {
+    const idle = [...samples(1, 100), ...samples(0, 40).slice(-12)];
+    expect(judge(newLine("a"), idle, null).state).toBe("offline");
+    expect(judge(newLine("a"), [...samples(1, 100), ...samples(0).slice(-20)], null).state).toBe("stop");
+  });
+
+  it("並列の一部だけが止まっていれば、一部停止", () => {
+    const line = newLine("a");
+    const running = judge(line, samples(2), samples(10));
+    const stopped = { ...running, station: { ...newStation("2号機"), countSensorId: "x" }, state: "stop" as const, interval: null };
+    expect(summarizeLine(line, [running, stopped], 0).state).toBe("partial");
+  });
+});

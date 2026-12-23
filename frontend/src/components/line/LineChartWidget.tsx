@@ -7,8 +7,8 @@ import { isMeasured, placeName, stationsOf } from "../../lib/line-definition";
 import { OVER_COLORS, spanMsOf } from "../../lib/line-chart";
 import { startOfDay } from "../../hooks/useLineData";
 import type { Line, LineSpan, Widget } from "../../types";
-import { SELECT } from "./line-style";
 import { LinePart } from "./LinePart";
+import { LineSelect } from "./LineSelect";
 import { useViewSetting } from "./useViewSetting";
 import { LineTrendChart } from "./LineTrendChart";
 
@@ -43,35 +43,21 @@ export function LineChartWidget({ widget }: { widget: Widget }) {
         const others = choices(line).filter((c) => c.id !== target && !over.includes(c.id));
         return (
           <>
-            <select aria-label="見る対象" className={`${SELECT} flex-[1_1_7rem]`} value={target ?? ""} onChange={(e) => setStationId(e.target.value || undefined)}>
-              <option value="">出口</option>
-              {choices(line).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="期間" className={SELECT} value={span} onChange={(e) => setSpan(e.target.value as LineSpan)}>
-              {SPANS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
+            <LineSelect
+              label="見る対象"
+              className="flex-[1_1_7rem]"
+              value={target ?? ""}
+              options={[{ value: "", label: "出口" }, ...choices(line).map((c) => ({ value: c.id, label: c.name }))]}
+              onChange={(id) => setStationId(id || undefined)}
+            />
+            <LineSelect label="期間" value={span} options={SPANS} onChange={(value) => setSpan(value as LineSpan)} />
             {over.length < MAX_OVER && others.length > 0 && (
-              <select aria-label="重ねる項目" className={`${SELECT} w-24`} value="" onChange={(e) => setOverIds([...over, e.target.value])}>
-                <option value="">＋重ねる</option>
-                {others.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <LineSelect label="重ねる項目" value="" options={[{ value: "", label: "＋重ねる" }, ...others.map((c) => ({ value: c.id, label: c.name }))]} onChange={(id) => setOverIds([...over, id])} />
             )}
             {over.map((id, i) => {
               const name = choices(line).find((c) => c.id === id)?.name ?? "";
               return (
-                <button key={id} type="button" className="widget-no-drag max-w-full break-words rounded-full border bg-[#fff] px-2 py-0.5 text-xs" style={{ borderColor: OVER_COLORS[i], color: OVER_COLORS[i] }} aria-label={`${name}の重ね表示をやめる`} onClick={() => setOverIds(over.filter((o) => o !== id))}>
+                <button key={id} type="button" className="widget-no-drag max-w-full rounded-full [overflow-wrap:anywhere] border bg-[#fff] px-2 py-0.5 text-xs" style={{ borderColor: OVER_COLORS[i], color: OVER_COLORS[i] }} aria-label={`${name}の重ね表示をやめる`} onClick={() => setOverIds(over.filter((o) => o !== id))}>
                   {name} ×
                 </button>
               );

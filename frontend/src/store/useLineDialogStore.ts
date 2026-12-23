@@ -6,13 +6,9 @@
  */
 import { create } from "zustand";
 
-import type { Line } from "../types";
-
 export interface LineDialogTarget {
   /** 開いたときに選んでおくライン */
   lineId?: string;
-  /** ラインが 1 本もないときに、入力の初期値にするライン（今の「ラインモニター」の設定から作ったもの） */
-  seed?: Line | null;
   /** 開いたらすぐ、新しいラインを 1 本足す */
   create?: boolean;
 }
