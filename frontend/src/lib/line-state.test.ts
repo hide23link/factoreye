@@ -37,4 +37,18 @@ describe("号機とラインの状態", () => {
     const stopped = { ...running, station: { ...newStation("2号機"), countSensorId: "x" }, state: "stop" as const, interval: null };
     expect(summarizeLine(line, [running, stopped], 0).state).toBe("partial");
   });
+
+  it("並列の出口は、1 台の停止をラインの停止にせず、同じ時間を二重に数えない", () => {
+    const line = newLine("a");
+    const running = judge(line, samples(2), null);
+    const halted = (from: number, to: number) => ({ ...running, stops: [{ from, to }] });
+    expect(summarizeLine(line, [halted(0, 600_000), { ...running, stops: [] }], 0)).toMatchObject({ troubles: 0, lostSeconds: 0 });
+    expect(summarizeLine(line, [halted(0, 600_000), halted(300_000, 900_000)], 0)).toMatchObject({ troubles: 1, lostSeconds: 300 });
+  });
+
+  it("並列の号機がそろって遅いとき、失った時間は台数で割る", () => {
+    const line = newLine("a");
+    const view = { ...judge(line, samples(2), null), stops: [], slows: [{ from: 0, to: 600_000, max: 20, lost: 300 }] };
+    expect(summarizeLine(line, [view, view], 0)).toMatchObject({ troubles: 1, lostSeconds: 300 });
+  });
 });

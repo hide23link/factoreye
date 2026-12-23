@@ -65,7 +65,7 @@ export function LineTrendChart({ line, data, views, over, spanMs }: Props) {
       periodic: view.periodic,
       limit: view.limit,
       offlineSeconds: line.offlineSeconds,
-      from: view.signals.passes.find((p) => p.time >= from)?.time ?? (view.state === "stop" ? from : null),
+      from: view.signals.passes.find((p) => p.time >= from)?.time ?? (view.state === "stop" || view.state === "offline" ? from : null),
       confirmedAt: view.periodic && view.lastSeen !== null ? Math.min(now, view.lastSeen) : now,
       now,
     }),

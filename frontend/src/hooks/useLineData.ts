@@ -59,13 +59,16 @@ export function useLineData(line: Line, spanMs = 0): LineData {
     queries: requests.map(({ sensorId, chunk }) => ({
       queryKey: ["line-buckets", sensorId, chunk.from, width],
       queryFn: () => fetchSensorReadingsDownsampled(sensorId, new Date(chunk.from).toISOString(), new Date(chunk.to).toISOString(), CHUNK_BUCKETS),
-      staleTime: isSettled(chunk) ? Number.POSITIVE_INFINITY : 0,
-      refetchInterval: () => (refreshChoice === "off" || isSettled(chunk) ? (false as const) : REFETCH_MS),
+      staleTime: (query: { state: { dataUpdatedAt: number } }) => (isSettled(chunk, query.state.dataUpdatedAt) ? Number.POSITIVE_INFINITY : 0),
+      refetchInterval: (query: { state: { dataUpdatedAt: number; errorUpdatedAt: number } }) =>
+        refreshChoice === "off" || isSettled(chunk, query.state.dataUpdatedAt)
+          ? (false as const)
+          : untilNextFetch(Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt), Date.now()),
     })),
   });
 
   // 取り直していない間の経過は数えない（取得が古いだけで「停止」と出さないように）
-  const live = results.filter((r, i) => !isSettled(requests[i].chunk) && r.data);
+  const live = results.filter((r, i) => r.data && !isSettled(requests[i].chunk, r.dataUpdatedAt));
   const judgeAt = live.length > 0 ? Math.min(now, Math.min(...live.map((r) => r.dataUpdatedAt)) + REFETCH_MS) : now;
   const loading = !sensors || results.some((r) => !r.data && !r.isError);
   const failed = results.some((r) => r.isError && !r.data);
@@ -82,7 +85,20 @@ export function useLineData(line: Line, spanMs = 0): LineData {
   };
 }
 
-const isSettled = (chunk: Chunk) => chunk.to + SETTLE_MS < Date.now();
+/**
+ * 次に取り直すまでの時間。時計の 5 秒の区切りにそろえる。取得ごとに「受け取ってから 5 秒後」にすると、
+ * 時刻がばらけてまとめ API に入らなくなり、リクエストがセンサー数に比例して増える。
+ */
+export function untilNextFetch(fetchedAt: number, now: number): number {
+  const next = Math.ceil((fetchedAt + 1000) / REFETCH_MS) * REFETCH_MS;
+  return next > now ? next - now : REFETCH_MS;
+}
+
+/**
+ * その区切りの取得が終わったか。今の時刻ではなく取得した時刻で見る（タブが裏にある間に区切りが過ぎても、
+ * 途中までの結果を使い続けないように。欠けた分は「停止」に見える）。
+ */
+export const isSettled = (chunk: Chunk, fetchedAt: number) => fetchedAt > chunk.to + SETTLE_MS;
 
 function buildViews(
   line: Line,

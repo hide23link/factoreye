@@ -6,6 +6,7 @@
  * 停止は、通過のない時間が「停止とみなす秒数」と「基準の間隔の 2.5 倍」の長い方を超えたら。
  * 通信なしの考え方は line-monitor.ts と同じ（物が通らない間も送ってくる機器だけ判定できる）。
  * ラインの状態は出口の工程の号機で決め、並列の一部だけが止まっていれば「一部停止」。
+ * ラインの停止・遅れと失った時間も出口の工程で数え、並列は重ねて数えない（停止は全号機が止まった時間、遅れの時間は台数で割る）。
  *
  * 【誰が使うか】hooks/useLineData.ts と、ラインの部品。
  */
@@ -209,6 +210,34 @@ function lineState(outputs: readonly StationView[]): PartState {
   return (["slow", "fast", "ok"] as const).find((state) => known.some((v) => v.state === state)) ?? "waiting";
 }
 
+/** 重なる・接する範囲を 1 つにまとめる */
+function mergeRanges(ranges: readonly Range[]): Range[] {
+  const merged: Range[] = [];
+  for (const { from, to } of [...ranges].sort((a, b) => a.from - b.from)) {
+    const last = merged.at(-1);
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else merged.push({ from, to });
+  }
+  return merged;
+}
+
+const intersect = (a: readonly Range[], b: readonly Range[]) => excludeRanges(a, excludeRanges(a, b));
+
+/** 出口の停止・遅れ。並列の停止は、全号機が止まった（か通信なしの）時間だけ。全号機が通信なしの時間は入れない */
+function lineTroubles(outputs: readonly StationView[]): { troubles: number; lostSeconds: number } {
+  const views = outputs.filter((v) => v.state !== "unset");
+  if (views.length === 0) return { troubles: 0, lostSeconds: 0 };
+  const limit = Math.max(...views.map((v) => v.limit));
+  const down = views.map((v) => [...v.stops, ...v.offlineRanges]).reduce<Range[]>((all, next) => intersect(all, next), [{ from: 0, to: Number.MAX_SAFE_INTEGER }]);
+  const allOffline = views.map((v) => v.offlineRanges).reduce<Range[]>((all, next) => intersect(all, next), [{ from: 0, to: Number.MAX_SAFE_INTEGER }]);
+  const stops = views.length === 1 ? views[0].stops : mergeRanges(excludeRanges(down, allOffline)).filter((r) => r.to - r.from > limit * 1000);
+  const slows = views.flatMap((v) => v.slows);
+  return {
+    troubles: stops.length + (views.length === 1 ? slows.length : mergeRanges(slows).length),
+    lostSeconds: stops.reduce((s, r) => s + (r.to - r.from) / 1000, 0) + slows.reduce((s, r) => s + r.lost, 0) / views.length,
+  };
+}
+
 export function summarizeLine(line: Line, views: readonly StationView[], dayStart: number): LineSummary {
   const stage = outputStage(line);
   const outputs = views.filter((v) => v.stage.id === stage?.id && isMeasured(v.station));
@@ -225,8 +254,7 @@ export function summarizeLine(line: Line, views: readonly StationView[], dayStar
     base,
     speed: stopped ? 0 : interval === null ? null : (base / interval) * 100,
     produced: counted.length === 0 ? null : counted.reduce((sum, v) => sum + passedSince(v.signals.passes, dayStart) * v.station.perSignal, 0),
-    troubles: outputs.reduce((sum, v) => sum + v.stops.length + v.slows.length, 0),
-    lostSeconds: outputs.reduce((sum, v) => sum + v.stops.reduce((s, r) => s + (r.to - r.from) / 1000, 0) + v.slows.reduce((s, r) => s + r.lost, 0), 0),
+    ...lineTroubles(outputs),
   };
 }
 
