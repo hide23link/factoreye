@@ -261,6 +261,8 @@ export interface WidgetConfig {
   fillOpacity?: number;
   showPoints?: boolean;
   showGrid?: boolean;
+  // 縦軸を上下逆にする（上が小さい値）。間隔（秒）を「上が早い」で見るときに使う
+  yReverse?: boolean;
   showTooltip?: boolean;
   legendPosition?: "bottom" | "right" | "off";
   /** 複数センサー比較の下の凡例の表（最小・最大・平均）を出すか。未設定は出す */
