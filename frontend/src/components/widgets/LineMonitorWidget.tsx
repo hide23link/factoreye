@@ -3,7 +3,7 @@
  *
  * 設定（widget.config）: sensorIds = 間隔のセンサー（流れる順に最大 2 地点）、countSensorIds = 通過数のセンサー（同じ順）、
  * lineBaseSeconds = 基準の間隔（空なら表示中の中央値）、lineStopSeconds、lineWindowMinutes。
- * 上の数字は、いちばん後ろ（下流）の地点を使う。
+ * 上の状態と今の間隔は、いちばん後ろ（下流）の地点の直近 3 個の中央値を使う（1 個だけの乱れに反応せず、速度の変化には追いつくように）。
  *
  * 【誰が使うか】WidgetCard.tsx と DashboardLinkView.tsx が、種類が "LineMonitor" のときに出す。
  */
@@ -39,6 +39,8 @@ import { ErrorNotice } from "../ErrorNotice";
  */
 const REFETCH_MS = 5_000;
 const MAX_POINTS = 20_000;
+/** 状態と今の間隔に使う、直近の個数 */
+const CURRENT_COUNT = 3;
 
 /** 色は異常だけ。正常は本文の色のまま */
 const TONE: Record<LineState, string> = {
@@ -117,9 +119,9 @@ export function LineMonitorWidget({ widget }: { widget: Widget }) {
   // 表示の期間より前から止まっていても分かるように、間隔の最新の受信（物が通ったときだけ送られる）も見る
   const before = (latestAll?.readings ?? []).filter((r) => cycleIds.includes(r.sensorId)).map((r) => new Date(r.recordedAt).getTime());
   const lastPass = passes.length + before.length > 0 ? Math.max(...passes, ...before) : null;
-  const latest = main.cycles.at(-1)?.value ?? null;
-  const { state, idleSeconds } = lineStatus(lastPass, latest, base, judgeAt, stopSeconds);
-  const current = median(main.cycles.slice(-10).map((p) => p.value));
+  // 状態と今の間隔は、同じ値（直近の数個の中央値）で決める（片方だけ「早い」と出ないように）
+  const current = median(main.cycles.slice(-CURRENT_COUNT).map((p) => p.value));
+  const { state, idleSeconds } = lineStatus(lastPass, current, base, judgeAt, stopSeconds);
   const diff = current !== null && base ? ((base - current) / base) * 100 : null;
   const lost = base ? lostSeconds(main.cycles, base) : null;
   const total = (points: Point[]) => points.reduce((sum, p) => sum + p.value, 0);
@@ -157,7 +159,7 @@ export function LineMonitorWidget({ widget }: { widget: Widget }) {
           </Tile>
           <Tile
             noteClass={diff !== null && diff < -10 ? "text-amber-600" : "text-gray-500"}
-            label="今の間隔（直近10個の中央値）"
+            label={`今の間隔（直近${CURRENT_COUNT}個の中央値）`}
             note={diff === null ? "" : Math.abs(diff) < 2 ? "基準どおり" : diff > 0 ? `▲ 基準より ${diff.toFixed(0)}% 早い` : `▼ 基準より ${(-diff).toFixed(0)}% 遅い`}
           >
             <span className="text-4xl font-bold tabular-nums text-gray-900">{current === null ? "—" : `${current.toFixed(1)}秒`}</span>
