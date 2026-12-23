@@ -323,7 +323,7 @@ describe("ダッシュボードを切り替えた後の「戻る」", () => {
     const search = window.location.search;
 
     act(() => window.history.forward());
-    await vi.waitFor(() => expect(window.history.state).toEqual({ factoreyeDashboard: "d1" }));
+    await vi.waitFor(() => expect(window.history.state).toMatchObject({ factoreyeDashboard: "d1" }));
     expect(window.location.search).toBe(search);
   });
 });

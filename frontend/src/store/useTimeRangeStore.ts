@@ -15,6 +15,7 @@
  */
 import { create } from "zustand";
 
+import type { GraphPeriod } from "../lib/graph-period";
 import { DEFAULT_RANGE, fromSearchParams, toSearchParams, type TimeRange } from "../lib/timeRange";
 
 // localStorage に保存するときの鍵の名前
@@ -23,18 +24,35 @@ const TIME_RANGE_KEY = "factoreye_time_range";
 interface TimeRangeState {
   range: TimeRange;
   /**
-   * このダッシュボードを開いてから、全体の期間を操作した回数（上の帯・画面表示の操作バー・帯のドラッグ・「戻る」「進む」）。
-   * 増えたら、各グラフは自分だけの期間を捨てて全体の期間に合わせる。1 以上の間は、設定の「表示期間の既定」も使わない。
-   * ダッシュボードを開き直すと 0 に戻る。
+   * 上の帯の操作で決めた期間（画面表示の操作バー・帯のドラッグ・「戻る」「進む」も同じ扱い）。
+   * 「時間を他のグラフと同期しない」グラフは、この期間に合わせる（同期するグラフの操作につられて動かないように）。
+   */
+  barRange: TimeRange;
+  /**
+   * このダッシュボードを開いてから、全体の期間を操作した回数（上の帯の操作と、同期するグラフの操作）。
+   * 1 以上の間、同期するグラフなどは、設定の「表示期間の既定」を使わず全体の期間に合わせる。開き直すと 0 に戻る。
    */
   globalOperations: number;
+  /** 同じく、上の帯の操作だけの回数。同期しないグラフは、これが増えたら自分だけの期間を捨てる */
+  barOperations: number;
+  /** 今の barRange を決めた帯の操作の番号。履歴にも書き、「戻る」「進む」で帯の操作が変わったかを見分ける */
+  barSeq: number;
+  /** 同期しないグラフの「そのグラフだけの期間」（ウィジェット ID ごと）。画面の作り直し・表・CSV でも同じ期間を使う。key は決めたときの ownPeriodKey */
+  ownPeriods: Record<string, { period: GraphPeriod; key: string }>;
+  /** そのグラフだけの期間を覚える（null は消す） */
+  setOwnPeriod: (widgetId: string, own: { period: GraphPeriod; key: string } | null) => void;
   /**
-   * 「表示期間の既定」(rangeHours) を保存したウィジェット（ID ごと）。at = 保存したときの globalOperations、count = 保存した回数。
+   * 「表示期間の既定」(rangeHours) を保存したウィジェット（ID ごと）。at・barAt = 保存したときの操作の回数、count = 保存した回数。
    * 保存した直後のウィジェットは、全体の期間を操作したあとでも、新しい既定を使う（次に全体を操作するまで）。
    */
-  savedDefaults: Record<string, { at: number; count: number }>;
+  savedDefaults: Record<string, { at: number; barAt: number; count: number }>;
   /** 「表示期間の既定」を保存したことを覚える */
   noteDefaultSaved: (widgetId: string) => void;
+  /**
+   * 同期するグラフの操作（◀ ▶・期間の選択・ドラッグ・ホイール）で、全体の期間を変える。
+   * how = "push" は履歴を 1 つ積む。"wheel" は回し始めだけ積み、続けて回している間は書き換える。
+   */
+  syncRange: (range: TimeRange, how: "push" | "wheel") => void;
   /** 範囲を変える。URL と localStorage も同じ内容に書き換える（URL の履歴は増やさない） */
   setRange: (range: TimeRange) => void;
   /** 範囲を変え、ブラウザの履歴に 1 つ積む（「戻る」で今の範囲に戻れる）。拡大・移動の操作で使う */
@@ -97,10 +115,23 @@ const DASHBOARD_MARK = "factoreyeDashboard";
 // 今開いているダッシュボードの ID（開いていなければ null）。書く履歴の印に使う
 let openDashboardId: string | null = null;
 
-/** 書く履歴に付ける印（ダッシュボードを開いていなければ印なし） */
-function historyMark(): Record<string, string> | null {
-  return openDashboardId === null ? null : { [DASHBOARD_MARK]: openDashboardId };
+/** 書く履歴に付ける印と、帯の期間（ダッシュボードを開いていなければ印なし） */
+function historyMark(): Record<string, unknown> | null {
+  if (openDashboardId === null) return null;
+  const { barRange, barSeq } = useTimeRangeStore.getState();
+  return { [DASHBOARD_MARK]: openDashboardId, barRange, barSeq };
 }
+
+/** 履歴に書いた帯の期間を読む。無い・壊れているときは null */
+function barOfHistory(state: unknown): { barRange: TimeRange; barSeq: number } | null {
+  if (typeof state !== "object" || state === null) return null;
+  const { barRange, barSeq } = state as Record<string, unknown>;
+  return isValidTimeRange(barRange) && typeof barSeq === "number" ? { barRange, barSeq } : null;
+}
+
+// 帯の操作の番号。再読み込み前の履歴と重ならないように、時刻から始める
+let lastBarSeq = Date.now();
+const nextBarSeq = () => ++lastBarSeq;
 
 /** 履歴の印から、ダッシュボードの ID を読む。印の無い履歴（ほかの画面・アプリの外）は null */
 function dashboardOfMark(state: unknown): string | null {
@@ -121,8 +152,11 @@ function writeUrl(range: TimeRange, history: "replace" | "push" = "replace") {
     url.searchParams.delete("to");
     toSearchParams(range).forEach((value, key) => url.searchParams.set(key, value));
     // 同じ範囲のまま（拡大の上限に当たったなど）は、履歴を積まない（「戻る」を押しても画面が変わらない履歴になるため）
-    if (history === "push" && url.toString() !== window.location.href) window.history.pushState(historyMark(), "", url.toString());
-    else window.history.replaceState(historyMark(), "", url.toString());
+    // 帯の期間が変わるときは、URL が同じでも積む（「戻る」で、帯の操作の前に帰れるように）
+    const mark = historyMark();
+    const barChanged = mark !== null && JSON.stringify(barOfHistory(window.history.state)?.barRange) !== JSON.stringify(mark.barRange);
+    if (history === "push" && (url.toString() !== window.location.href || barChanged)) window.history.pushState(mark, "", url.toString());
+    else window.history.replaceState(mark, "", url.toString());
     rememberUrlRange(url.search);
   } catch {
     // URL を書き換えられない環境（プレビューなど）では、画面の状態だけを使う
@@ -143,21 +177,56 @@ function clearUrl() {
 }
 
 /** 範囲を画面の状態・URL・localStorage に書く（setRange と pushRange の共通） */
-function applyRange(set: (update: (state: TimeRangeState) => Partial<TimeRangeState>) => void, range: TimeRange, history: "replace" | "push") {
-  set((state) => ({ range, globalOperations: state.globalOperations + 1 }));
+function applyRange(
+  set: (update: (state: TimeRangeState) => Partial<TimeRangeState>) => void,
+  range: TimeRange,
+  history: "replace" | "push",
+  fromBar = true,
+) {
+  // 別の操作が入ったら、次のホイールは新しい履歴にする（その操作の履歴を書き換えないように）
+  lastWheelAt = 0;
+  set((state) => ({
+    range,
+    globalOperations: state.globalOperations + 1,
+    ...(fromBar ? { barRange: range, barSeq: nextBarSeq(), barOperations: state.barOperations + 1 } : {}),
+  }));
   writeUrl(range, history);
   // 保存するのは「直近」の範囲だけ。固定の期間（開始〜終了の日時）を残すと、次に開いたとき
   // 過去の日時のままデータが無く、グラフが空になる
   if (range.mode === "relative") writeStoredRange(range);
 }
 
+// ホイールを続けて回したときは、履歴を 1 つにまとめる（1 目盛りごとに積むと、「戻る」を何回も押すことになるため）
+const WHEEL_MERGE_MS = 800;
+let lastWheelAt = 0;
+
 export const useTimeRangeStore = create<TimeRangeState>()((set) => ({
   range: DEFAULT_RANGE,
+  barRange: DEFAULT_RANGE,
   globalOperations: 0,
+  barOperations: 0,
   savedDefaults: {},
+  syncRange: (range, how) => {
+    const now = Date.now();
+    const merge = how === "wheel" && now - lastWheelAt <= WHEEL_MERGE_MS;
+    applyRange(set, range, merge ? "replace" : "push", false);
+    if (how === "wheel") lastWheelAt = now;
+  },
+  barSeq: 0,
+  ownPeriods: {},
+  setOwnPeriod: (widgetId, own) =>
+    set((state) => {
+      const ownPeriods = { ...state.ownPeriods };
+      if (own) ownPeriods[widgetId] = own;
+      else delete ownPeriods[widgetId];
+      return { ownPeriods };
+    }),
   noteDefaultSaved: (widgetId) =>
     set((state) => ({
-      savedDefaults: { ...state.savedDefaults, [widgetId]: { at: state.globalOperations, count: (state.savedDefaults[widgetId]?.count ?? 0) + 1 } },
+      savedDefaults: {
+        ...state.savedDefaults,
+        [widgetId]: { at: state.globalOperations, barAt: state.barOperations, count: (state.savedDefaults[widgetId]?.count ?? 0) + 1 },
+      },
     })),
   setRange: (range) => applyRange(set, range, "replace"),
   pushRange: (range) => applyRange(set, range, "push"),
@@ -186,15 +255,31 @@ export function followBrowserBack(openDashboard: (dashboardId: string) => void):
     }
     // このタブで書いた範囲なので、開くとき（initTimeRangeFromUrl）に固定の期間も使ってよい
     rememberUrlRange(window.location.search);
-    if (dashboardId === openDashboardId) useTimeRangeStore.setState((state) => ({ range: rangeInUrl(), globalOperations: state.globalOperations + 1 }));
-    else openDashboard(dashboardId);
+    if (dashboardId !== openDashboardId) {
+      openDashboard(dashboardId);
+      return;
+    }
+    lastWheelAt = 0;
+    useTimeRangeStore.setState((state) => {
+      const range = rangeInUrl();
+      const bar = barOfHistory(event.state);
+      // 帯の操作が同じ履歴どうし（同期するグラフの操作）なら、同期しないグラフは動かさない
+      if (bar && bar.barSeq === state.barSeq) return { range, globalOperations: state.globalOperations + 1 };
+      return {
+        range,
+        barRange: bar?.barRange ?? range,
+        barSeq: bar?.barSeq ?? nextBarSeq(),
+        globalOperations: state.globalOperations + 1,
+        barOperations: state.barOperations + 1,
+      };
+    });
   };
   window.addEventListener("popstate", onPopState);
   return () => window.removeEventListener("popstate", onPopState);
 }
 
-// タブで別のダッシュボードへ移るとき、今の範囲（固定の期間も含む）を次の画面へ引き継ぐための控え
-let carriedRange: TimeRange | null = null;
+// タブで別のダッシュボードへ移るとき、今の範囲（固定の期間も含む）と帯の期間を次の画面へ引き継ぐための控え
+let carried: { range: TimeRange; barRange: TimeRange; barSeq: number } | null = null;
 
 /**
  * タブ・左の一覧で、別のダッシュボードへ移る直前に呼ぶ: 今の範囲を、次に開くダッシュボードでもそのまま使う。
@@ -203,11 +288,12 @@ let carriedRange: TimeRange | null = null;
  * 控えは、次の画面を開いた後に消す。すぐに消さないのは、開発時の StrictMode が「開く→閉じる→開く」と 2 回開くため
  */
 export function keepTimeRangeForNextDashboard() {
-  carriedRange = useTimeRangeStore.getState().range;
+  const { range, barRange, barSeq } = useTimeRangeStore.getState();
+  carried = { range, barRange, barSeq };
   // 今のダッシュボードの履歴を残し、次のダッシュボード用の履歴を 1 つ積む（「戻る」1 回で、出る直前の範囲の前のダッシュボードへ帰るため）
   leaveDashboardInHistory();
   setTimeout(() => {
-    carriedRange = null;
+    carried = null;
   }, 0);
 }
 
@@ -221,10 +307,12 @@ export function keepTimeRangeForNextDashboard() {
  */
 export function initTimeRangeFromUrl(dashboardId: string | null = null) {
   openDashboardId = dashboardId;
-  if (carriedRange) {
-    useTimeRangeStore.getState().setRange(carriedRange);
-    // 引き継ぎは操作ではないので、数えない
-    useTimeRangeStore.setState({ globalOperations: 0, savedDefaults: {} });
+  // 開き直したときは、操作の回数もグラフごとの期間も、最初から
+  const fresh = { globalOperations: 0, barOperations: 0, savedDefaults: {}, ownPeriods: {} };
+  if (carried) {
+    useTimeRangeStore.setState({ ...carried, ...fresh });
+    writeUrl(carried.range, "replace");
+    if (carried.range.mode === "relative") writeStoredRange(carried.range);
     return;
   }
   let fromUrl: TimeRange | null = null;
@@ -238,7 +326,9 @@ export function initTimeRangeFromUrl(dashboardId: string | null = null) {
     fromUrl = null;
   }
   const range = fromUrl ?? readStoredRange() ?? DEFAULT_RANGE;
-  useTimeRangeStore.setState({ range, globalOperations: 0, savedDefaults: {} });
+  // 再読み込み・「戻る」で帰ったときは、履歴に書いた帯の期間を使う（同期しないグラフが、同期グラフで動かした期間にならないように）
+  const bar = dashboardOfMark(window.history.state) === dashboardId ? barOfHistory(window.history.state) : null;
+  useTimeRangeStore.setState({ range, barRange: bar?.barRange ?? range, barSeq: bar?.barSeq ?? nextBarSeq(), ...fresh });
   // 開いたときの範囲も、今の履歴の URL に書く（印も付く）。書かないと、範囲を変えてから「戻る」で開いたときの履歴に戻ったとき、
   // URL に範囲が無く、変えた後の範囲（localStorage）を読んでしまう（例: 6 時間で開く → 24 時間 → 戻る で 24 時間のまま）
   writeUrl(range, "replace");
@@ -281,18 +371,26 @@ export function leaveDashboardInHistory() {
  * （次に開くダッシュボードが、その URL の範囲を読むため）。dashboardId は閉じるダッシュボード。
  */
 export function resetTimeRange(dashboardId: string | null = null) {
-  useTimeRangeStore.setState({ range: DEFAULT_RANGE, globalOperations: 0, savedDefaults: {} });
+  useTimeRangeStore.setState({ range: DEFAULT_RANGE, barRange: DEFAULT_RANGE, barSeq: 0, globalOperations: 0, barOperations: 0, savedDefaults: {}, ownPeriods: {} });
   if (openDashboardId === dashboardId) openDashboardId = null;
   const current = dashboardOfMark(window.history.state);
   if (current === null || current === dashboardId) clearUrl();
 }
 
-/** このウィジェットは、固有の期間（rangeHours）ではなく全体の期間に合わせるか（全体を操作したあとで、その後に既定を保存していない） */
-export function followsGlobal(state: Pick<TimeRangeState, "globalOperations" | "savedDefaults">, widgetId: string): boolean {
-  return state.globalOperations > 0 && state.savedDefaults[widgetId]?.at !== state.globalOperations;
+/**
+ * このウィジェットは、固有の期間（rangeHours）ではなく全体の期間に合わせるか（期間を操作したあとで、その後に既定を保存していない）。
+ * 同期しないグラフ（independentTime）は、上の帯の操作だけを数える。
+ */
+export function followsGlobal(
+  state: Pick<TimeRangeState, "globalOperations" | "barOperations" | "savedDefaults">,
+  widget: { id: string; config: { independentTime?: boolean } },
+): boolean {
+  const saved = state.savedDefaults[widget.id];
+  if (widget.config.independentTime) return state.barOperations > 0 && saved?.barAt !== state.barOperations;
+  return state.globalOperations > 0 && saved?.at !== state.globalOperations;
 }
 
-/** このウィジェットだけの期間（グラフの ◀ ▶ など）を捨てる合図。全体を操作するか、既定を保存すると変わる */
-export function ownPeriodKey(state: Pick<TimeRangeState, "globalOperations" | "savedDefaults">, widgetId: string): string {
-  return `${state.globalOperations}/${state.savedDefaults[widgetId]?.count ?? 0}`;
+/** 同期しないグラフの「そのグラフだけの期間」を捨てる合図。上の帯を操作するか、既定を保存すると変わる */
+export function ownPeriodKey(state: Pick<TimeRangeState, "barOperations" | "savedDefaults">, widgetId: string): string {
+  return `${state.barOperations}/${state.savedDefaults[widgetId]?.count ?? 0}`;
 }

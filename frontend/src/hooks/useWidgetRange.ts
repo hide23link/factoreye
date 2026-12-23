@@ -22,7 +22,7 @@ export const LinkRangeContext = createContext<{ from: number; to: number } | nul
 export function useWidgetRange(widget: Pick<Widget, "id" | "config">): TimeRange {
   const linkRange = useContext(LinkRangeContext);
   const dashboardRange = useTimeRangeStore((s) => s.range);
-  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget.id));
+  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget));
   if (linkRange) return { mode: "absolute", from: linkRange.from, to: linkRange.to };
   return effectiveRange(widget, dashboardRange, globalChosen);
 }

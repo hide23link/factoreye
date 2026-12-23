@@ -274,6 +274,16 @@ describe("TargetStripWidget", () => {
       expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: TWO_HOURS });
     });
 
+    it("ドラッグは同期するグラフの操作と同じ扱い（同期しないグラフが合わせる帯の期間は変えない）", async () => {
+      const barRange = useTimeRangeStore.getState().barRange;
+      const strip = await setup();
+      fireEvent.pointerDown(strip, { clientX: 50, ...mouseLeft });
+      fireEvent.pointerMove(strip, { clientX: 100, ...mouseLeft });
+      fireEvent.pointerUp(strip, { clientX: 150, ...mouseLeft });
+      expect(useTimeRangeStore.getState().range.mode).toBe("absolute");
+      expect(useTimeRangeStore.getState().barRange).toEqual(barRange);
+    });
+
     it("ウィジェット固有の期間（rangeHours）があるときは、期間を変えない", async () => {
       const strip = await setup({ rangeHours: 1 });
       fireEvent.pointerDown(strip, { clientX: 50, ...mouseLeft });

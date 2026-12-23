@@ -277,6 +277,8 @@ export interface WidgetConfig {
   axisUnits?: { left?: string; right?: string };
   // グラフ用: 縦軸の名前（左・右）。入力した文字をそのまま出す（単位は足さない）。未指定・空欄なら、自動の名前
   axisNames?: { left?: string; right?: string };
+  // グラフ用: true なら、時間を他のグラフと同期しない（このグラフの期間の操作は、このグラフだけに効く）。未指定は同期する
+  independentTime?: boolean;
   // 全ウィジェット共通: 枠の上に出すタイトル。未指定・空欄なら出さない
   title?: string;
   // 配置図用: 部屋の枠と、機器の札の位置

@@ -269,7 +269,11 @@ export function GraphSettingsDialog({
                 ))}
               </select>
             </Row>
-            <Row label="表示期間の既定" htmlFor={id("range")} help="このグラフを開いたときの期間です（保存されます）。見出し帯の ◀ ▶・期間の選択・ドラッグで変えた期間は、保存されません。">
+            <Row label="表示期間の既定" htmlFor={id("range")} help={
+              draft.independentTime
+                ? "このグラフを開いたときの期間です（保存されます）。上の帯で期間を操作したあとは、その期間になります。このグラフで変えた期間は保存されません。"
+                : "このグラフを開いたときの期間です（保存されます）。上の帯やグラフで期間を操作したあとは、その期間になります。"
+            }>
               <select id={id("range")} value={draft.rangeHours} onChange={(e) => set("rangeHours", Number(e.target.value))} className={`${INPUT} w-full`}>
                 {RANGE_CHOICES.map((choice) => (
                   <option key={choice.value} value={choice.value}>
@@ -277,6 +281,11 @@ export function GraphSettingsDialog({
                   </option>
                 ))}
               </select>
+            </Row>
+            <Row label="時間の同期" help="チェックすると、このグラフの ◀ ▶・期間の選択・ドラッグは、このグラフだけに効きます。上の帯の操作には合わせます。">
+              <Check id={id("independent")} checked={draft.independentTime} onChange={(v) => set("independentTime", v)}>
+                時間を他のグラフと同期しない
+              </Check>
             </Row>
             <Row label="集計" help="グラフは、期間を細かい区間に分けて描きます。最大や最小を選ぶと、一瞬の山や谷を見逃しにくくなります。">
               <Choice name={id("agg")} label="集計（区間の値）" value={draft.aggregation} options={AGGREGATION_CHOICES} onChange={(v) => set("aggregation", v)} />

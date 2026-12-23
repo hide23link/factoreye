@@ -97,7 +97,7 @@ const MIN_DRAG_PX = 6;
 /** ドラッグで期間を変えてよいか。ウィジェット固有の期間（rangeHours）を使っている間・リンクの一覧の中では変えない */
 function useCanDragRange(widget: Widget): boolean {
   const inLinkList = useContext(LinkRangeContext) !== null;
-  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget.id));
+  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget));
   return !inLinkList && (globalChosen || !((widget.config.rangeHours ?? 0) > 0));
 }
 
@@ -138,7 +138,8 @@ function StripRowView({
   };
   const stepMs = cells.length > 1 ? cells[1].startMs - cells[0].startMs : 0;
   // ドラッグで期間を選ぶ（マウスの左ボタンだけ）。押した位置の時刻・画面の位置と、選択中の範囲（帯の左端からの px）
-  const pushRange = useTimeRangeStore((s) => s.pushRange);
+  // 同期するグラフの操作と同じ扱い（同期しないグラフは動かさない）
+  const syncRange = useTimeRangeStore((s) => s.syncRange);
   const dragStart = useRef<{ clientX: number; time: number } | null>(null);
   const [selection, setSelection] = useState<{ left: number; width: number } | null>(null);
   /** 帯の上の位置（clientX）の時刻。マスの実際の位置から求め、帯の外は両端の時刻にする */
@@ -182,7 +183,7 @@ function StripRowView({
       if (!start || Math.abs(event.clientX - start.clientX) < MIN_DRAG_PX) return;
       const end = timeAt(event.clientX, event.currentTarget);
       const next = end === null ? null : absoluteRange(Math.min(start.time, end), Math.max(start.time, end));
-      if (next) pushRange(next);
+      if (next) syncRange(next, "push");
     },
     onPointerCancel: cancelDrag,
     onLostPointerCapture: cancelDrag,

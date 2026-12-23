@@ -382,6 +382,11 @@ function GraphSettings({ widget, actions }: SectionProps) {
           options={RANGE_OPTIONS}
           onChange={(hours) => void changeConfig(actions, widget, { rangeHours: hours === 0 ? undefined : hours })}
         />
+        <Toggle
+          label="時間を他のグラフと同期しない"
+          checked={config.independentTime === true}
+          onChange={(independent) => void changeConfig(actions, widget, { independentTime: independent || undefined })}
+        />
       </Section>
       {!axisIsFixed && (
         <Section title="縦軸">

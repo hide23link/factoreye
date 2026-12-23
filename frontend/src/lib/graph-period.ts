@@ -103,6 +103,12 @@ export function periodFromRange(range: TimeRange, now: number): GraphPeriod {
   return { durationMs: to - from, end: range.mode === "relative" ? null : to, custom: true };
 }
 
+/** 範囲を、選択欄に出す形にする。長さが選択肢と同じならその選択肢、違えば「指定」。例: 直近 15 分 → 指定（15分） */
+export function shownPeriod(range: TimeRange, now: number): GraphPeriod {
+  const period = periodFromRange(range, now);
+  return { ...period, custom: !PERIOD_OPTIONS.some((option) => option.durationMs === period.durationMs) };
+}
+
 /** 期間の長さの文字（プルダウンの「指定（2時間25分）」に使う）。例: 8700000 → 「2時間25分」、172800000 → 「2日」 */
 export function describeDuration(durationMs: number): string {
   const minutes = Math.round(durationMs / MINUTE);

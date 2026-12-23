@@ -12,9 +12,10 @@ import { useMemo } from "react";
 
 import { fetchSensorReadingsDownsampled } from "../lib/api";
 import { effectiveRange, graphDataOptions, graphSensorIds } from "../lib/graph-config";
+import { periodToRange } from "../lib/graph-period";
 import { buildTableRows, type TableRow, type TableSeries } from "../lib/widget-table";
 import { resolveRange, type ResolvedRange, type TimeRange } from "../lib/timeRange";
-import { followsGlobal, useTimeRangeStore } from "../store/useTimeRangeStore";
+import { followsGlobal, ownPeriodKey, useTimeRangeStore } from "../store/useTimeRangeStore";
 import type { Widget } from "../types";
 import { GRAPH_BUCKETS } from "../components/widgets/graph-parts";
 import { useSensors } from "./queries";
@@ -29,7 +30,13 @@ export interface WidgetSnapshot {
 /** 今の表示範囲を記録する（表・CSV・リンクで共通）。期間の決め方はグラフと同じ（固有の期間か、全体の期間か） */
 export function takeSnapshot(widget: Widget): WidgetSnapshot {
   const store = useTimeRangeStore.getState();
-  const range = effectiveRange(widget, store.range, followsGlobal(store, widget.id));
+  const independent = widget.config.independentTime === true;
+  // 同期しないグラフで、そのグラフだけの期間があれば、画面と同じくそれを使う
+  const own = independent ? store.ownPeriods[widget.id] : undefined;
+  const range =
+    own && own.key === ownPeriodKey(store, widget.id)
+      ? periodToRange(own.period)
+      : effectiveRange(widget, independent ? store.barRange : store.range, followsGlobal(store, widget));
   const now = Date.now();
   return { range, bounds: resolveRange(range, now), nonce: now };
 }
