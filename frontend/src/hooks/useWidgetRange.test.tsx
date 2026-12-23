@@ -6,7 +6,7 @@ import { useTimeRangeStore } from "../store/useTimeRangeStore";
 import type { Widget } from "../types";
 import { LinkRangeContext, useWidgetRange } from "./useWidgetRange";
 
-const widget = (rangeHours?: number) => ({ config: { rangeHours } }) as Pick<Widget, "config">;
+const widget = (rangeHours?: number) => ({ config: { rangeHours } }) as Pick<Widget, "id" | "config">;
 const initial = useTimeRangeStore.getState().range;
 
 afterEach(() => {

@@ -1,3 +1,4 @@
+import { useTimeRangeStore } from "../store/useTimeRangeStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -133,6 +134,8 @@ describe("設定の変更", () => {
     expect(cached()[0].config).toEqual({ graphType: "bar", rangeHours: 6 });
     const last = vi.mocked(api.updateWidget).mock.calls.at(-1)!;
     expect(last[1]).toMatchObject({ config: { graphType: "bar", rangeHours: 6 } });
+    // 「表示期間の既定」を保存したことを覚える（全体を操作したあとでも、このグラフは新しい既定を使う）
+    expect(useTimeRangeStore.getState().savedDefaults[stale.id]?.count).toBe(1);
   });
 
   it("変わらない操作は、通信も履歴もしない", async () => {

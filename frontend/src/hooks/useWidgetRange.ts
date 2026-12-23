@@ -12,16 +12,17 @@ import { createContext, useContext } from "react";
 
 import { effectiveRange } from "../lib/graph-config";
 import type { TimeRange } from "../lib/timeRange";
-import { useTimeRangeStore } from "../store/useTimeRangeStore";
+import { followsGlobal, useTimeRangeStore } from "../store/useTimeRangeStore";
 import type { Widget } from "../types";
 
 /** リンクの一覧で、全ウィジェットに共通の期間（ミリ秒）。null はふつうのダッシュボード */
 export const LinkRangeContext = createContext<{ from: number; to: number } | null>(null);
 
 /** このウィジェットが使う表示期間。一覧の中では共通の期間（固定）、それ以外は今までどおり */
-export function useWidgetRange(widget: Pick<Widget, "config">): TimeRange {
+export function useWidgetRange(widget: Pick<Widget, "id" | "config">): TimeRange {
   const linkRange = useContext(LinkRangeContext);
   const dashboardRange = useTimeRangeStore((s) => s.range);
+  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget.id));
   if (linkRange) return { mode: "absolute", from: linkRange.from, to: linkRange.to };
-  return effectiveRange(widget, dashboardRange);
+  return effectiveRange(widget, dashboardRange, globalChosen);
 }

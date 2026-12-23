@@ -4,6 +4,10 @@
  * 【誰が使うか】SensorGraphWidget、MultiSensorComparisonWidget、GraphLinkView（LinkGraphView の型）。
  */
 import { CartesianGrid, ReferenceArea, ReferenceLine, type LabelProps } from "recharts";
+import { axisSensorNames } from "../../lib/axis-kind";
+import { graphAxisSides, graphDataOptions, graphSensorIds } from "../../lib/graph-config";
+import { visibleSensorIds } from "../../lib/graph-settings";
+import type { Sensor, Widget } from "../../types";
 
 import { displayUnit } from "../../lib/units";
 import type { ThresholdBand, ThresholdLine } from "../../lib/graph-config";
@@ -191,4 +195,54 @@ export function axisName(names: string[], unit: string): string {
   // 名前が無い（単位から種類名が決まらない）ときは、単位だけ（例: 「%」）
   if (!joined) return shownUnit;
   return shownUnit ? `${joined} (${shownUnit})` : joined;
+}
+
+/** 縦軸の名前の最大の文字数（軸の高さに収まらない分は、表示のとき「…」にする） */
+export const AXIS_NAME_MAX_LENGTH = 30;
+
+/**
+ * グラフの左右の縦軸に出る、自動の名前と、実際に出す名前（利用者が config.axisNames に入力していれば、その文字）。
+ * 自動の名前は、軸に載るセンサーの単位がすべて同じなら単位から決めた種類名 1 つ（決まらない % などは単位だけ）、混ざれば表示名の並び。
+ * 0〜100% にそろえた・百分率で積み上げたグラフは、実際の値でないことを名前で示す。右の名前は、左右 2 軸のときだけ（それ以外は ""）。
+ * widget = 描くグラフ（設定ダイアログは、下書きを反映した widget を渡して「自動の名前」を知る）。
+ */
+export function graphAxisTitles(
+  widget: Pick<Widget, "type" | "sensorId" | "config">,
+  sensors: ReadonlyArray<Pick<Sensor, "id" | "name" | "unit">> | undefined,
+): { left: string; right: string; autoLeft: string; autoRight: string } {
+  const config = widget.config;
+  const several = graphSensorIds(widget).length > 1;
+  const ids = several ? visibleSensorIds(widget) : graphSensorIds(widget);
+  const sensorOf = (id: string) => sensors?.find((s) => s.id === id);
+  const unitOf = (id: string) => sensorOf(id)?.unit;
+  let autoLeft: string;
+  let autoRight = "";
+  // MultiSensorComparison は、センサーが 1 つでも、凡例の名前・軸の単位を使う（下の複数の決め方）
+  if (!several && widget.type === "SensorGraph") {
+    const sensor = ids[0] ? sensorOf(ids[0]) : undefined;
+    autoLeft = axisName(sensor ? axisSensorNames([sensor.unit], [sensor.name]) : ["値"], sensor?.unit ?? "");
+  } else {
+    const options = graphDataOptions(config, ids.length);
+    const axis = graphAxisSides(config, ids, unitOf);
+    const dual = axis.dual && options.axisMode === "shared" && options.stack === "none";
+    const namesFor = (list: string[]) =>
+      axisSensorNames(
+        list.map((id) => unitOf(id) ?? ""),
+        list.map((id) => config.seriesNames?.[id]?.trim() || sensorOf(id)?.name || id),
+      );
+    const on = (side: "left" | "right") => namesFor(ids.filter((id) => axis.sides[id] === side));
+    autoLeft =
+      options.axisMode === "normalized"
+        ? axisName(["0〜100% にそろえた値"], "")
+        : options.stack === "percent"
+          ? axisName(["割合"], "%")
+          : axisName(dual ? on("left") : namesFor(ids), axis.leftUnit);
+    if (dual) autoRight = axisName(on("right"), axis.rightUnit);
+  }
+  return {
+    autoLeft,
+    autoRight,
+    left: config.axisNames?.left?.trim() || autoLeft,
+    right: autoRight ? config.axisNames?.right?.trim() || autoRight : "",
+  };
 }

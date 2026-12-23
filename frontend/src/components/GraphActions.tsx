@@ -16,7 +16,6 @@ import { takeSnapshot, useWidgetSeries } from "../hooks/useWidgetSeries";
 import { buildCsv, csvFileName, downloadCsv } from "../lib/csv";
 import { buildGraphLinkUrl, graphName, isGraphWidget } from "../lib/graph-link";
 import { buildCsvRows, linkMinutes, linkNote, periodLabel } from "../lib/widget-table";
-import { useTimeRangeStore } from "../store/useTimeRangeStore";
 import type { DashboardDetail, Widget } from "../types";
 
 /** 「コピーしました」を出しておく時間（ミリ秒） */
@@ -34,9 +33,8 @@ export interface GraphActionsProps {
 }
 
 export function GraphActions({ widget, dashboard, onClose, onFullscreen, table }: GraphActionsProps) {
-  const dashboardRange = useTimeRangeStore((s) => s.range);
   const { data: sensors } = useSensors();
-  const [snapshot] = useState(() => takeSnapshot(widget, dashboardRange));
+  const [snapshot] = useState(() => takeSnapshot(widget));
   const exportData = useWidgetSeries(widget, snapshot);
   // 「コピーしました」などの文字（null は出していない）
   const [copyNotice, setCopyNotice] = useState<string | null>(null);

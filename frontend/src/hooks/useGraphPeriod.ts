@@ -6,6 +6,7 @@
  * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget。
  * 【引数】baseRange = そのグラフの、そのグラフだけの期間が無いときの範囲（設定の期間、無ければ全体の期間）。
  * now = 今の時刻（ミリ秒）。maxMs = 表示できる最長の期間。
+ * resetKey = 変わったら、そのグラフだけの期間を捨てる合図（全体の期間の操作・既定の保存。useTimeRangeStore の ownPeriodKey）。
  * 例: const control = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild()); → control.range をグラフに渡す
  */
 import { useState } from "react";
@@ -49,8 +50,11 @@ export interface GraphPeriodControl {
  * earliestMs = データのいちばん古い時刻の目安（センサーの登録日時。API に「最初の受信時刻」が無いので、これで判断する）。
  * 表示の左端がこれ以前なら、それより過去へは送れない（atEarliest）。分からなければ null（保持期間 maxMs だけで止める）。
  */
-export function useGraphPeriod(baseRange: TimeRange, now: number, maxMs: number, earliestMs: number | null = null): GraphPeriodControl {
-  const [period, setPeriod] = useState<GraphPeriod | null>(null);
+export function useGraphPeriod(baseRange: TimeRange, now: number, maxMs: number, earliestMs: number | null = null, resetKey = ""): GraphPeriodControl {
+  // そのグラフだけの期間は、決めたときの resetKey と一緒に持つ。resetKey が変わったら（全体の期間を操作したら）、使わない
+  const [own, setOwn] = useState<{ period: GraphPeriod | null; key: string }>({ period: null, key: resetKey });
+  const period = own.key === resetKey ? own.period : null;
+  const setPeriod = (next: GraphPeriod | null) => setOwn({ period: next, key: resetKey });
   const range = period ? periodToRange(period) : baseRange;
   return {
     range,

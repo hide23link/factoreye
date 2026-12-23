@@ -7,7 +7,7 @@
  * - 左: センサー棚（ドラッグ、または「＋」で追加）
  * - 上のバー: 「＋ ウィジェット」で種類の部品バーを開く（ドラッグ、またはクリックで追加）
  * - 右: 設定パネル（ウィジェットの「⚙」で、そのウィジェットの設定。未選択ならダッシュボードの名前・説明）
- * 閲覧中の「🔗 リンク」で、ダッシュボード全体・グラフ 1 つを 1 画面で開くリンクを作る（GraphLinkDialog）。
+ * 閲覧中の「🔗」（リンク）で、ダッシュボード全体・グラフ 1 つを 1 画面で開くリンクを作る（GraphLinkDialog）。
  * ウィジェットは、カードをつかんで移動、右下の角・左右と下の端で大きさを変える。設定は、ウィジェット内の「⚙」ボタンで開く。
  * 変更はすぐ保存する。Ctrl/⌘+Z で元に戻す。Delete で選択中のウィジェットを削除（Backspace は誤操作しやすいので使わない）。
  *
@@ -25,6 +25,7 @@ import { GRID_MARGIN, GRID_ROW_HEIGHT } from "../lib/grid-placement";
 import { choosePanelSlot, NARROW_VIEWPORT, type PanelSlot, type ViewRect } from "../lib/panel-placement";
 import { clampWindowSize, isWindowPositionInside, MIN_WINDOW_HEIGHT, WINDOW_WIDTH } from "../lib/window-position";
 import { lazyNamed } from "../lib/lazyWithRetry";
+import { TOOLBAR_BUTTON } from "../lib/toolbar-style";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { useEditorStore } from "../store/useEditorStore";
 import { useKioskStore } from "../store/useKioskStore";
@@ -467,13 +468,19 @@ function LoadedDashboard({
       )}
       {kiosk && barShown && <KioskBar dashboardId={dashboard.id} onExit={() => setKiosk(false)} onInteract={() => setBarTick((n) => n + 1)} />}
       {/* 上の帯: 名前・期間の操作・ボタンを 1 行に並べる（狭いときは折り返す）。窓（棚・パネル）の上端は、この帯の下に合わせる */}
-      {!kiosk && <div ref={controlsRef} className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-bold text-gray-900">{dashboard.name}</h1>
-          {dashboard.description && <p className="truncate text-xs text-gray-500">{dashboard.description}</p>}
+      {!kiosk && <div ref={controlsRef} className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
+        {/* 名前は、残った幅に収めて省略する。説明は title で読む（帯を 2 行分の高さにしない） */}
+        <div className="min-w-0 max-w-max flex-[1_1_3rem]">
+          <h1
+            className="truncate text-xl font-bold text-gray-900"
+            title={dashboard.description ? `${dashboard.name}\n${dashboard.description}` : dashboard.name}
+          >
+            {dashboard.name}
+          </h1>
+          {dashboard.description && <p className="sr-only">{dashboard.description}</p>}
         </div>
         <TimeRangeControls className="" />
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
           {editing ? (
             <>
               <button
@@ -482,10 +489,10 @@ function LoadedDashboard({
                 aria-label="センサー"
                 title="センサー"
                 onClick={() => store().setShelfOpen(!shelfOpen)}
-                className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-sm ${shelfOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
+                className={`inline-flex items-center gap-1.5 rounded border min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm ${shelfOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
               >
                 <span aria-hidden="true">◫</span>
-                <span className="hidden lg:inline">センサー</span>
+                <span className="hidden 2xl:inline">センサー</span>
               </button>
               <div className="relative">
                 <button
@@ -494,10 +501,10 @@ function LoadedDashboard({
                 aria-label="ウィジェット"
                 title="ウィジェット"
                   onClick={() => store().setPartsOpen(!partsOpen)}
-                  className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-sm ${partsOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
+                  className={`inline-flex items-center gap-1.5 rounded border min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm ${partsOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
                 >
                   <span aria-hidden="true">＋</span>
-                <span className="hidden lg:inline">ウィジェット</span>
+                <span className="hidden 2xl:inline">ウィジェット</span>
                 </button>
                 {partsOpen && (
                   <div className={`absolute right-0 top-full z-40 mt-1 transition-opacity ${hiddenClass}`}>
@@ -511,10 +518,10 @@ function LoadedDashboard({
                 aria-label="設定"
                 title="設定"
                 onClick={() => store().setPanelOpen(!panelOpen)}
-                className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-sm ${panelOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
+                className={`inline-flex items-center gap-1.5 rounded border min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm ${panelOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
               >
                 <span aria-hidden="true">⚙</span>
-                <span className="hidden lg:inline">設定</span>
+                <span className="hidden 2xl:inline">設定</span>
               </button>
               <button
                 type="button"
@@ -522,49 +529,54 @@ function LoadedDashboard({
                 aria-label="元に戻す"
                 title="元に戻す"
                 onClick={() => void actions.undo()}
-                className="inline-flex items-center gap-1.5 rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded border border-gray-300 min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm hover:bg-gray-50 disabled:opacity-40"
               >
                 <span aria-hidden="true">↶</span>
-                <span className="hidden lg:inline">元に戻す</span>
+                <span className="hidden 2xl:inline">元に戻す</span>
               </button>
               <button
                 type="button"
                 onClick={() => store().stopEditing()}
                 aria-label="編集を終わる"
                 title="編集を終わる"
-                className="inline-flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+                className="inline-flex items-center gap-1.5 rounded bg-blue-600 min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 <span aria-hidden="true">✓</span>
-                <span className="hidden sm:inline">編集を終わる</span>
+                <span className="hidden 2xl:inline">編集を終わる</span>
               </button>
             </>
           ) : (
             <>
               <button
                 type="button"
-                title="ダッシュボード全体、またはグラフを 1 画面で開くリンクを作る"
+                aria-label="リンク"
+                title="リンク（ダッシュボード全体、またはグラフを 1 画面で開くリンクを作る）"
                 onClick={() => setLinkDialogOpen(true)}
-                className="rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+                className={TOOLBAR_BUTTON}
               >
-                🔗 リンク
+                <span aria-hidden="true">🔗</span>
               </button>
               <button
                 type="button"
+                aria-label="画面表示"
+                title="画面表示（全画面の壁掛け表示）"
                 onClick={() => {
                   // 全画面は、ボタンを押した操作の中でしか要求できない。対応していない端末（iPhone など）は、全画面なしで表示だけ切り替える
                   setKiosk(true);
                   void document.documentElement.requestFullscreen?.().catch(() => undefined);
                 }}
-                className="rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+                className={TOOLBAR_BUTTON}
               >
-                ▣ 画面表示
+                <span aria-hidden="true">▣</span>
               </button>
               <button
                 type="button"
+                aria-label="編集する"
+                title="編集する"
                 onClick={() => store().startEditing()}
-                className="rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 sm:min-h-[30px] sm:min-w-[30px]"
               >
-                ✎ 編集する
+                <span aria-hidden="true">✎</span>
               </button>
             </>
           )}
@@ -573,7 +585,7 @@ function LoadedDashboard({
 
       {!editing && dashboard.widgets.length === 0 ? (
         <p className="text-sm text-gray-500">
-          まだウィジェットがありません。「編集する」を押して、センサーを置いてみましょう。
+          まだウィジェットがありません。右上の ✎（編集する）を押して、センサーを置いてみましょう。
         </p>
       ) : (
         <DropSurface dashboard={dashboard} editing={editing}>

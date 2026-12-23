@@ -27,7 +27,7 @@ import { useLiveNow } from "../../hooks/useLiveNow";
 import { LinkRangeContext, useWidgetRange } from "../../hooks/useWidgetRange";
 import { graphSensorIds } from "../../lib/graph-config";
 import { absoluteRange, resolveRange } from "../../lib/timeRange";
-import { useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { followsGlobal, useTimeRangeStore } from "../../store/useTimeRangeStore";
 import {
   bucketTarget,
   buildCells,
@@ -94,10 +94,11 @@ const DENSE_CELL_COUNT = 150;
 /** これより短いドラッグ（px）は、範囲の選択にしない（ただのクリック・手ぶれ） */
 const MIN_DRAG_PX = 6;
 
-/** ドラッグで期間を変えてよいか。ウィジェット固有の期間（rangeHours）・リンクの一覧の中では変えない */
+/** ドラッグで期間を変えてよいか。ウィジェット固有の期間（rangeHours）を使っている間・リンクの一覧の中では変えない */
 function useCanDragRange(widget: Widget): boolean {
   const inLinkList = useContext(LinkRangeContext) !== null;
-  return !inLinkList && !((widget.config.rangeHours ?? 0) > 0);
+  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget.id));
+  return !inLinkList && (globalChosen || !((widget.config.rangeHours ?? 0) > 0));
 }
 
 /** 1 行分の見た目（丸印・名前・達成率・帯）。件数の判定と、受信間隔の判定で共通。 */

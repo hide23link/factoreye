@@ -18,7 +18,6 @@ import { takeSnapshot, type WidgetSnapshot } from "../hooks/useWidgetSeries";
 import { lazyNamed } from "../lib/lazyWithRetry";
 import { widgetLabel } from "../lib/widget-catalog";
 import { useEditorStore } from "../store/useEditorStore";
-import { useTimeRangeStore } from "../store/useTimeRangeStore";
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget, WidgetConfig } from "../types";
 import { ChunkErrorBoundary } from "./ChunkErrorBoundary";
@@ -114,7 +113,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
     settingsFocusPending.current = false;
     return pending;
   };
-  const toggleTable = () => setTableSnapshot((shown) => (shown ? null : takeSnapshot(widget, useTimeRangeStore.getState().range)));
+  const toggleTable = () => setTableSnapshot((shown) => (shown ? null : takeSnapshot(widget)));
   // 表を開いているときも、タイトルの行と同じく、枠を縦に並べる（グラフの下に表を置く）
   const stacked = showsTitleLine || tableSnapshot !== null;
   const patchConfig = kiosk ? undefined : (change: Partial<WidgetConfig>) => actions.patchConfig(widget, change);

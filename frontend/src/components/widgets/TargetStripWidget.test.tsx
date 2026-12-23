@@ -66,7 +66,7 @@ const bucket = (index: number, value: number, count = 1) => ({
 });
 
 beforeEach(() => {
-  useTimeRangeStore.setState({ range: { mode: "relative", durationMs: TWO_HOURS } });
+  useTimeRangeStore.setState({ range: { mode: "relative", durationMs: TWO_HOURS }, globalOperations: 0 });
   vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "atom01-heartbeat"), sensor("s2", "atom02-heartbeat")]);
 });
 

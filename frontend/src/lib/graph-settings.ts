@@ -111,6 +111,9 @@ export interface SettingsDraft {
   axisMode: AxisMode;
   axisUnitLeft: string;
   axisUnitRight: string;
+  /** 縦軸の名前（空欄は自動） */
+  axisNameLeft: string;
+  axisNameRight: string;
   lineWidth: number;
   /** 面の塗りの濃さ（%） */
   fillPercent: number;
@@ -156,6 +159,8 @@ export function makeDraft(widget: Widget, sensors: ReadonlyArray<Pick<Sensor, "i
     axisMode: options.axisMode,
     axisUnitLeft: config.axisUnits?.left ?? "",
     axisUnitRight: config.axisUnits?.right ?? "",
+    axisNameLeft: config.axisNames?.left ?? "",
+    axisNameRight: config.axisNames?.right ?? "",
     lineWidth: style.lineWidth,
     fillPercent: Math.round(style.fillOpacity * 100),
     showPoints: style.showPoints,
@@ -255,6 +260,11 @@ export function buildSettingsPatch(
     const left = draft.axisUnitLeft.trim() || undefined;
     const right = draft.axisUnitRight.trim() || undefined;
     patch.axisUnits = left || right ? { left, right } : undefined;
+  }
+  if (draft.axisNameLeft !== base.axisNameLeft || draft.axisNameRight !== base.axisNameRight) {
+    const left = draft.axisNameLeft.trim() || undefined;
+    const right = draft.axisNameRight.trim() || undefined;
+    patch.axisNames = left || right ? { left, right } : undefined;
   }
 
   // 見た目

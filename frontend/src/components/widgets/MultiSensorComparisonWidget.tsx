@@ -34,14 +34,13 @@ import { useLiveNow } from "../../hooks/useLiveNow";
 import { fetchSensorReadingsDownsampled } from "../../lib/api";
 import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight } from "../../lib/graph-series";
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
-import { axisSensorNames } from "../../lib/axis-kind";
 import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
   maxRangeForBuild,
   resolveRange,
   zoomAround,
 } from "../../lib/timeRange";
-import { useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { followsGlobal, ownPeriodKey, useTimeRangeStore } from "../../store/useTimeRangeStore";
 import { useEditorStore } from "../../store/useEditorStore";
 import type { Widget } from "../../types";
 import {
@@ -65,7 +64,7 @@ import {
   Y_AXIS_WIDTH,
   TICK_FONT_SIZE,
   GRAPH_MARGIN,
-  axisName,
+  graphAxisTitles,
   axisNameLabel,
   formatAxisTick,
   renderGraphGrid,
@@ -102,6 +101,9 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const { data: latest } = useLatestReadings();
   const latestById = new Map((latest?.readings ?? []).map((reading) => [reading.sensorId, reading.value]));
   const dashboardRange = useTimeRangeStore((s) => s.range);
+  // 全体の期間を操作したら、このグラフだけの期間は捨てて、全体に合わせる（既定を保存したら、新しい既定にする）
+  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget.id));
+  const periodKey = useTimeRangeStore((s) => ownPeriodKey(s, widget.id));
   // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
   const editing = useEditorStore((s) => s.editing);
   // ⚙ の設定ダイアログ。設定を保存する入口（編集できるときだけ）と操作（全画面・表・CSV・リンク）は、枠が渡す
@@ -114,7 +116,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const now = useLiveNow(options.refreshMs);
   // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
   // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
-  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild(), earliestCreatedMs(sensors, sensorIds));
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange, globalChosen), now, maxRangeForBuild(), earliestCreatedMs(sensors, sensorIds), periodKey);
   const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
@@ -268,22 +270,8 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     <PointValueLabel key="point-label" tracker={pointer.tracker} series={pointSeries} spanMs={bounds.to - bounds.from} bar={graphType === "bar"} />
   ) : null;
 
-  // 縦軸の名前（グラフの左右の端に縦書き）。0〜100% にそろえた・百分率で積み上げたグラフは、実際の値でないことを名前で示す。
-  // 左右 2 軸のときは、軸ごとに、その軸に載せたデータの名前と単位
-  // 軸に載るセンサーの単位がすべて同じなら、単位から決めた種類名 1 つ（例: 「電波強度」。決まらない % などは単位だけ）。混ざれば表示名の並び（lib/axis-kind.ts）
-  const axisNamesFor = (ids: string[]) =>
-    axisSensorNames(
-      ids.map((id) => sensors?.find((s) => s.id === id)?.unit ?? ""),
-      ids.map(nameOf),
-    );
-  const namesOn = (side: "left" | "right") => axisNamesFor(sensorIds.filter((id) => axis.sides[id] === side));
-  const leftAxisName =
-    options.axisMode === "normalized"
-      ? axisName(["0〜100% にそろえた値"], "")
-      : options.stack === "percent"
-        ? axisName(["割合"], "%")
-        : axisName(dualAxis ? namesOn("left") : axisNamesFor(sensorIds), axis.leftUnit);
-  const rightAxisName = dualAxis ? axisName(namesOn("right"), axis.rightUnit) : "";
+  // 縦軸の名前（グラフの左右の端に縦書き）。設定で入力した名前があれば、それを出す
+  const axisTitles = graphAxisTitles(widget, sensors);
 
   // 3種類のグラフで共通の部品（軸・目盛り・凡例・ドラッグ選択・しきい値の線）
   const parts = [
@@ -315,7 +303,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             axisLine={false}
             tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatAxisTick}
-            label={axisNameLabel(leftAxisName, "left")}
+            label={axisNameLabel(axisTitles.left, "left")}
           />,
           <YAxis
             // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
@@ -329,7 +317,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             axisLine={false}
             tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatAxisTick}
-            label={axisNameLabel(rightAxisName, "right")}
+            label={axisNameLabel(axisTitles.right, "right")}
           />,
         ]
       : [
@@ -343,7 +331,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             axisLine={false}
             tick={{ fontSize: TICK_FONT_SIZE }}
             tickFormatter={formatYAxis}
-            label={axisNameLabel(leftAxisName, "left")}
+            label={axisNameLabel(axisTitles.left, "left")}
           />,
         ]),
     // リンクの画面は、上の今の値に色の印を出すので、凡例を出さない。凡例の表を出すときも、重なるので出さない

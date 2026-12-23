@@ -275,6 +275,8 @@ export interface WidgetConfig {
   axisSides?: Record<string, "left" | "right">;
   // グラフ用: 縦軸に出す単位の文字（左・右）。未指定・空欄なら、軸に載るセンサーの単位を自動で出す
   axisUnits?: { left?: string; right?: string };
+  // グラフ用: 縦軸の名前（左・右）。入力した文字をそのまま出す（単位は足さない）。未指定・空欄なら、自動の名前
+  axisNames?: { left?: string; right?: string };
   // 全ウィジェット共通: 枠の上に出すタイトル。未指定・空欄なら出さない
   title?: string;
   // 配置図用: 部屋の枠と、機器の札の位置

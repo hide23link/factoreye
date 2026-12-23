@@ -99,9 +99,10 @@ export function graphSensorMovePatch(
 }
 
 /** このウィジェットが使う表示範囲。ウィジェット固有の期間があればそれ、無ければダッシュボード全体 */
-export function effectiveRange(widget: Pick<Widget, "config">, dashboardRange: TimeRange): TimeRange {
+export function effectiveRange(widget: Pick<Widget, "config">, dashboardRange: TimeRange, globalChosen = false): TimeRange {
   const hours = widget.config.rangeHours;
-  if (hours !== undefined && hours > 0) return { mode: "relative", durationMs: hours * 60 * 60 * 1000 };
+  // 全体の期間を操作したあと（globalChosen）は、ウィジェット固有の期間を使わず、全体に合わせる
+  if (!globalChosen && hours !== undefined && hours > 0) return { mode: "relative", durationMs: hours * 60 * 60 * 1000 };
   return dashboardRange;
 }
 

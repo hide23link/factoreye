@@ -101,7 +101,7 @@ describe("TimeRangeControls", () => {
     const user = userEvent.setup();
     renderWithQueryClient(<TimeRangeControls />);
 
-    await user.click(screen.getByText("期間を指定"));
+    await user.click(screen.getByRole("button", { name: "期間を指定" }));
     const from = screen.getByLabelText("開始");
     // 欄に表示されている開始より 10 分前にする
     const shown = (from as HTMLInputElement).value;
@@ -111,6 +111,8 @@ describe("TimeRangeControls", () => {
     fireEvent.change(from, { target: { value: text } });
     await user.click(screen.getByRole("button", { name: "適用" }));
 
+    // 適用できたら、窓は閉じる
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(useTimeRangeStore.getState().range.mode).toBe("absolute");
   });

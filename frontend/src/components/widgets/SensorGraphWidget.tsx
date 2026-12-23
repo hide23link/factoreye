@@ -29,7 +29,6 @@ import { useDownsampledReadings, useSensors } from "../../hooks/queries";
 import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
-import { axisSensorNames } from "../../lib/axis-kind";
 import { bucketValue } from "../../lib/graph-series";
 import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
@@ -49,7 +48,7 @@ import {
   zoomAround,
 } from "../../lib/timeRange";
 import { breakAtGaps, timeTicks } from "../../lib/trend-stack";
-import { useTimeRangeStore } from "../../store/useTimeRangeStore";
+import { followsGlobal, ownPeriodKey, useTimeRangeStore } from "../../store/useTimeRangeStore";
 import { useEditorStore } from "../../store/useEditorStore";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
@@ -60,7 +59,7 @@ import {
   Y_AXIS_WIDTH,
   TICK_FONT_SIZE,
   GRAPH_MARGIN,
-  axisName,
+  graphAxisTitles,
   axisNameLabel,
   renderGraphGrid,
   formatAxisTick,
@@ -97,6 +96,9 @@ export function SensorGraphWidget({ widget, linkView }: { widget: Widget; linkVi
 function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: LinkGraphView }) {
   const { data: sensors } = useSensors();
   const dashboardRange = useTimeRangeStore((s) => s.range);
+  // 全体の期間を操作したら、このグラフだけの期間は捨てて、全体に合わせる（既定を保存したら、新しい既定にする）
+  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget.id));
+  const periodKey = useTimeRangeStore((s) => ownPeriodKey(s, widget.id));
   // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
   const editing = useEditorStore((s) => s.editing);
   // ⚙ の設定ダイアログ。設定を保存する入口（編集できるときだけ）と操作（全画面・表・CSV・リンク）は、枠が渡す
@@ -110,7 +112,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
   const now = useLiveNow(options.refreshMs);
   // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
   // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
-  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange), now, maxRangeForBuild(), earliestCreatedMs(sensors, widget.sensorId ? [widget.sensorId] : []));
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange, globalChosen), now, maxRangeForBuild(), earliestCreatedMs(sensors, widget.sensorId ? [widget.sensorId] : []), periodKey);
   const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
@@ -164,7 +166,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
 
   const color = graphColor(widget, 0);
   // 縦軸の名前（グラフの左端に縦書き。例: 「温度 (℃)」）
-  const yAxisLabel = axisNameLabel(axisName(sensor ? axisSensorNames([sensor.unit], [sensor.name]) : ["値"], sensor?.unit ?? ""), "left");
+  const yAxisLabel = axisNameLabel(graphAxisTitles(widget, sensors).left, "left");
   const chartMargin = GRAPH_MARGIN;
   // 目盛りの線（実線。縦は主・副の 2 段）
   const gridLines = widget.config.showGrid === false ? null : renderGraphGrid(bounds);
