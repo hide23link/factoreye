@@ -135,6 +135,8 @@ function TypeSettings({ widget, actions }: SectionProps) {
       return <ProductionStatusSettings widget={widget} actions={actions} />;
     case "ProductionPlan":
       return <ProductionPlanSettings widget={widget} actions={actions} />;
+    case "LineMonitor":
+      return <LineMonitorSettings widget={widget} actions={actions} />;
     case "TargetStrip":
       return <TargetStripSettings widget={widget} actions={actions} />;
     case "StateTimeline":
@@ -834,6 +836,54 @@ function StateTimelineSettings({ widget, actions }: SectionProps) {
             </div>
           ))
         )}
+      </Section>
+    </>
+  );
+}
+
+/** ラインモニターの設定。間隔と通過数のセンサー（流れる順に 2 つまで）、基準の間隔、停止とみなす秒数。 */
+function LineMonitorSettings({ widget, actions }: SectionProps) {
+  const config = widget.config;
+  const field = (key: "sensorIds" | "countSensorIds", suited: "measure" | "count") => {
+    const ids = config[key] ?? [];
+    const save = (next: string[]) => void changeConfig(actions, widget, { [key]: next });
+    return (
+      <SensorField
+        sensorIds={ids}
+        multiple
+        suited={suited}
+        onAdd={(sensor) => save([...ids.filter((id) => id !== sensor.id), sensor.id].slice(-2))}
+        onReplace={(sensor) => save([sensor.id])}
+        onRemove={(index) => save(ids.filter((_, i) => i !== index))}
+        onMove={() => save([...ids].reverse())}
+      />
+    );
+  };
+  return (
+    <>
+      <Section title="間隔のセンサー（秒）" note="流れる順に 2 地点まで">
+        {field("sensorIds", "measure")}
+      </Section>
+      <Section title="通過数のセンサー" note="間隔のセンサーと同じ順">
+        {field("countSensorIds", "count")}
+      </Section>
+      <Section title="基準の間隔（秒）" note="空欄なら、表示中の中央値。10% を超えてずれると色が付きます">
+        <NumberField
+          label="基準の間隔（秒）"
+          value={config.lineBaseSeconds ?? null}
+          min={0}
+          allowEmpty
+          placeholder="自動"
+          onCommit={(v) => void changeConfig(actions, widget, { lineBaseSeconds: v ?? undefined })}
+        />
+      </Section>
+      <Section title="停止とみなす秒数" note="この時間、何も通らなければ停止">
+        <NumberField
+          label="停止とみなす秒数"
+          value={config.lineStopSeconds ?? 25}
+          min={1}
+          onCommit={(v) => void changeConfig(actions, widget, { lineStopSeconds: v ?? undefined })}
+        />
       </Section>
     </>
   );

@@ -55,6 +55,7 @@ export function listHeightCss(widget: Widget, size: GraphSize, headerVar: string
   if (widget.type === "TapeGauge") return "168px";
   if (widget.type === "Gauge") return "150px";
   if (isSmallListWidget(widget)) return "120px";
+  if (widget.type === "LineMonitor") return "900px";
   // 達成ストリップ: 説明・目盛り・凡例で約 125px、1 センサー（名前の行と帯）で約 52px（既定の 320px だと、下が空白になる）
   if (widget.type === "TargetStrip") return `${125 + 52 * Math.max(1, graphSensorIds(widget).length)}px`;
   return `${narrowHeightPx(widget)}px`;

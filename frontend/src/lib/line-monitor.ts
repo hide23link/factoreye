@@ -1,0 +1,73 @@
+/**
+ * ラインモニターの計算。物が 1 つ通るごとの間隔（秒）と、通過数から、状態・遅れ・差を出す（画面を持たない）。
+ *
+ * 判定は基準の間隔との比: 10% 超早い = 早い、10% 超遅い = 遅い、2 倍超 = かなり遅い。
+ * 停止は、何も通らない時間が「停止とみなす秒数」を超えたら（長い停止の間隔は、機器が送らないため）。
+ */
+
+export type CycleKind = "fast" | "ok" | "slow" | "verySlow";
+export type LineState = CycleKind | "stop" | "none";
+
+/** 時刻（ミリ秒）と値 */
+export interface Point {
+  time: number;
+  value: number;
+}
+
+export const DEFAULT_STOP_SECONDS = 25;
+export const LINE_WINDOW_MINUTES = [5, 15, 60] as const;
+export const DEFAULT_LINE_WINDOW = 5;
+
+export const STATE_LABEL: Record<LineState, string> = {
+  ok: "稼働",
+  fast: "早い",
+  slow: "遅い",
+  verySlow: "かなり遅い",
+  stop: "停止",
+  none: "受信なし",
+};
+
+/** 状態の印（色だけに頼らないため） */
+export const STATE_MARK: Record<LineState, string> = { ok: "●", fast: "▲", slow: "▼", verySlow: "■", stop: "■", none: "—" };
+
+export function cycleKind(value: number, base: number): CycleKind {
+  if (value > base * 2) return "verySlow";
+  if (value > base * 1.1) return "slow";
+  if (value < base * 0.9) return "fast";
+  return "ok";
+}
+
+export function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** 各点について、その点までの直近 size 個の中央値 */
+export function movingMedian(points: readonly Point[], size: number): Point[] {
+  return points.map((point, i) => ({
+    time: point.time,
+    value: median(points.slice(Math.max(0, i - size + 1), i + 1).map((p) => p.value)) as number,
+  }));
+}
+
+export interface LineStatus {
+  state: LineState;
+  /** 最後に物が通ってからの秒数（一度も通っていなければ null） */
+  idleSeconds: number | null;
+}
+
+/** lastPass = いちばん新しい通過の時刻、latest = いちばん新しい間隔 */
+export function lineStatus(lastPass: number | null, latest: number | null, base: number | null, now: number, stopSeconds: number): LineStatus {
+  if (lastPass === null) return { state: "none", idleSeconds: null };
+  const idleSeconds = Math.max(0, (now - lastPass) / 1000);
+  if (idleSeconds > stopSeconds) return { state: "stop", idleSeconds };
+  return { state: latest === null || base === null ? "ok" : cycleKind(latest, base), idleSeconds };
+}
+
+/** 基準より遅かった分の合計（秒） */
+export function lostSeconds(points: readonly Point[], base: number): { seconds: number; times: number } {
+  const slow = points.filter((p) => p.value > base * 1.1);
+  return { seconds: slow.reduce((sum, p) => sum + (p.value - base), 0), times: slow.length };
+}
