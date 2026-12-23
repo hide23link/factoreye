@@ -116,7 +116,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   {
     type: "LineMonitor",
     label: "ラインモニター",
-    description: "物が通る間隔を地点ごとのグラフで見て、今の状態・速さ・遅れを大きく表示する",
+    description: "生産数・ライン速度・停止と遅れを大きく出し、ライン全体図と生産数の推移で流れを見る",
     width: 12,
     height: 18,
     suitedSensor: null,

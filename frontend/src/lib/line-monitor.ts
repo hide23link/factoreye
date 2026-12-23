@@ -44,14 +44,6 @@ export function median(values: readonly number[]): number | null {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-/** 各点について、その点までの直近 size 個の中央値 */
-export function movingMedian(points: readonly Point[], size: number): Point[] {
-  return points.map((point, i) => ({
-    time: point.time,
-    value: median(points.slice(Math.max(0, i - size + 1), i + 1).map((p) => p.value)) as number,
-  }));
-}
-
 export interface LineStatus {
   state: LineState;
   /** 最後に物が通ってからの秒数（一度も通っていなければ null） */
@@ -70,4 +62,20 @@ export function lineStatus(lastPass: number | null, latest: number | null, base:
 export function lostSeconds(points: readonly Point[], base: number): { seconds: number; times: number } {
   const slow = points.filter((p) => p.value > base * 1.1);
   return { seconds: slow.reduce((sum, p) => sum + (p.value - base), 0), times: slow.length };
+}
+
+/** その時刻までに通った数（points は通過数の受信。値が個数） */
+export function countUntil(points: readonly Point[], time: number): number {
+  return points.reduce((sum, p) => (p.time <= time ? sum + p.value : sum), 0);
+}
+
+/** 最初の通過（start）から、基準の間隔で 1 個ずつ流れた場合の、その時刻までの数 */
+export function planCount(start: number, base: number, time: number): number {
+  return time < start ? 0 : Math.floor((time - start) / (base * 1000)) + 1;
+}
+
+/** 狭い札に出す名前。長ければ末尾のかっこ書きを外し、それでも長ければ省く */
+export function shortName(name: string, max: number): string {
+  const short = name.length > max ? name.replace(/[（(][^（()）]*[）)]$/, "").trim() || name : name;
+  return short.length > max ? `${short.slice(0, max - 1)}…` : short;
 }
