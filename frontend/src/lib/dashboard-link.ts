@@ -15,7 +15,7 @@
 import type { Sensor, Widget } from "../types";
 import { graphSensorIds } from "./graph-config";
 import { isGraphWidget } from "./graph-link";
-import { narrowHeightPx, widgetsInReadingOrder } from "./narrow-layout";
+import { narrowHeightPx, narrowStyleHeight, widgetsInReadingOrder } from "./narrow-layout";
 
 /** グラフのカードの大きさ。half = 画面の半分（既定）、full = 帯を除く画面いっぱい */
 export type GraphSize = "half" | "full";
@@ -56,6 +56,8 @@ export function listHeightCss(widget: Widget, size: GraphSize, headerVar: string
   if (widget.type === "Gauge") return "150px";
   if (isSmallListWidget(widget)) return "120px";
   if (widget.type === "LineMonitor") return "900px";
+  // ラインの数値・全体図・履歴は、中身の高さに合わせる
+  if (narrowStyleHeight(widget) === "auto") return "auto";
   // 達成ストリップ: 説明・目盛り・凡例で約 125px、1 センサー（名前の行と帯）で約 52px（既定の 320px だと、下が空白になる）
   if (widget.type === "TargetStrip") return `${125 + 52 * Math.max(1, graphSensorIds(widget).length)}px`;
   return `${narrowHeightPx(widget)}px`;

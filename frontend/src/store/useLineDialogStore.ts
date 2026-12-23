@@ -1,8 +1,8 @@
 /**
- * 「ラインの設定」の窓を開いているかどうか。窓そのものは App.tsx の LineSettingsHost が 1 つだけ出すので、
- * どの画面からでも開ける。
+ * 「ラインの設定」の窓を開いているかどうか。部品（どのダッシュボードの画面でも）から開き、
+ * 窓そのものは App.tsx の LineSettingsHost が 1 つだけ出す（部品の中に出すと、編集の移動やカードの選択と重なるため）。
  *
- * 【誰が使うか】LinesSettingsPanel（開く）、LineSettingsHost、LineSettingsDialog。
+ * 【誰が使うか】components/line/ の部品、WidgetSettings、LineSettingsHost。
  */
 import { create } from "zustand";
 

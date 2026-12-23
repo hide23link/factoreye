@@ -1,7 +1,7 @@
 /**
  * 「ラインの設定」の窓を出す場所。開いていないときは何も読み込まない。
  *
- * 【誰が使うか】App.tsx。開くのは store/useLineDialogStore.ts。
+ * 【誰が使うか】App.tsx（ダッシュボードの画面と、リンクの画面）。開くのは store/useLineDialogStore.ts。
  */
 import { Suspense } from "react";
 

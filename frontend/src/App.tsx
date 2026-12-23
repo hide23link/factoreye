@@ -345,6 +345,7 @@ function AppShell() {
         <Suspense fallback={<PageFallback />}>
           <GraphLinkView link={graphLink} />
         </Suspense>
+        <LineSettingsHost />
       </ChunkErrorBoundary>
     );
   }

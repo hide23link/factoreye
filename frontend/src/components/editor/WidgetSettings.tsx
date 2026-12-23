@@ -46,6 +46,7 @@ import {
   stripSettingsFromConfig,
 } from "../../lib/target-strip";
 import { useEditorStore } from "../../store/useEditorStore";
+import { useLineDialogStore } from "../../store/useLineDialogStore";
 import { widgetLabel } from "../../lib/widget-catalog";
 import type { DashboardDetail, Sensor, Widget, WidgetConfig } from "../../types";
 import { NumberField, Section, Segmented, Toggle } from "./controls";
@@ -136,6 +137,18 @@ function TypeSettings({ widget, actions }: SectionProps) {
       return <ProductionStatusSettings widget={widget} actions={actions} />;
     case "ProductionPlan":
       return <ProductionPlanSettings widget={widget} actions={actions} />;
+    case "LineKpi":
+    case "LineFlow":
+    case "LineChart":
+    case "LineHistory":
+      return (
+        <Section title="ライン">
+          <p className="text-sm text-gray-500">表示するラインや期間は、部品の上の欄で選びます。工程・号機・センサーは、ラインの設定で変えます（同じラインを出す部品すべてに反映されます）。</p>
+          <button type="button" onClick={() => useLineDialogStore.getState().open({ lineId: widget.config.lineId })} className="self-start rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50">
+            ⚙ ラインの設定を開く
+          </button>
+        </Section>
+      );
     case "LineMonitor":
       return <LineMonitorSettings widget={widget} actions={actions} />;
     case "TargetStrip":
