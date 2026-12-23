@@ -2,6 +2,11 @@
 
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+
+// ESP32 の Arduino に入っている、公開の認証局の証明書の一覧（https の検査に使う）
+extern const uint8_t rootca_crt_bundle_start[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t rootca_crt_bundle_end[] asm("_binary_x509_crt_bundle_end");
 
 // 初期値: バッファは空、失敗は0回、すぐ送ってよい（待ち時間なし）
 FactorEyeClient::FactorEyeClient()
@@ -14,6 +19,9 @@ void FactorEyeClient::begin(const String& host, const String& apiKey) {
   // ジッター用の乱数シード（暗号用途ではないのでmicros()で十分）
   randomSeed(micros());
 }
+
+// 機器ごとのキーを設定する
+void FactorEyeClient::setDeviceKey(const String& deviceKey) { _deviceKey = deviceKey; }
 
 // 未送信の件数（画面のデバッグ表示用）
 size_t FactorEyeClient::pendingCount() const { return _bufferCount; }
@@ -221,10 +229,19 @@ FactorEyeClient::SendOutcome FactorEyeClient::_postReadings(const String& ingest
     body += "]}";
   }
 
+  WiFiClientSecure secure;  // https のときだけ使う（http より先に作り、後に消す）
   HTTPClient http;
-  http.begin(_host + "/api/ingest/readings");
+  if (_host.startsWith("https://")) {
+    // 証明書を検査する（setInsecure は使わない）
+    secure.setCACertBundle(rootca_crt_bundle_start, rootca_crt_bundle_end - rootca_crt_bundle_start);
+    secure.setHandshakeTimeout(10);  // 秒（既定の 120 秒だと、呼び出し元の loop が長く止まる）
+    http.begin(secure, _host + "/api/ingest/readings");
+  } else {
+    http.begin(_host + "/api/ingest/readings");
+  }
   http.addHeader("Content-Type", "application/json");
   if (!_apiKey.isEmpty()) http.addHeader("X-API-Key", _apiKey);  // キーなしで受け付けるサーバー向け（空なら送らない）
+  if (!_deviceKey.isEmpty()) http.addHeader("X-Device-Key", _deviceKey);
   // 応答ヘッダーのうち Retry-After だけ読めるようにする（POST の前に指定する）
   const char* headerKeys[] = {"Retry-After"};
   http.collectHeaders(headerKeys, 1);

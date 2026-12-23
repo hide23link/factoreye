@@ -17,7 +17,7 @@
  *  setup()   : 電源を保つ → 画面 → WiFi（設定モード）→ 設定を読む → 送る部品 → ポート → 送る ID の一覧 → ENV
  *  loop()    : WiFi のつなぎ直し → ENV のやり直し → サーバーの確認 → 間隔ごとに読んで送る → 5秒ごとにパルスの個数を送る
  *              → 異常の LED → 画面
- *  割り込み  : パルスのポートに信号が来たら、数えるだけ（node_calc.h の pulse_edge）
+ *  割り込み  : パルスのポートに信号が来たら、数えるだけ（node_calc.h の pulse_edge。「離れた状態が続く時間」を使うときは pulse_level）
  *  データの流れ: ENV・ポート → send_（FactorEyeClient が ID ごとに POST する。溜まった分もまとめて送る）→ FactorEye
  *               パルス → 割り込みで数える → send_pulses（5秒ごとの個数と稼働 1/0）→ FactorEye
  *
@@ -43,6 +43,7 @@
  *  node_calc.h の名前（PORT_INFO・PULSE・BOARD_NAME など）は、PC の試験と合わせるため、そのまま使う
  */
 #include <FactorEyeClient.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <Wire.h>
@@ -98,8 +99,8 @@ void settings_items() {
       .help(String("Grove: SDA G") + I2C_SDA + " / SCL G" + I2C_SCL + "。温度・湿度・気圧を読みます。ユニットを差し替えても、設定は変えなくてよい");
 
   WifiStarter.addGroup("③ 送り先（FactorEye）");
-  WifiStarter.addText("server", "サーバーアドレス", "", 80).required().startsWith("http://")
-      .placeholder("http://192.168.1.50:8000").help("http:// で始めます（https は未対応）");
+  WifiStarter.addText("server", "サーバーアドレス", "", 80).required().startsWith("http")
+      .placeholder("http://192.168.1.50:8000").help("http:// か https:// で始めます");
   // 空なら X-API-Key を付けずに送る（キーなしで受け付けるサーバー向け）
   WifiStarter.addPassword("apikey", "API キー（なしでも可）").clearable()
       .help("キーが必要なサーバー（FactorEye の INGEST_API_KEY）のときだけ入力します。空のまま保存すると、今の値を残します");
@@ -130,6 +131,9 @@ void settings_items() {
     WifiStarter.addNumber(port_key(port.name, "deb"), String(port.name) + " デバウンス（ミリ秒）", PULSE_DEB_DEFAULT, 0, PULSE_DEB_MAX)
         .showWhen(pulse_only)
         .help("短いチャタリングを、1 つとして数えない時間。物体の最短の間隔より、短くします");
+    WifiStarter.addNumber(port_key(port.name, "gap"), String(port.name) + " 離れた状態が続く時間（ミリ秒）", 0, 0, PULSE_GAP_MAX)
+        .showWhen(pulse_only)
+        .help("物が離れてこの時間がたつまで、次を数えません。長さが違う物が流れるときに使います。物と物のすき間の時間より短くします（0 = 使わない）");
     WifiStarter.addNumber(port_key(port.name, "stop"), String(port.name) + " 停止とみなす秒数", PULSE_STOP_DEFAULT, 1, PULSE_STOP_MAX)
         .showWhen(pulse_only)
         .help("最後の信号から、この秒数なければ「停止」。物体の最長の間隔より、長くします（10 秒以上の間隔のラインは、10 より大きく）");
@@ -165,7 +169,7 @@ void settings_read() {
 
   g_server_url = clean_address(WifiStarter.setting("server"));
   g_settings_problem = !http_address(g_server_url);
-  if (g_settings_problem) Serial.println("[Node] サーバーアドレスは http:// で始めてください（送信できません）");
+  if (g_settings_problem) Serial.println("[Node] サーバーアドレスは http:// か https:// で始めてください（送信できません）");
 }
 
 //****************************************************************
@@ -313,7 +317,13 @@ int g_port_count = 0;                            // 使うポートの数（0〜
 // 引数: arg … そのポートの PULSE（attachInterruptArg で渡したもの）
 // 戻り値: なし
 void IRAM_ATTR port_pulse_interrupt(void *arg) {
-  pulse_edge((PULSE *)arg, micros(), millis());
+  PULSE *pulse = (PULSE *)arg;
+  if (pulse->gap_ms == 0) {
+    pulse_edge(pulse, micros(), millis());   // ON になる向きの変化だけで呼ばれる
+  } else {
+    bool on = digitalRead(pulse->pin) == (pulse->on_low ? LOW : HIGH);
+    pulse_level(pulse, on, micros(), millis());   // 両方の向きの変化で呼ばれる
+  }
 }
 
 // 保存してあるポートの設定を読み、使うポートを g_port_settings に入れて、ピンを用意する（setup から 1回）
@@ -348,7 +358,10 @@ void port_pin_begin(PortSetting &setting) {
     setting.stop_ms = (unsigned long)stop_second * 1000UL;
     pinMode(port.pin, (on_low && !port.input_only) ? INPUT_PULLUP : INPUT);   // 入力専用（G34〜G39）は内部プルアップなし
     pulse_begin(&setting.pulse, (uint32_t)debounce_ms * 1000UL, millis());
-    attachInterruptArg(digitalPinToInterrupt(port.pin), port_pulse_interrupt, &setting.pulse, on_low ? FALLING : RISING);
+    long gap_ms = WifiStarter.settingInt(port_key(port.name, "gap"), 0);   // 0〜5000（0 = 使わない）
+    pulse_set_gap(&setting.pulse, (uint32_t)gap_ms, port.pin, on_low, digitalRead(port.pin) == (on_low ? LOW : HIGH));
+    int edge = gap_ms > 0 ? CHANGE : (on_low ? FALLING : RISING);
+    attachInterruptArg(digitalPinToInterrupt(port.pin), port_pulse_interrupt, &setting.pulse, edge);
   } else if (setting.mode == PORT_DINPU) {
     pinMode(port.pin, INPUT_PULLUP);
   } else if (setting.mode == PORT_DOUT) {
@@ -591,14 +604,25 @@ void server_check() {
   server_health();
 }
 
+// https の証明書の検査に使う、ESP32 の Arduino に入っている認証局の一覧
+extern const uint8_t rootca_crt_bundle_start[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t rootca_crt_bundle_end[] asm("_binary_x509_crt_bundle_end");
+
 // サーバーの /health に GET して、結果をシリアルに出す
 // 引数: なし
 // 戻り値: なし
 void server_health() {
+  WiFiClientSecure secure;   // https のときだけ使う。http より先に作る（後に消すため）
   HTTPClient http;
   http.setConnectTimeout(SERVER_CHECK_WAIT_MS);
   http.setTimeout(SERVER_CHECK_WAIT_MS);
-  http.begin(g_server_url + "/health");
+  if (g_server_url.startsWith("https://")) {
+    secure.setCACertBundle(rootca_crt_bundle_start, rootca_crt_bundle_end - rootca_crt_bundle_start);
+    secure.setHandshakeTimeout(10);   // 秒（既定の 120 秒だと、その間 loop が止まる）
+    http.begin(secure, g_server_url + "/health");
+  } else {
+    http.begin(g_server_url + "/health");
+  }
   int code = http.GET();   // HTTP の番号（200 = 届いた。マイナス = 通信エラー）
   Serial.printf("[Node] サーバー確認 %s/health → %d%s  自分の IP=%s 電波=%d dBm\n", g_server_url.c_str(), code,
                 code == 200 ? "（届いています）" : code < 0 ? "（届きません）" : "（届いたが想定外）",
@@ -618,6 +642,9 @@ FactorEyeClient g_factoreye;   // FactorEye に送る部品。setup で始め、
 // 戻り値: なし
 void send_begin() {
   g_factoreye.begin(g_server_url, WifiStarter.setting("apikey"));
+#ifdef DEVICE_KEY
+  g_factoreye.setDeviceKey(DEVICE_KEY);   // 機器ごとのキー（ビルドのときに -DDEVICE_KEY で渡す）
+#endif
 }
 
 // FactorEye 側が自動登録（INGEST_AUTO_CREATE）のとき、この名前と単位でセンサーが作られる（登録済みなら無視される）

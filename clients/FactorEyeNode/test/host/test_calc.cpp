@@ -143,7 +143,9 @@ int main() {
   CHECK(ok_press(1013.2f) && !ok_press(0) && !ok_press(101325));  // Pa のまま渡したときは外れる
 
   CHECK(http_address("http://192.168.1.50:8000"));
-  CHECK(!http_address("https://example.com"));  // FactorEyeClient は https 未対応
+  CHECK(http_address("https://example.com"));
+  CHECK(!http_address("https://"));
+  CHECK(!http_address("ftp://example.com"));
   CHECK(!http_address("192.168.1.50:8000"));
   CHECK(!http_address("http://"));
   CHECK(!http_address(""));

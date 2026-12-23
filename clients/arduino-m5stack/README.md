@@ -32,7 +32,7 @@ void loop() {
 2. Arduino IDE で、ボードを M5Stack Atom（または任意の ESP32）に設定する
 3. 「ファイル → スケッチ例 → FactorEyeClient → SendReading」を開き、WiFi と FactorEye の接続情報を書き換えて書き込む
 
-追加のライブラリは要りません（ESP32 Arduino core 同梱の `WiFi.h` / `HTTPClient.h` だけを使います）。
+追加のライブラリは要りません（ESP32 Arduino core 同梱の `WiFi.h` / `HTTPClient.h` / `WiFiClientSecure.h` だけを使います）。
 
 ## 使い方
 
@@ -64,7 +64,7 @@ void loop() {
 
 ## 制限
 
-- **http のみ**（https は未対応）
+- `https://` で始まる送り先は、サーバーの証明書（発行元とホスト名。有効期限は見ない）を検査して送る。ESP32 の Arduino core 3.x の新しい版が必要（3.3 で確認）。機器ごとのキー（`X-Device-Key`）は `setDeviceKey()` で指定する
 - `ingestKey` には、`"` や `\` など JSON のエスケープが必要な文字を含めない
 - タイムスタンプは送らない（FactorEye は受信時刻を採用する）
 - 1 回の `send()` で送れる `ingestKey` は 1 つ

@@ -30,7 +30,7 @@ WiFi の名前・送り先・センサーの種類は、**スマホの設定画�
    - 「ライブラリマネージャー」で **M5Unit-ENV** を入れる（依存するライブラリも一緒に入れる）。M5Stack Basic は **M5Unified** も入れる
    - **FactorEyeClient**: このリポジトリの [`clients/arduino-m5stack/`](../arduino-m5stack/) フォルダを、`FactorEyeClient` という名前で Arduino のライブラリフォルダ（Mac / Windows とも `ドキュメント/Arduino/libraries/`）にコピーする
 3. **スケッチを開く**: `clients/FactorEyeNode/FactorEyeNode.ino` を Arduino IDE で開く（WiFi 設定の部品は同梱しているので、追加の準備は要りません）
-4. **ボードを選ぶ**: ATOM Lite は **M5Atom**、ATOMS3 Lite は **M5AtomS3**、NanoC6 は **M5NanoC6**、M5Stack Basic は **M5Stack-Core-ESP32**（パーティションは「No OTA (2MB APP/2MB SPIFFS)」）
+4. **ボードを選ぶ**: ATOM Lite は **M5Atom**、ATOMS3 Lite は **M5AtomS3**、NanoC6 は **M5NanoC6**（パーティションは「No OTA (2MB APP/2MB SPIFFS)」。標準では入りません）、M5Stack Basic は **M5Stack-Core-ESP32**（パーティションは「No OTA (2MB APP/2MB SPIFFS)」）
 5. **書き込む**（アップロード）。シリアルモニタは 115200 bps
 
 ## 初めての設定（スマホで 3 分）
@@ -45,8 +45,8 @@ WiFi の名前・送り先・センサーの種類は、**スマホの設定画�
    |---|---|
    | WiFi | 近くの SSID を選び、パスワードを入れる |
    | ② センサー | ENV ユニットをつなぐなら「自動で見分ける」。ポートだけ使うなら「つながない」 |
-   | ③ サーバーアドレス | FactorEye のアドレス（例 `http://192.168.1.50:8000`）。`http://` で始める |
-   | ③ API キー | 機器ごとのキーを使う設定のときだけ（[`docs/device-keys.md`](../../docs/device-keys.md)）。使わないなら空のまま |
+   | ③ サーバーアドレス | FactorEye のアドレス（例 `http://192.168.1.50:8000`）。`http://` か `https://` で始める |
+   | ③ API キー | 共通の `INGEST_API_KEY` を使うときだけ。使わないなら空のまま（SaaS は空でよい）。機器ごとのキー（[`docs/device-keys.md`](../../docs/device-keys.md)）は、arduino-cli のビルドで `--build-property 'build.defines=-DDEVICE_KEY="キー"'` と渡す（書き込むファイルにキーが入る） |
    | ③ 送る間隔 | 10 秒 / 30 秒 / 1 分 / 5 分 |
    | ④ 書き込む ID | 温度・湿度・気圧の ID。台ごとに違う初期値が入ります |
    | ⑤ 入出力ポート | ポートごとの使い方（下の表） |
@@ -69,7 +69,7 @@ FactorEye を `INGEST_AUTO_CREATE=on`（自前ホストのみ）で動かして�
 | デジタル入力 | 外から電圧が来る信号 | 0 / 1 |
 | アナログ入力 | 電圧の測定（0〜3.3V） | V |
 
-生産数は FactorEye の「生産数」ウィジェット（合計表示）で見ます。パルスの詳しい設定（ON のときの電圧・デバウンス・停止とみなす秒数）は [SPEC.md](SPEC.md) 3.1 を参照してください。
+生産数は FactorEye の「生産数」ウィジェット（合計表示）で見ます。パルスの詳しい設定（ON のときの電圧・デバウンス・離れた状態が続く時間・停止とみなす秒数）は [SPEC.md](SPEC.md) 3.1 を参照してください。
 
 ## LED の意味
 
@@ -90,7 +90,7 @@ FactorEye を `INGEST_AUTO_CREATE=on`（自前ホストのみ）で動かして�
 |---|---|
 | 黄色の点滅 | シリアルの `[Node]` の行を見る。「サーバー確認 … → -1」ならアドレス・ネットワーク。404 なら FactorEye に同じ ID のセンサーが未登録。401 なら API キー |
 | 設定画面が開かない | スマホのモバイルデータを切り、`http://192.168.100.1/` を直接開く |
-| 値が FactorEye に出ない | サーバーアドレスは `http://` のみ対応（https は未対応）。ID の綴りを確認 |
+| 値が FactorEye に出ない | サーバーアドレスが `http://` か `https://` で始まるか、ID の綴りを確認 |
 | WiFi が消えた | 「Erase All Flash」で書き込むと保存した WiFi も消えます。通常のアップロードを使ってください |
 
 ## パルス計測を試す（任意）
