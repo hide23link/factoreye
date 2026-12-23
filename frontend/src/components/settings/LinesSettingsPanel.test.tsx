@@ -1,0 +1,54 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+
+import { renderWithQueryClient, screen } from "../../test/test-utils";
+import { useLineDialogStore } from "../../store/useLineDialogStore";
+import type { LineConfig } from "../../types";
+import { LineSettingsHost } from "../line/LineSettingsHost";
+import { LinesSettingsPanel } from "./LinesSettingsPanel";
+
+vi.mock("../../lib/api", () => ({ fetchLineConfig: vi.fn(), saveLineConfig: vi.fn(), fetchSensors: vi.fn() }));
+
+import * as api from "../../lib/api";
+
+const empty: LineConfig = { revision: 0, definition: { lines: [], shifts: [] } };
+
+function setup() {
+  vi.mocked(api.fetchLineConfig).mockResolvedValue(empty);
+  vi.mocked(api.fetchSensors).mockResolvedValue([]);
+  vi.mocked(api.saveLineConfig).mockImplementation(async (config) => ({ ...config, revision: config.revision + 1 }));
+  renderWithQueryClient(
+    <>
+      <LinesSettingsPanel />
+      <LineSettingsHost />
+    </>,
+  );
+}
+
+afterEach(() => {
+  useLineDialogStore.getState().close();
+  vi.restoreAllMocks();
+});
+
+describe("設定 › ライン", () => {
+  it("ラインが無ければ案内を出し、作って保存できる", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "ラインを作る" }));
+    await user.click(await screen.findByRole("button", { name: "＋ 工程を追加" }));
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(api.saveLineConfig).toHaveBeenCalledWith(expect.objectContaining({ revision: 0 }));
+    expect(await screen.findByText(/工程 2・号機 2/)).toBeInTheDocument();
+  });
+
+  it("ほかの画面が先に保存していたら、閉じずに知らせる", async () => {
+    setup();
+    const { ApiError } = await import("../../lib/errors");
+    vi.mocked(api.saveLineConfig).mockRejectedValue(new ApiError(409, "conflict"));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "ラインを作る" }));
+    await user.click(await screen.findByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("ほかの画面で先に保存された");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});

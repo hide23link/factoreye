@@ -38,6 +38,7 @@ import type { AppView } from "./store/useUiStore";
 import type { LegalKind } from "./components/LegalPage";
 import type { Dashboard } from "./types";
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
+import { LineSettingsHost } from "./components/line/LineSettingsHost";
 import { lazyNamed } from "./lib/lazyWithRetry";
 
 // 画面ごとに分割し、開いた時に読み込む（ダッシュボードのグラフ用ライブラリ recharts などを初期ロードから外す）
@@ -352,6 +353,7 @@ function AppShell() {
       <ServerThemeDefault />
       <KioskThemeLock kiosk={kiosk} />
       <MainShell view={view} selectedDashboardId={selectedDashboardId} />
+      <LineSettingsHost />
     </>
   );
 }

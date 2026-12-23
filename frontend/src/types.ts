@@ -380,3 +380,63 @@ export interface Device {
 export interface DeviceCreated extends Device {
   key: string;
 }
+
+// ── ラインの定義（GET / PUT /api/lines。形は backend の app/schemas.py の LineDocument と同じ） ──
+
+export interface LineItem {
+  id: string;
+  kind: "value" | "run" | "alarm";
+  name: string;
+  sensorId: string | null;
+  codes: string;
+}
+
+export interface LineStation {
+  id: string;
+  name: string;
+  countSensorId: string | null;
+  cycleSensorId: string | null;
+  /** 1 回の信号で数える個数 */
+  perSignal: number;
+  /** この号機だけの基準の間隔（null はラインの値） */
+  baseSeconds: number | null;
+  items: LineItem[];
+}
+
+export interface LineStage {
+  id: string;
+  name: string;
+  stations: LineStation[];
+}
+
+export interface Line {
+  id: string;
+  name: string;
+  baseSeconds: number;
+  tolerancePercent: number;
+  stopSeconds: number;
+  /** 0 は通信なしを判定しない */
+  offlineSeconds: number;
+  shiftTarget: number | null;
+  /** 出口の工程（null は、計測している最後の工程） */
+  outputStageId: string | null;
+  stages: LineStage[];
+}
+
+export interface Shift {
+  name: string;
+  start: string;
+  end: string;
+  breaks: { start: string; end: string }[];
+}
+
+export interface LineDocument {
+  lines: Line[];
+  shifts: Shift[];
+}
+
+export interface LineConfig {
+  definition: LineDocument;
+  /** 0 はまだ保存していない */
+  revision: number;
+}
