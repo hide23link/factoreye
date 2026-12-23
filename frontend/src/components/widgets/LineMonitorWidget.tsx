@@ -1,5 +1,5 @@
 /**
- * ラインモニター。上に生産数・ライン速度・サイクルタイム・停止と遅れ、中央にライン全体図、下に生産数トレンド・現在の判定・アラーム履歴を出す。
+ * ラインモニター。上に生産数・ライン速度・サイクルタイム・停止と遅れ、中央にライン全体図、下に間隔と生産数の推移・現在の判定・アラーム履歴を出す。
  *
  * 設定（widget.config）: sensorIds = 間隔のセンサー（流れる順に最大 2 地点）、countSensorIds = 通過数のセンサー（同じ順）、
  * lineBaseSeconds = 基準の間隔（空なら表示中の中央値）、lineStopSeconds、lineWindowMinutes、lineTargetCount = 本日の目標の個数。
@@ -54,7 +54,6 @@ const COLOR: Record<LineState, string> = {
   stop: "#c01d3b",
   none: "#64748b",
 };
-const SPOT_COLORS = ["#1668d6", "#11a34a"];
 const CARD = "min-w-0 rounded-lg border border-[#9cc0ea] bg-[#fff]";
 const HEAD = "rounded-t-lg bg-gradient-to-r from-[#10346e] to-[#1668d6] px-3 py-1 text-sm font-bold text-[#fff]";
 
@@ -138,7 +137,7 @@ export function LineMonitorWidget({ widget }: { widget: Widget }) {
     : [];
   // 通過数のセンサーがない地点は、間隔の受信 1 回を 1 個と数える
   const countsOf = (spot: Spot) => (spot.counts.length > 0 ? spot.counts : spot.cycles.map((p) => ({ time: p.time, value: 1 })));
-  const series = spots.map((spot, i) => ({ name: spot.name, color: SPOT_COLORS[spots.length === 1 ? 1 : i], counts: countsOf(spot) }));
+  const series = spots.map((spot) => ({ name: spot.name, counts: countsOf(spot) }));
   const firstPass = Math.min(...series.flatMap((s) => s.counts.filter((p) => p.value > 0).map((p) => p.time)));
   const planned = base && Number.isFinite(firstPass) ? planCount(firstPass, base, judgeAt) : null;
   const behind = !planned ? null : countUntil(series[series.length - 1].counts, judgeAt) - planned;
@@ -196,25 +195,19 @@ export function LineMonitorWidget({ widget }: { widget: Widget }) {
           <LineDiagram state={state} upstream={spots.length === 2 ? spots[0].name : null} downstream={main.name} passes={series[0].counts.filter((p) => p.value > 0)} now={judgeAt} />
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <div className={`flex-[3_1_420px] ${CARD}`}>
-            <p className={HEAD}>生産数トレンド（直近90秒）</p>
-            <p className="flex flex-wrap gap-x-3 px-2 pt-1 text-xs">
-              {series.map((s) => (
-                <span key={s.color} style={{ color: s.color }}>
-                  ● {s.name}
-                </span>
-              ))}
-              <span style={{ color: COLOR.slow }}>┅ 計画（基準の間隔で1個）</span>
-              <span className="text-[#4a5d85]">塗り＝計画との差</span>
-            </p>
-            {base !== null && planned !== null ? (
-              <LineTrend series={series} start={firstPass} base={base} now={judgeAt} />
-            ) : (
-              <p className="p-2 text-sm text-[#4a5d85]">{base === null ? "基準の間隔が決まらないため、まだ出せません（間隔を受信するか、部品の設定で入れてください）。" : "この期間には、通過の受信がありません。"}</p>
-            )}
-          </div>
+        <div className={CARD}>
+          <p>
+            <span className={`inline-block pr-6 ${HEAD}`}>間隔と生産数（直近{minutes}分）</span>
+            <span className="ml-2 text-xs text-[#4a5d85]">{main.name}</span>
+          </p>
+          {base !== null ? (
+            <LineTrend cycles={main.cycles} counts={series[series.length - 1].counts} start={firstPass} base={base} from={from} now={judgeAt} stopSeconds={stopSeconds} />
+          ) : (
+            <p className="p-2 text-sm text-[#4a5d85]">基準の間隔が決まらないため、まだ出せません（間隔を受信するか、部品の設定で入れてください）。</p>
+          )}
+        </div>
 
+        <div className="flex flex-wrap gap-2">
           <div className={`flex flex-[1_1_170px] flex-col text-center ${CARD}`} style={{ borderLeft: `6px solid ${COLOR[state]}` }}>
             <p className="bg-[#ddecfd] py-1 text-sm font-bold">現在の判定</p>
             <div className="flex flex-1 flex-col justify-center gap-1 p-2">

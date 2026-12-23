@@ -118,7 +118,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     label: "ラインモニター",
     description: "生産数・ライン速度・停止と遅れを大きく出し、ライン全体図と生産数の推移で流れを見る",
     width: 12,
-    height: 18,
+    height: 28,
     suitedSensor: null,
     defaultConfig: {},
   },

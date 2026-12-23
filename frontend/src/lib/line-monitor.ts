@@ -16,7 +16,7 @@ export interface Point {
 
 export const DEFAULT_STOP_SECONDS = 25;
 export const LINE_WINDOW_MINUTES = [5, 15, 60] as const;
-export const DEFAULT_LINE_WINDOW = 5;
+export const DEFAULT_LINE_WINDOW = 60;
 
 export const STATE_LABEL: Record<LineState, string> = {
   ok: "稼働",
@@ -78,4 +78,39 @@ export function planCount(start: number, base: number, time: number): number {
 export function shortName(name: string, max: number): string {
   const short = name.length > max ? name.replace(/[（(][^（()）]*[）)]$/, "").trim() || name : name;
   return short.length > max ? `${short.slice(0, max - 1)}…` : short;
+}
+
+/** 同じ判定の間隔が、途切れず続く区間 */
+export interface CycleRun {
+  kind: CycleKind;
+  from: number;
+  to: number;
+  values: number[];
+  /** 前の区間から途切れず続いているか */
+  joined: boolean;
+}
+
+/** 間隔の受信（古い順）を、区間にまとめる。停止をはさむと区間を分ける */
+export function cycleRuns(cycles: readonly Point[], base: number, stopSeconds: number): CycleRun[] {
+  const runs: CycleRun[] = [];
+  let previous: number | null = null;
+  for (const { time, value } of cycles) {
+    const joined = previous !== null && time - previous <= (stopSeconds + value) * 1000;
+    const kind = cycleKind(value, base);
+    const last = runs[runs.length - 1];
+    if (joined && last.kind === kind) {
+      last.to = time;
+      last.values.push(value);
+    } else {
+      runs.push({ kind, from: joined ? (previous as number) : time - value * 1000, to: time, values: [value], joined });
+    }
+    previous = time;
+  }
+  return runs;
+}
+
+/** 表示期間の中で、何も通らない時間が stopSeconds を超えた範囲。passes は期間内の通過の時刻（順は問わない）。期間の端も見る */
+export function stopRanges(passes: readonly number[], from: number, now: number, stopSeconds: number): { from: number; to: number }[] {
+  const marks = [from, ...[...passes].sort((a, b) => a - b), now];
+  return marks.slice(1).map((to, i) => ({ from: marks[i], to })).filter((range) => range.to - range.from > stopSeconds * 1000);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countUntil, cycleKind, lineStatus, lostSeconds, median, planCount, shortName } from "./line-monitor";
+import { countUntil, cycleKind, cycleRuns, lineStatus, lostSeconds, median, planCount, shortName, stopRanges } from "./line-monitor";
 
 describe("ラインモニターの計算", () => {
   it("基準との比で、早い・正常・遅い・かなり遅いを分ける", () => {
@@ -26,6 +26,21 @@ describe("ラインモニターの計算", () => {
 
   it("長い名前は、かっこ書きを外してから省く", () => {
     expect([shortName("地点A（ATOM02）", 8), shortName("プレス", 8), shortName("第一ライン検査装置", 4)]).toEqual(["地点A", "プレス", "第一ラ…"]);
+  });
+
+  it("同じ判定が続く間は1つの区間にし、停止をはさむと分ける", () => {
+    const cycles = [7.5, 7.6, 17, 7.5].map((value, i) => ({ value, time: [10_000, 17_600, 34_600, 200_000][i] }));
+    expect(cycleRuns(cycles, 7.5, 40).map((r) => [r.kind, r.from, r.to, r.joined])).toEqual([
+      ["ok", 2_500, 17_600, false],
+      ["verySlow", 17_600, 34_600, true],
+      ["ok", 192_500, 200_000, false],
+    ]);
+  });
+
+  it("停止の範囲は、通過の間が空いた所。期間の始めと終わりの空きも含める", () => {
+    expect(stopRanges([60_000, 0, 5_000], 0, 70_000, 40)).toEqual([{ from: 5_000, to: 60_000 }]);
+    expect(stopRanges([50_000], 0, 100_000, 40)).toEqual([{ from: 0, to: 50_000 }, { from: 50_000, to: 100_000 }]);
+    expect(stopRanges([], 0, 41_000, 40)).toEqual([{ from: 0, to: 41_000 }]);
   });
 
   it("遅れで失った時間は、遅い分だけの、基準との差の合計", () => {
