@@ -70,7 +70,8 @@ function DetailChart({ sensor }: { sensor: Sensor }) {
     gridRow: 1,
     gridWidth: 12,
     gridHeight: 8,
-    config: { rangeHours: 24, thresholdMode: "line", legendPosition: "off" },
+    // ダッシュボードの外なので、時間は同期しない（画面の URL や、ダッシュボードの期間を変えないように）
+    config: { rangeHours: 24, thresholdMode: "line", legendPosition: "off", independentTime: true },
     createdAt: "",
     updatedAt: "",
   };

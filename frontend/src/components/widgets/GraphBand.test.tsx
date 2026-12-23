@@ -10,6 +10,7 @@ const NOW = Date.UTC(2026, 11, 22, 10, 0, 0);
 
 function control(overrides: Partial<GraphPeriodControl> = {}): GraphPeriodControl {
   return {
+    synced: false,
     range: { mode: "relative", durationMs: HOUR },
     period: null,
     choice: "global",

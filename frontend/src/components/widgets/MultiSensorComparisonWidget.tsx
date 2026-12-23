@@ -100,9 +100,12 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   // 凡例の表の「今の値」に使う、全センサーの最新の測定値（1 回の取得で、ほかのウィジェットと共有）
   const { data: latest } = useLatestReadings();
   const latestById = new Map((latest?.readings ?? []).map((reading) => [reading.sensorId, reading.value]));
-  const dashboardRange = useTimeRangeStore((s) => s.range);
-  // 全体の期間を操作したら、このグラフだけの期間は捨てて、全体に合わせる（既定を保存したら、新しい既定にする）
-  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget.id));
+  // 同期しないグラフは、上の帯で決めた期間に合わせる（同期するグラフの操作につられて動かないように）
+  const independent = widget.config.independentTime === true;
+  const dashboardRange = useTimeRangeStore((s) => (independent ? s.barRange : s.range));
+  const syncRange = useTimeRangeStore((s) => s.syncRange);
+  // 期間を操作したあとは、設定の「表示期間の既定」ではなく全体に合わせる（既定を保存した直後は、新しい既定）
+  const globalChosen = useTimeRangeStore((s) => followsGlobal(s, widget));
   const periodKey = useTimeRangeStore((s) => ownPeriodKey(s, widget.id));
   // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
   const editing = useEditorStore((s) => s.editing);
@@ -116,7 +119,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const now = useLiveNow(options.refreshMs);
   // 期間は、そのグラフだけの期間（見出し帯のプルダウン・◀ ▶・ドラッグ・ホイール。保存しない）を、
   // 設定の「期間」・ダッシュボード全体の期間より優先する。リンクの画面は、期間の操作をリンクの画面が受ける
-  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange, globalChosen), now, maxRangeForBuild(), earliestCreatedMs(sensors, sensorIds), periodKey);
+  const periodControl = useGraphPeriod(effectiveRange(widget, dashboardRange, globalChosen), now, maxRangeForBuild(), earliestCreatedMs(sensors, sensorIds), periodKey, independent ? undefined : syncRange, widget.id);
   const range = periodControl.range;
   const bounds = linkView?.bounds ?? resolveRange(range, now);
   // リンクの画面では、取得の範囲は表示の範囲と別に決まる（指を動かす間は取り直さない）
@@ -124,7 +127,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const live = linkView ? linkView.live : range.mode === "relative";
   // 指の画面では、なぞっても数字を出さず（スクロールの邪魔になる）、タップしたときだけ出す。なぞって期間を選ぶ操作もしない
   const coarse = useCoarsePointer();
-  // ドラッグで選んだ範囲は、そのグラフだけの期間にする（全体の期間は変えない・ブラウザの履歴にも積まない）
+  // ドラッグで選んだ範囲を期間にする（同期するグラフは全体の期間、同期しないグラフはそのグラフだけ）
   const drag = useDragSelect((from, to) => {
     if (!linkView) periodControl.drag(from, to, bounds.to - bounds.from);
   });

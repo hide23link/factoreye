@@ -174,7 +174,7 @@ describe("範囲の履歴（ブラウザの「戻る」で前の範囲に戻る�
 
   it("開いたときの範囲を、今の履歴の URL に書く（印も付ける）", () => {
     expect(window.location.search).toBe("?range=1h");
-    expect(window.history.state).toEqual({ factoreyeDashboard: "d1" });
+    expect(window.history.state).toMatchObject({ factoreyeDashboard: "d1" });
   });
 
   it("6 時間で開く → 24 時間 → 「戻る」で 6 時間に戻る（直近の範囲どうしでも、開いたときの範囲へ戻れる）", async () => {

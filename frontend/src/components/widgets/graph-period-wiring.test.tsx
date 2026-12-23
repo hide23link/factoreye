@@ -1,6 +1,7 @@
 /**
  * ふつうのグラフ・複数のグラフの、見出し帯（期間のプルダウン・◀ ▶・ドラッグ）のつなぎ込みの試験（2026-12-22）:
- * そのグラフだけの期間が、取得の範囲に効く・ダッシュボード全体の期間と、ほかのグラフを変えない・ブラウザの履歴に積まない。
+ * 同期しないグラフは、そのグラフだけの期間が取得の範囲に効き、全体の期間とほかのグラフを変えない。
+ * 同期するグラフ（既定）は、操作が全体の期間になる。
  *
  * jsdom ではグラフの大きさが 0 になるので、ResponsiveContainer を固定の大きさ（600×300）にする。
  */
@@ -107,22 +108,24 @@ function mockReadings() {
 
 
 const HOUR = 3_600_000;
+// 時間を他のグラフと同期しないグラフの設定
+const ALONE: Widget["config"] = { independentTime: true };
 // useNow の固定の時刻（2024-01-01 01:00 UTC）。直近の期間の右端は、これ
 const NOW = Date.parse("2024-01-01T01:00:00.000Z");
 
 afterEach(() => {
   vi.restoreAllMocks();
-  useTimeRangeStore.setState({ range: DEFAULT_RANGE });
+  useTimeRangeStore.setState({ range: DEFAULT_RANGE, barRange: DEFAULT_RANGE, globalOperations: 0, barOperations: 0 });
 });
 
 const periodSelect = (index = 0) => screen.getAllByRole("combobox", { name: "表示する期間" })[index];
 const fetchedRanges = () => vi.mocked(api.fetchSensorReadingsDownsampled).mock.calls.map(([, from, to]) => [Date.parse(from), Date.parse(to)]);
 
-describe("見出し帯の期間（ふつうのグラフ）", () => {
+describe("見出し帯の期間（時間を同期しないふつうのグラフ）", () => {
   it("プルダウンで 24時間を選ぶと、そのグラフの取得が 24 時間分になる。ダッシュボード全体の期間は変わらない", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C")]);
     mockReadings();
-    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", {}, "s1")} />);
+    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", ALONE, "s1")} />);
     await screen.findByRole("combobox", { name: "表示する期間" });
     // 最初は、全体の期間（既定は直近 1 時間）
     expect(fetchedRanges().at(-1)).toEqual([NOW - HOUR, NOW]);
@@ -139,7 +142,7 @@ describe("見出し帯の期間（ふつうのグラフ）", () => {
   it("◀ で、期間の長さだけ過去へ送る（取得の範囲が動く）。▶ は、送ったときだけ押せる", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C")]);
     mockReadings();
-    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", {}, "s1")} />);
+    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", ALONE, "s1")} />);
     await screen.findByRole("combobox", { name: "表示する期間" });
     expect(screen.getByRole("button", { name: "次の期間へ送る" })).toBeDisabled();
 
@@ -157,7 +160,7 @@ describe("見出し帯の期間（ふつうのグラフ）", () => {
     // 登録は NOW の 90 分前。1 時間の期間を 1 回送ると、左端（2 時間前）が先頭より前になる
     vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor("s1", "温度", "°C"), createdAt: new Date(NOW - 90 * 60_000).toISOString() }]);
     mockReadings();
-    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", {}, "s1")} />);
+    renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", ALONE, "s1")} />);
     await screen.findByRole("combobox", { name: "表示する期間" });
     await waitFor(() => expect(screen.getByRole("button", { name: "前の期間へ送る" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "前の期間へ送る" }));
@@ -169,8 +172,8 @@ describe("見出し帯の期間（ふつうのグラフ）", () => {
     mockReadings();
     renderWithQueryClient(
       <>
-        <SensorGraphWidget widget={{ ...widget("SensorGraph", {}, "s1"), id: "w1" }} />
-        <SensorGraphWidget widget={{ ...widget("SensorGraph", {}, "s2"), id: "w2" }} />
+        <SensorGraphWidget widget={{ ...widget("SensorGraph", ALONE, "s1"), id: "w1" }} />
+        <SensorGraphWidget widget={{ ...widget("SensorGraph", ALONE, "s2"), id: "w2" }} />
       </>,
     );
     await waitFor(() => expect(screen.getAllByRole("combobox", { name: "表示する期間" })).toHaveLength(2));
@@ -216,11 +219,11 @@ describe("見出し帯の期間（ふつうのグラフ）", () => {
   });
 });
 
-describe("見出し帯の期間（複数のグラフ）", () => {
+describe("見出し帯の期間（時間を同期しない複数のグラフ）", () => {
   it("プルダウン・◀ で、全センサーの取得の範囲がそろって動く。全体の期間は変わらない", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "湿度", "%")]);
     mockReadings();
-    renderWithQueryClient(<MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { sensorIds: ["s1", "s2"] })} />);
+    renderWithQueryClient(<MultiSensorComparisonWidget widget={widget("MultiSensorComparison", { ...ALONE, sensorIds: ["s1", "s2"] })} />);
     await screen.findByRole("combobox", { name: "表示する期間" });
 
     fireEvent.change(periodSelect(), { target: { value: String(3 * HOUR) } });
@@ -236,6 +239,32 @@ describe("見出し帯の期間（複数のグラフ）", () => {
     expect(useTimeRangeStore.getState().range).toEqual(DEFAULT_RANGE);
     // グラフ名は、センサーの名前をつないだもの
     expect(within(document.body).getByTitle("温度・湿度")).toBeInTheDocument();
+  });
+});
+
+describe("見出し帯の期間（時間を同期するグラフ。既定）", () => {
+  it("1 つのグラフで期間を選ぶ・◀ で送ると、全体の期間が変わり、ほかのグラフも同じ範囲を取る。「全体に合わせる」は出ない", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C"), sensor("s2", "湿度", "%")]);
+    mockReadings();
+    renderWithQueryClient(
+      <>
+        <SensorGraphWidget widget={{ ...widget("SensorGraph", {}, "s1"), id: "w1" }} />
+        <SensorGraphWidget widget={{ ...widget("SensorGraph", {}, "s2"), id: "w2" }} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getAllByRole("combobox", { name: "表示する期間" })).toHaveLength(2));
+    expect(screen.queryByRole("option", { name: "全体に合わせる" })).not.toBeInTheDocument();
+    expect(periodSelect(1)).toHaveValue(String(HOUR));
+
+    fireEvent.change(periodSelect(0), { target: { value: String(6 * HOUR) } });
+    await waitFor(() => expect(periodSelect(1)).toHaveValue(String(6 * HOUR)));
+    expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 6 * HOUR });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "前の期間へ送る" })[1]);
+    expect(useTimeRangeStore.getState().range).toEqual({ mode: "absolute", from: NOW - 12 * HOUR, to: NOW - 6 * HOUR });
+    await waitFor(() => {
+      expect(fetchedRanges().slice(-2)).toEqual([[NOW - 12 * HOUR, NOW - 6 * HOUR], [NOW - 12 * HOUR, NOW - 6 * HOUR]]);
+    });
   });
 });
 

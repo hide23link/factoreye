@@ -101,6 +101,8 @@ export interface SettingsDraft {
   kind: GraphKind;
   /** そのグラフの既定の期間（時間）。0 は全体に合わせる */
   rangeHours: number;
+  /** 時間を他のグラフと同期しない */
+  independentTime: boolean;
   aggregation: Aggregation;
   refreshSeconds: number;
   series: SeriesDraft[];
@@ -143,6 +145,7 @@ export function makeDraft(widget: Widget, sensors: ReadonlyArray<Pick<Sensor, "i
     title: config.title ?? "",
     kind: kindOf(config),
     rangeHours: config.rangeHours !== undefined && config.rangeHours > 0 ? config.rangeHours : 0,
+    independentTime: config.independentTime === true,
     aggregation: options.aggregation,
     refreshSeconds: options.refreshMs / 1000,
     series: ids.map((id, i) => ({
@@ -218,6 +221,7 @@ export function buildSettingsPatch(
   if (draft.title !== base.title) patch.title = draft.title.trim() || undefined;
   if (draft.kind !== base.kind) Object.assign(patch, kindPatch(draft.kind));
   if (draft.rangeHours !== base.rangeHours) patch.rangeHours = draft.rangeHours > 0 ? draft.rangeHours : undefined;
+  if (draft.independentTime !== base.independentTime) patch.independentTime = draft.independentTime || undefined;
   if (draft.aggregation !== base.aggregation) patch.aggregation = draft.aggregation;
   if (draft.refreshSeconds !== base.refreshSeconds && (REFRESH_SECONDS_OPTIONS as readonly number[]).includes(draft.refreshSeconds)) {
     patch.refreshSeconds = draft.refreshSeconds;
