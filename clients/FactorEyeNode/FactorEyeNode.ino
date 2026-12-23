@@ -70,6 +70,9 @@ struct PortSetting {
   String id;                // 書き込む ID（パルスのときは個数。例: "atom-b665-G19"）
   PULSE pulse;              // パルスのときだけ使う（割り込みで数える）
   String run_id;            // 稼働（1/0）を送る ID。空なら送らない
+  String cycle_id;          // 1つ前からの間隔（秒）を送る ID。空なら送らない
+  float run_sent = -1;      // 最後に送った稼働の値（-1 = まだ送っていない）
+  unsigned long run_sent_ms = 0;
   unsigned long stop_ms;    // 停止とみなす時間 ミリ秒（例: 60000）
   int external_signal;      // 外部の稼働・停止の信号（RUN_UNKNOWN・RUN_ON・RUN_OFF。いまは常に RUN_UNKNOWN）
 };
@@ -142,6 +145,9 @@ void settings_items() {
     WifiStarter.addText(port_key(port.name, "idrun"), String(port.name) + " 稼働 ID（なくてもよい）", "")
         .mono().identifier().showWhen(pulse_only)
         .help("5 秒ごとに、稼働なら 1、停止なら 0 を送ります。空なら送りません（個数だけ送ります）");
+    WifiStarter.addText(port_key(port.name, "idcyc"), String(port.name) + " 間隔の ID（なくてもよい）", "")
+        .mono().identifier().showWhen(pulse_only)
+        .help("1つ前の物が来てからの秒数を送ります。早くなった・遅くなったをグラフで見るときに使います。停止とみなす秒数より長い間隔は送りません");
   }
 }
 
@@ -338,6 +344,7 @@ void port_start() {
     setting.mode = parse_port_mode(WifiStarter.setting(port_key(port.name, "mode")));
     setting.id = WifiStarter.setting(port_key(port.name, "id"));
     setting.run_id = WifiStarter.setting(port_key(port.name, "idrun"));
+    setting.cycle_id = WifiStarter.setting(port_key(port.name, "idcyc"));
     setting.stop_ms = 0;
     setting.external_signal = RUN_UNKNOWN;
     if (setting.mode == PORT_OFF) continue;   // 使わない → 入れない（次のポートが同じ場所を使う）
@@ -358,6 +365,7 @@ void port_pin_begin(PortSetting &setting) {
     setting.stop_ms = (unsigned long)stop_second * 1000UL;
     pinMode(port.pin, (on_low && !port.input_only) ? INPUT_PULLUP : INPUT);   // 入力専用（G34〜G39）は内部プルアップなし
     pulse_begin(&setting.pulse, (uint32_t)debounce_ms * 1000UL, millis());
+    setting.pulse.cycle_max_ms = setting.stop_ms;   // 停止とみなす時間より長い間隔は送らない
     long gap_ms = WifiStarter.settingInt(port_key(port.name, "gap"), 0);   // 0〜5000（0 = 使わない）
     pulse_set_gap(&setting.pulse, (uint32_t)gap_ms, port.pin, on_low, digitalRead(port.pin) == (on_low ? LOW : HIGH));
     int edge = gap_ms > 0 ? CHANGE : (on_low ? FALLING : RISING);
@@ -405,6 +413,7 @@ void target_make() {
       target_add(setting.run_id);
       send_sensor_info(setting.id, "生産数", "個");
       send_sensor_info(setting.run_id, "稼働", "");
+      send_sensor_info(setting.cycle_id, "間隔", "秒");   // 物が流れたときだけ送るので、異常の判断の一覧には入れない
     } else if (setting.mode == PORT_AIN) {
       send_sensor_info(setting.id, "入力", "V");
     } else if (setting.mode == PORT_DIN || setting.mode == PORT_DINPU) {
@@ -689,6 +698,26 @@ void send_readings() {
   }
 }
 
+// 未送信が溜まりすぎたときは、ふだんの送信を止める。ただし、何も送らないと通信が戻っても再送されないので、
+// 1分に1回、ポートを順に 1つ選んで個数を送る（同じ ID の溜まった分は、まとめて送られる）
+// 引数: なし
+// 戻り値: なし
+void pulse_retry_full() {
+  static uint32_t last_ms = 0;
+  static int next = 0;
+  if (millis() - last_ms < 60000UL) return;
+  last_ms = millis();
+  for (int n = 0; n < g_port_count; n++) {
+    PortSetting &setting = g_port_settings[next];
+    next = (next + 1) % g_port_count;
+    if (setting.mode != PORT_PULSE) continue;
+    send_value(setting.id, (float)pulse_take(&setting.pulse));
+    return;
+  }
+}
+
+const unsigned long RUN_RESEND_MS = 30000;   // 間隔を送るときの、稼働を送り直す時間
+
 // パルスのポート: 5秒ごとに、その間の個数（0 も送る）と、稼働（1/0）を送る（loop から呼ぶ）
 // 引数: なし
 // 戻り値: なし
@@ -698,14 +727,29 @@ void send_pulses() {
   last_ms = millis();
   if (!WifiStarter.isConnected()) return;   // 切れている間は取り出さない（カウンタに残り、つながったら合計で送る）
   // 未送信が溜まっているときも取り出さない（個数が溜め場から押し出されないように）
-  if (g_factoreye.pendingCount() >= PULSE_BUFFER_GUARD) return;
+  if (g_factoreye.pendingCount() >= PULSE_BUFFER_GUARD) {
+    pulse_retry_full();
+    return;
+  }
   for (int i = 0; i < g_port_count; i++) {
     PortSetting &setting = g_port_settings[i];
     if (setting.mode != PORT_PULSE) continue;
     send_value(setting.id, (float)pulse_take(&setting.pulse));
     if (!setting.run_id.isEmpty()) {
       bool by_time = run_by_time(pulse_last_ms(&setting.pulse), millis(), setting.stop_ms);
-      send_value(setting.run_id, is_running(by_time, setting.external_signal) ? 1.0f : 0.0f);
+      float run = is_running(by_time, setting.external_signal) ? 1.0f : 0.0f;
+      // 間隔も送るときは、送る回数を減らすため、稼働は変わったときと 30秒ごとだけ送る
+      if (setting.cycle_id.isEmpty() || run != setting.run_sent || millis() - setting.run_sent_ms >= RUN_RESEND_MS) {
+        send_value(setting.run_id, run);
+        setting.run_sent = run;
+        setting.run_sent_ms = millis();
+      }
+    }
+    uint32_t cycle_ms;
+    // 1回に送るのは置いておける個数まで（送っている間にも物が来るので、上限がないと抜けられないことがある）
+    for (int k = 0; k < PULSE_CYCLE_KEEP && !setting.cycle_id.isEmpty() && g_factoreye.pendingCount() < PULSE_BUFFER_GUARD
+                    && pulse_take_cycle(&setting.pulse, &cycle_ms); k++) {
+      send_value(setting.cycle_id, cycle_ms / 1000.0f);
     }
   }
 }

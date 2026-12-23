@@ -116,6 +116,24 @@ int main() {
   at(false, 200); at(true, 250); CHECK(pulse_take(&line) == 0);   // その物が離れるときのばたつき
   at(false, 300); at(true, 700); CHECK(pulse_take(&line) == 1);
 
+  // ---- 1つ前からの間隔 ----
+  PULSE cyc;
+  pulse_begin(&cyc, 20000, 0);
+  cyc.cycle_max_ms = 30000;
+  uint32_t ms = 0;
+  pulse_edge(&cyc, 1000000, 1000);
+  CHECK(!pulse_take_cycle(&cyc, &ms));                       // 最初の 1 個は、間隔がない
+  pulse_edge(&cyc, 8500000, 8500);
+  pulse_edge(&cyc, 8501000, 8501);                           // デバウンスの中は、数えないし間隔にもしない
+  CHECK(pulse_take_cycle(&cyc, &ms)); CHECK(ms == 7500);
+  CHECK(!pulse_take_cycle(&cyc, &ms));
+  pulse_edge(&cyc, 50000000, 50000);                         // 停止（30 秒超）の後は、残さない
+  CHECK(!pulse_take_cycle(&cyc, &ms));
+  for (uint32_t k = 1; k <= 10; k++) pulse_edge(&cyc, (50000 + k * 100 + k) * 1000, 50000 + k * 100 + k);
+  uint32_t kept = 0;
+  while (pulse_take_cycle(&cyc, &ms)) kept++;
+  CHECK(kept == PULSE_CYCLE_KEEP);                           // 満杯なら、古い分から捨てる
+
   std::printf("%d 件の確認のうち、失敗 %d 件\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
