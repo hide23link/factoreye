@@ -114,6 +114,15 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     defaultConfig: {},
   },
   {
+    type: "LineMonitor",
+    label: "ラインモニター",
+    description: "物が通る間隔を地点ごとのグラフで見て、今の状態・速さ・遅れを大きく表示する",
+    width: 12,
+    height: 18,
+    suitedSensor: null,
+    defaultConfig: {},
+  },
+  {
     type: "TargetStrip",
     label: "達成ストリップ",
     description: "一定の間隔ごとに、目標を満たしたかを緑・赤の帯で見る。受信の確認や、生産の目標に",

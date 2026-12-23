@@ -37,6 +37,21 @@ export function assignSensor(widget: Widget, sensor: Sensor, mode: AssignMode): 
         message: mode === "add" ? `「${sensor.name}」を状態の帯に追加しました` : `状態の帯を「${sensor.name}」に入れ替えました`,
       };
     }
+    case "LineMonitor": {
+      // 単位が「秒」なら間隔のセンサー、それ以外は通過数のセンサーとして入れる（どちらも流れる順に 2 つまで）
+      const isCycle = ["秒", "s", "sec"].includes(sensor.unit.trim());
+      const ids = (isCycle ? widget.config.sensorIds : widget.config.countSensorIds) ?? [];
+      if (mode === "add" && ids.includes(sensor.id)) {
+        return { ok: false, message: `「${sensor.name}」はすでにこのラインモニターにあります` };
+      }
+      const next = mode === "add" ? [...ids, sensor.id].slice(-2) : [sensor.id];
+      return {
+        ok: true,
+        sensorId: isCycle ? next[0] : widget.sensorId,
+        config: { ...widget.config, [isCycle ? "sensorIds" : "countSensorIds"]: next },
+        message: `「${sensor.name}」を${isCycle ? "間隔" : "通過数"}のセンサーにしました`,
+      };
+    }
     case "TargetStrip": {
       // 複数のセンサーを並べる（グラフと同じ。すでにあれば何もしない。「入れ替え」はそのセンサーだけにする）
       const ids = graphSensorIds(widget);
