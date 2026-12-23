@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { fetchSensorReadingsDownsampled } from "../lib/api";
 import { graphDataOptions, graphSensorIds } from "../lib/graph-config";
-import { buildRows } from "../lib/graph-series";
+import { buildRows, fetchSpec, withEmptyBuckets } from "../lib/graph-series";
 import type { LinkPeriod } from "../lib/link-range";
 import { resolveRefetchMs } from "../lib/refresh-interval";
 import { useRefreshStore } from "../store/useRefreshStore";
@@ -33,18 +33,19 @@ export function useLinkRows(widget: Widget, bounds: { from: number; to: number }
   const options = graphDataOptions(widget.config, sensorIds.length);
   // 画面の更新間隔の選択（各グラフの設定に従う以外なら、間隔を上書きする）
   const refreshChoice = useRefreshStore((s) => s.choice);
+  const spec = fetchSpec(options, bounds, GRAPH_BUCKETS);
   const results = useQueries({
     queries: sensorIds.map((sensorId) => ({
-      queryKey: ["readings-downsampled", sensorId, Math.round(bounds.from / 1000), Math.round(bounds.to / 1000), GRAPH_BUCKETS],
+      queryKey: ["readings-downsampled", sensorId, Math.round(spec.from / 1000), Math.round(spec.to / 1000), spec.buckets],
       queryFn: () =>
-        fetchSensorReadingsDownsampled(sensorId, new Date(bounds.from).toISOString(), new Date(bounds.to).toISOString(), GRAPH_BUCKETS),
+        fetchSensorReadingsDownsampled(sensorId, new Date(spec.from).toISOString(), new Date(spec.to).toISOString(), spec.buckets),
       refetchInterval: live ? resolveRefetchMs(refreshChoice, options.refreshMs) : false,
       placeholderData: keepPreviousData,
     })),
   });
   const inputs = sensorIds.flatMap((sensorId, i) => {
     const data = results[i]?.data;
-    return data ? [{ sensorId, bucketSeconds: data.bucketSeconds, buckets: data.buckets }] : [];
+    return data ? [{ sensorId, bucketSeconds: data.bucketSeconds, buckets: withEmptyBuckets(data.buckets, spec, options.aggregation, Date.now()) }] : [];
   });
   const updatedAt = Math.max(0, ...results.map((r) => r.dataUpdatedAt));
   return { rows: buildRows(inputs, options.aggregation), updatedAt };

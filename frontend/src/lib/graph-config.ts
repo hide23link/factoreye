@@ -357,7 +357,10 @@ export type Aggregation = NonNullable<WidgetConfig["aggregation"]>;
 export type AxisMode = NonNullable<WidgetConfig["axisMode"]>;
 export type StackMode = NonNullable<WidgetConfig["stack"]>;
 
-const AGGREGATIONS: Aggregation[] = ["avg", "max", "min"];
+const AGGREGATIONS: Aggregation[] = ["avg", "max", "min", "sum"];
+/** 集計が「合計」のときの、1 区間の長さ（分）の選択肢。既定は 1 分 */
+export const SUM_MINUTES_OPTIONS = [1, 5, 10, 60] as const;
+export const DEFAULT_SUM_MINUTES = 1;
 const STACK_MODES: StackMode[] = ["none", "normal", "percent"];
 /** 自動で取り直す間隔の選択肢（秒）。既定は従来の 30 秒 */
 export const REFRESH_SECONDS_OPTIONS = [10, 30, 60, 300] as const;
@@ -365,6 +368,8 @@ export const DEFAULT_REFRESH_SECONDS = 30;
 
 export interface GraphDataOptions {
   aggregation: Aggregation;
+  /** 合計のときの 1 区間の長さ（分） */
+  sumMinutes: number;
   refreshMs: number;
   axisMode: AxisMode;
   /** 積み上げ。実際に効くのは、センサー2つ以上の面・棒で、縦軸が実際の値のときだけ（そうでなければ "none"） */
@@ -384,6 +389,9 @@ export function graphDataOptions(config: WidgetConfig, sensorCount: number): Gra
   const stack = STACK_MODES.includes(config.stack as StackMode) ? (config.stack as StackMode) : "none";
   return {
     aggregation: AGGREGATIONS.includes(config.aggregation as Aggregation) ? (config.aggregation as Aggregation) : "avg",
+    sumMinutes: (SUM_MINUTES_OPTIONS as readonly number[]).includes(config.sumMinutes ?? NaN)
+      ? (config.sumMinutes as number)
+      : DEFAULT_SUM_MINUTES,
     refreshMs: seconds * 1000,
     axisMode,
     stack: stackable ? stack : "none",
