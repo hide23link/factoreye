@@ -262,7 +262,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis reversed={widget.config.yReverse === true} allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               <Bar dataKey="value" name={seriesName} fill={color} isAnimationActive={false} />
               {renderThresholdBands(bands, ends)}
               {renderThresholdLines(lines)}
@@ -274,7 +274,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis reversed={widget.config.yReverse === true} allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               <Area
                 dataKey="value"
                 name={seriesName}
@@ -297,7 +297,7 @@ function SingleSensorGraph({ widget, linkView }: { widget: Widget; linkView?: Li
               {gridLines}
               {legend}
               <XAxis {...xAxisProps} />
-              <YAxis allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
+              <YAxis reversed={widget.config.yReverse === true} allowDataOverflow={keepEmptyAxis} domain={yDomain} ticks={yTicks} width={Y_AXIS_WIDTH} axisLine={false} tick={{ fontSize: TICK_FONT_SIZE }} tickFormatter={formatAxisTick} label={yAxisLabel} />
               <Line
                 type={style.curveType}
                 dataKey="value"

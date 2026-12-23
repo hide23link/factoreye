@@ -305,6 +305,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     ...(dualAxis
       ? [
           <YAxis
+            reversed={widget.config.yReverse === true}
             // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
             allowDataOverflow={noDataInRange}
             key="y-left"
@@ -319,6 +320,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
             label={axisNameLabel(axisTitles.left, "left")}
           />,
           <YAxis
+            reversed={widget.config.yReverse === true}
             // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
             allowDataOverflow={noDataInRange}
             key="y-right"
@@ -335,6 +337,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
         ]
       : [
           <YAxis
+            reversed={widget.config.yReverse === true}
             // データが無い範囲でも、決めた範囲（0〜1）の目盛りを出す（recharts は、値が全部空だと目盛りを出さない）
             allowDataOverflow={noDataInRange}
             key="y"

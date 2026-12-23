@@ -204,6 +204,8 @@ export type WidgetType =
   | "ProductionPlan"
   // 達成ストリップ（一定の間隔ごとに、目標を満たしたかを緑・赤の帯で見せる。受信の確認と、生産の目標に使う）
   | "TargetStrip"
+  // ラインモニター（物の間隔のグラフと、今の状態・遅れ）
+  | "LineMonitor"
   // 状態の帯（1 センサー 1 行で、稼働・警報・停止・受信なしを色の帯で並べる）
   | "StateTimeline"
   // 計器（帯の目盛りと、今の値の印・しきい値）
@@ -261,6 +263,8 @@ export interface WidgetConfig {
   fillOpacity?: number;
   showPoints?: boolean;
   showGrid?: boolean;
+  // 縦軸を上下逆にする（上が小さい値）。間隔（秒）を「上が早い」で見るときに使う
+  yReverse?: boolean;
   showTooltip?: boolean;
   legendPosition?: "bottom" | "right" | "off";
   /** 複数センサー比較の下の凡例の表（最小・最大・平均）を出すか。未設定は出す */
@@ -302,6 +306,12 @@ export interface WidgetConfig {
   showHourly?: boolean;
   showForecast?: boolean;
   showUptime?: boolean;
+  // LineMonitor 用: 通過数のセンサー（sensorIds の間隔のセンサーと同じ順）、基準の間隔（秒）、停止とみなす秒数、表示期間（分）、本日の目標の個数
+  countSensorIds?: string[];
+  lineBaseSeconds?: number;
+  lineStopSeconds?: number;
+  lineWindowMinutes?: number;
+  lineTargetCount?: number;
   // TargetStrip（達成ストリップ）用。センサーは sensorIds に複数入れる
   // 1 マスの長さ（分、最短）。1・5・10 のいずれか。未指定は 1。表示期間は、グラフと同じ（ダッシュボードの時間範囲）
   // 表示期間が長くてマスが多すぎるときは、自動で広げる

@@ -62,6 +62,7 @@ import { SensorGraphWidget } from "../widgets/SensorGraphWidget";
 import { StateTimelineWidget } from "../widgets/StateTimelineWidget";
 import { StatValueWidget } from "../widgets/StatValueWidget";
 import { TapeGaugeWidget } from "../widgets/TapeGaugeWidget";
+import { LineMonitorWidget } from "../widgets/LineMonitorWidget";
 import { TargetStripWidget } from "../widgets/TargetStripWidget";
 import { LinkScreen } from "./LinkScreen";
 import { LinkTimeSheet } from "./LinkTimeSheet";
@@ -110,6 +111,8 @@ function ListWidgetBody({ widget, linkView }: { widget: Widget; linkView: LinkGr
     // 期間で動く 3 つは、LinkRangeContext（共通の期間）で動く。期間と関係ない 3 つは、そのまま出す
     case "StateTimeline":
       return <StateTimelineWidget widget={widget} />;
+    case "LineMonitor":
+      return <LineMonitorWidget widget={widget} />;
     case "TargetStrip":
       return <TargetStripWidget widget={widget} />;
     case "ProductionPlan":

@@ -464,6 +464,9 @@ export function GraphSettingsDialog({
               <Check id={id("grid")} checked={draft.showGrid} onChange={(v) => set("showGrid", v)}>
                 表示する
               </Check>
+              <Check id={id("reverse")} checked={draft.yReverse} onChange={(v) => set("yReverse", v)}>
+                縦軸を上下逆にする（上が小さい値）
+              </Check>
             </Row>
             <Row label="点">
               <Check id={id("points")} checked={draft.showPoints} onChange={(v) => set("showPoints", v)}>

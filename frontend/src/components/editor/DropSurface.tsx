@@ -79,7 +79,9 @@ export function DropSurface({
             ? e.shiftKey
               ? "この状態の帯と入れ替え"
               : "この状態の帯に行を追加（Shift で入れ替え）"
-          : "このウィジェットに切り替え";
+          : widget.type === "LineMonitor"
+              ? "このラインモニターに追加（Shift で入れ替え）"
+              : "このウィジェットに切り替え";
       return {
         kind: "widget",
         widget,

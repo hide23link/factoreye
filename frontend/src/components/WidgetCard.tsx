@@ -37,6 +37,7 @@ const MultiSensorComparisonWidget = lazyNamed(
 const StatValueWidget = lazyNamed(() => import("./widgets/StatValueWidget"), "StatValueWidget");
 const GaugeWidget = lazyNamed(() => import("./widgets/GaugeWidget"), "GaugeWidget");
 const ProductionPlanWidget = lazyNamed(() => import("./widgets/ProductionPlanWidget"), "ProductionPlanWidget");
+const LineMonitorWidget = lazyNamed(() => import("./widgets/LineMonitorWidget"), "LineMonitorWidget");
 const TargetStripWidget = lazyNamed(() => import("./widgets/TargetStripWidget"), "TargetStripWidget");
 const FloorPlanWidget = lazyNamed(() => import("./widgets/FloorPlanWidget"), "FloorPlanWidget");
 const DeviceTreeWidget = lazyNamed(() => import("./widgets/DeviceTreeWidget"), "DeviceTreeWidget");
@@ -60,6 +61,8 @@ function WidgetBody({ widget }: { widget: Widget }) {
       return <GaugeWidget widget={widget} />;
     case "ProductionPlan":
       return <ProductionPlanWidget widget={widget} />;
+    case "LineMonitor":
+      return <LineMonitorWidget widget={widget} />;
     case "TargetStrip":
       return <TargetStripWidget widget={widget} />;
     case "StateTimeline":

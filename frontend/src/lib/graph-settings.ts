@@ -122,6 +122,8 @@ export interface SettingsDraft {
   fillPercent: number;
   showPoints: boolean;
   showGrid: boolean;
+  /** 縦軸を上下逆にする */
+  yReverse: boolean;
   showTooltip: boolean;
   legendPosition: LegendPosition;
   showLegendTable: boolean;
@@ -170,6 +172,7 @@ export function makeDraft(widget: Widget, sensors: ReadonlyArray<Pick<Sensor, "i
     fillPercent: Math.round(style.fillOpacity * 100),
     showPoints: style.showPoints,
     showGrid: style.showGrid,
+    yReverse: config.yReverse === true,
     showTooltip: style.showTooltip,
     legendPosition: style.legendPosition,
     showLegendTable: config.showLegendTable !== false,
@@ -279,6 +282,7 @@ export function buildSettingsPatch(
   if (draft.fillPercent !== base.fillPercent) patch.fillOpacity = draft.fillPercent / 100;
   if (draft.showPoints !== base.showPoints) patch.showPoints = draft.showPoints;
   if (draft.showGrid !== base.showGrid) patch.showGrid = draft.showGrid;
+  if (draft.yReverse !== base.yReverse) patch.yReverse = draft.yReverse || undefined;
   if (draft.showTooltip !== base.showTooltip) patch.showTooltip = draft.showTooltip;
   if (draft.legendPosition !== base.legendPosition) patch.legendPosition = draft.legendPosition;
   if (draft.showLegendTable !== base.showLegendTable) patch.showLegendTable = draft.showLegendTable;
