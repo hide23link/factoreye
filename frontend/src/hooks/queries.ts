@@ -19,6 +19,7 @@ import {
   fetchDashboards,
   fetchDevices,
   fetchLatestReadings,
+  fetchLineConfig,
   fetchMigrationStatus,
   fetchDisplaySettings,
   fetchNotificationSettings,
@@ -227,3 +228,6 @@ export const useReadingsHourAgo = () =>
     refetchInterval: 60_000,
     staleTime: 55_000,
   });
+
+/** ラインの定義。ほかの画面の変更は、30 秒ごとの取り直しで反映する */
+export const useLineConfig = () => useQuery({ queryKey: ["line-config"], queryFn: fetchLineConfig, refetchInterval: 30_000 });

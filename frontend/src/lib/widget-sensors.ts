@@ -11,6 +11,7 @@
  */
 import type { Sensor, Widget, WidgetConfig } from "../types";
 import { graphSensorIds, graphSensorPatch } from "./graph-config";
+import { isLinePart } from "./widget-catalog";
 import { guessSensorKind } from "./sensor-kind";
 
 export type AssignMode = "add" | "replace";
@@ -102,5 +103,5 @@ export function assignSensor(widget: Widget, sensor: Sensor, mode: AssignMode): 
 
 /** このウィジェットにセンサーを割り当てられるか（ドラッグ中の見た目の判定に使う） */
 export function acceptsSensor(widget: Pick<Widget, "type">): boolean {
-  return widget.type !== "AlarmAlert" && widget.type !== "DeviceTree" && widget.type !== "FloorPlan";
+  return widget.type !== "AlarmAlert" && widget.type !== "DeviceTree" && widget.type !== "FloorPlan" && !isLinePart(widget.type);
 }

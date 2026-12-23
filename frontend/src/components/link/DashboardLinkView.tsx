@@ -63,6 +63,10 @@ import { StateTimelineWidget } from "../widgets/StateTimelineWidget";
 import { StatValueWidget } from "../widgets/StatValueWidget";
 import { TapeGaugeWidget } from "../widgets/TapeGaugeWidget";
 import { LineMonitorWidget } from "../widgets/LineMonitorWidget";
+import { LineChartWidget } from "../line/LineChartWidget";
+import { LineFlowWidget } from "../line/LineFlowWidget";
+import { LineHistoryWidget } from "../line/LineHistoryWidget";
+import { LineKpiWidget } from "../line/LineKpiWidget";
 import { TargetStripWidget } from "../widgets/TargetStripWidget";
 import { LinkScreen } from "./LinkScreen";
 import { LinkTimeSheet } from "./LinkTimeSheet";
@@ -111,6 +115,14 @@ function ListWidgetBody({ widget, linkView }: { widget: Widget; linkView: LinkGr
     // 期間で動く 3 つは、LinkRangeContext（共通の期間）で動く。期間と関係ない 3 つは、そのまま出す
     case "StateTimeline":
       return <StateTimelineWidget widget={widget} />;
+    case "LineKpi":
+      return <LineKpiWidget widget={widget} />;
+    case "LineFlow":
+      return <LineFlowWidget widget={widget} />;
+    case "LineChart":
+      return <LineChartWidget widget={widget} />;
+    case "LineHistory":
+      return <LineHistoryWidget widget={widget} />;
     case "LineMonitor":
       return <LineMonitorWidget widget={widget} />;
     case "TargetStrip":

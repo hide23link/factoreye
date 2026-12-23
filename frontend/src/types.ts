@@ -204,8 +204,13 @@ export type WidgetType =
   | "ProductionPlan"
   // 達成ストリップ（一定の間隔ごとに、目標を満たしたかを緑・赤の帯で見せる。受信の確認と、生産の目標に使う）
   | "TargetStrip"
-  // ラインモニター（物の間隔のグラフと、今の状態・遅れ）
+  // ラインモニター（物の間隔のグラフと、今の状態・遅れ）。新しくは置けない（下の 4 つを使う）
   | "LineMonitor"
+  // ラインの部品（ライン定義を見る）: 数値と状態・全体図・推移・履歴
+  | "LineKpi"
+  | "LineFlow"
+  | "LineChart"
+  | "LineHistory"
   // 状態の帯（1 センサー 1 行で、稼働・警報・停止・受信なしを色の帯で並べる）
   | "StateTimeline"
   // 計器（帯の目盛りと、今の値の印・しきい値）
@@ -313,6 +318,11 @@ export interface WidgetConfig {
   lineOfflineSeconds?: number;
   lineWindowMinutes?: number;
   lineTargetCount?: number;
+  // ラインの部品（LineKpi ほか）用: 表示するライン（空なら先頭）、見る号機（空なら出口／すべて）、重ねる号機（3 つまで）、推移の期間
+  lineId?: string;
+  lineStationId?: string;
+  lineOverIds?: string[];
+  lineSpan?: LineSpan;
   // TargetStrip（達成ストリップ）用。センサーは sensorIds に複数入れる
   // 1 マスの長さ（分、最短）。1・5・10 のいずれか。未指定は 1。表示期間は、グラフと同じ（ダッシュボードの時間範囲）
   // 表示期間が長くてマスが多すぎるときは、自動で広げる
@@ -379,4 +389,67 @@ export interface Device {
 /** 機器を作った直後の応答。key は、このときだけ読める。 */
 export interface DeviceCreated extends Device {
   key: string;
+}
+
+/** 推移の期間。shift は「この直」（直の設定が無い間は、本日 0 時から） */
+export type LineSpan = "auto" | "5" | "15" | "60" | "shift" | "24h";
+
+// ── ラインの定義（GET / PUT /api/lines。形は backend の app/schemas.py の LineDocument と同じ） ──
+
+export interface LineItem {
+  id: string;
+  kind: "value" | "run" | "alarm";
+  name: string;
+  sensorId: string | null;
+  codes: string;
+}
+
+export interface LineStation {
+  id: string;
+  name: string;
+  countSensorId: string | null;
+  cycleSensorId: string | null;
+  /** 1 回の信号で数える個数 */
+  perSignal: number;
+  /** この号機だけの基準の間隔（null はラインの値） */
+  baseSeconds: number | null;
+  items: LineItem[];
+}
+
+export interface LineStage {
+  id: string;
+  name: string;
+  stations: LineStation[];
+}
+
+export interface Line {
+  id: string;
+  name: string;
+  baseSeconds: number;
+  tolerancePercent: number;
+  stopSeconds: number;
+  /** 0 は通信なしを判定しない */
+  offlineSeconds: number;
+  shiftTarget: number | null;
+  /** 出口の工程（null は、計測している最後の工程） */
+  outputStageId: string | null;
+  stages: LineStage[];
+}
+
+export interface Shift {
+  name: string;
+  start: string;
+  end: string;
+  breaks: { start: string; end: string }[];
+}
+
+export interface LineDocument {
+  lines: Line[];
+  shifts: Shift[];
+}
+
+export interface LineConfig {
+  definition: LineDocument;
+  /** 0 はまだ保存していない */
+  revision: number;
 }

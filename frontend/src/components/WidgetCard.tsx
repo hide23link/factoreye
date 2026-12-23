@@ -16,7 +16,7 @@ import { Suspense, useCallback, useRef, useState } from "react";
 import { useWidgetActions } from "../hooks/useWidgetActions";
 import { takeSnapshot, type WidgetSnapshot } from "../hooks/useWidgetSeries";
 import { lazyNamed } from "../lib/lazyWithRetry";
-import { widgetLabel } from "../lib/widget-catalog";
+import { isLinePart, widgetLabel } from "../lib/widget-catalog";
 import { useEditorStore } from "../store/useEditorStore";
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget, WidgetConfig } from "../types";
@@ -37,6 +37,10 @@ const MultiSensorComparisonWidget = lazyNamed(
 const StatValueWidget = lazyNamed(() => import("./widgets/StatValueWidget"), "StatValueWidget");
 const GaugeWidget = lazyNamed(() => import("./widgets/GaugeWidget"), "GaugeWidget");
 const ProductionPlanWidget = lazyNamed(() => import("./widgets/ProductionPlanWidget"), "ProductionPlanWidget");
+const LineKpiWidget = lazyNamed(() => import("./line/LineKpiWidget"), "LineKpiWidget");
+const LineFlowWidget = lazyNamed(() => import("./line/LineFlowWidget"), "LineFlowWidget");
+const LineChartWidget = lazyNamed(() => import("./line/LineChartWidget"), "LineChartWidget");
+const LineHistoryWidget = lazyNamed(() => import("./line/LineHistoryWidget"), "LineHistoryWidget");
 const LineMonitorWidget = lazyNamed(() => import("./widgets/LineMonitorWidget"), "LineMonitorWidget");
 const TargetStripWidget = lazyNamed(() => import("./widgets/TargetStripWidget"), "TargetStripWidget");
 const FloorPlanWidget = lazyNamed(() => import("./widgets/FloorPlanWidget"), "FloorPlanWidget");
@@ -61,6 +65,14 @@ function WidgetBody({ widget }: { widget: Widget }) {
       return <GaugeWidget widget={widget} />;
     case "ProductionPlan":
       return <ProductionPlanWidget widget={widget} />;
+    case "LineKpi":
+      return <LineKpiWidget widget={widget} />;
+    case "LineFlow":
+      return <LineFlowWidget widget={widget} />;
+    case "LineChart":
+      return <LineChartWidget widget={widget} />;
+    case "LineHistory":
+      return <LineHistoryWidget widget={widget} />;
     case "LineMonitor":
       return <LineMonitorWidget widget={widget} />;
     case "TargetStrip":
@@ -134,7 +146,9 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
         ),
         takeSettingsFocus,
       }
-    : {};
+    : isLinePart(widget.type)
+      ? { onPatchConfig: patchConfig }
+      : {};
   // 全画面の中の ⚙ には、「全画面で見る」「表」を出さない
   const fullscreenFrame: WidgetFrame = {
     onPatchConfig: patchConfig,

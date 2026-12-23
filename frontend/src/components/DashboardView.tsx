@@ -25,6 +25,7 @@ import { GRID_MARGIN, GRID_ROW_HEIGHT } from "../lib/grid-placement";
 import { choosePanelSlot, NARROW_VIEWPORT, type PanelSlot, type ViewRect } from "../lib/panel-placement";
 import { clampWindowSize, isWindowPositionInside, MIN_WINDOW_HEIGHT, WINDOW_WIDTH } from "../lib/window-position";
 import { lazyNamed } from "../lib/lazyWithRetry";
+import { widgetKind } from "../lib/widget-catalog";
 import { TOOLBAR_BUTTON } from "../lib/toolbar-style";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { useEditorStore } from "../store/useEditorStore";
@@ -61,7 +62,7 @@ const BAR_HIDE_MS = 6000;
 const BOTTOM_NAV_HEIGHT = 56;
 
 /**
- * ウィジェットを、格子のレイアウト項目に変換する（列・行は 0 始まりに直す）。最小サイズは 1 列・2 行。
+ * ウィジェットを、格子のレイアウト項目に変換する（列・行は 0 始まりに直す）。最小サイズは種類ごと（無指定は 1 列・2 行）。
  */
 function toLayoutItem(widget: Widget) {
   return {
@@ -70,8 +71,8 @@ function toLayoutItem(widget: Widget) {
     y: widget.gridRow - 1,
     w: widget.gridWidth,
     h: widget.gridHeight,
-    minW: 1,
-    minH: 2,
+    minW: widgetKind(widget.type)?.minWidth ?? 1,
+    minH: widgetKind(widget.type)?.minHeight ?? 2,
   };
 }
 
