@@ -104,6 +104,7 @@ export interface SettingsDraft {
   /** 時間を他のグラフと同期しない */
   independentTime: boolean;
   aggregation: Aggregation;
+  sumMinutes: number;
   refreshSeconds: number;
   series: SeriesDraft[];
   yMin: string;
@@ -147,6 +148,7 @@ export function makeDraft(widget: Widget, sensors: ReadonlyArray<Pick<Sensor, "i
     rangeHours: config.rangeHours !== undefined && config.rangeHours > 0 ? config.rangeHours : 0,
     independentTime: config.independentTime === true,
     aggregation: options.aggregation,
+    sumMinutes: options.sumMinutes,
     refreshSeconds: options.refreshMs / 1000,
     series: ids.map((id, i) => ({
       id,
@@ -223,6 +225,7 @@ export function buildSettingsPatch(
   if (draft.rangeHours !== base.rangeHours) patch.rangeHours = draft.rangeHours > 0 ? draft.rangeHours : undefined;
   if (draft.independentTime !== base.independentTime) patch.independentTime = draft.independentTime || undefined;
   if (draft.aggregation !== base.aggregation) patch.aggregation = draft.aggregation;
+  if (draft.sumMinutes !== base.sumMinutes) patch.sumMinutes = draft.sumMinutes;
   if (draft.refreshSeconds !== base.refreshSeconds && (REFRESH_SECONDS_OPTIONS as readonly number[]).includes(draft.refreshSeconds)) {
     patch.refreshSeconds = draft.refreshSeconds;
   }

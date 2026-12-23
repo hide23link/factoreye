@@ -43,7 +43,14 @@ const AGGREGATION_CHOICES: ReadonlyArray<{ value: Aggregation; label: string }> 
   { value: "avg", label: "平均" },
   { value: "max", label: "最大" },
   { value: "min", label: "最小" },
+  { value: "sum", label: "合計" },
 ];
+const SUM_MINUTES_CHOICES = [
+  { value: 1, label: "1分" },
+  { value: 5, label: "5分" },
+  { value: 10, label: "10分" },
+  { value: 60, label: "1時間" },
+] as const;
 const REFRESH_CHOICES = [
   { value: 10, label: "10秒" },
   { value: 30, label: "30秒" },
@@ -287,9 +294,14 @@ export function GraphSettingsDialog({
                 時間を他のグラフと同期しない
               </Check>
             </Row>
-            <Row label="集計" help="グラフは、期間を細かい区間に分けて描きます。最大や最小を選ぶと、一瞬の山や谷を見逃しにくくなります。">
+            <Row label="集計" help="グラフは、期間を細かい区間に分けて描きます。最大や最小を選ぶと、一瞬の山や谷を見逃しにくくなります。合計は、個数を数えるセンサー向けです。">
               <Choice name={id("agg")} label="集計（区間の値）" value={draft.aggregation} options={AGGREGATION_CHOICES} onChange={(v) => set("aggregation", v)} />
             </Row>
+            {draft.aggregation === "sum" && (
+              <Row label="合計する区間" help="この長さごとの合計を描きます。期間が長くて区間が多すぎるときは、区間を広げます。">
+                <Choice name={id("sum")} label="合計する区間" value={draft.sumMinutes} options={SUM_MINUTES_CHOICES} onChange={(v) => set("sumMinutes", v)} />
+              </Row>
+            )}
             <Row label="更新の間隔" help="自動で取り直す間隔です。長くすると、横軸の動きも遅くなります。">
               <Choice name={id("refresh")} label="更新の間隔" value={draft.refreshSeconds} options={REFRESH_CHOICES} onChange={(v) => set("refreshSeconds", v)} />
             </Row>

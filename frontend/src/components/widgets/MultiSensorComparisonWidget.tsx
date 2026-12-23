@@ -32,7 +32,7 @@ import { useCursorZoom } from "../../hooks/useCursorZoom";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import { useLiveNow } from "../../hooks/useLiveNow";
 import { fetchSensorReadingsDownsampled } from "../../lib/api";
-import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight } from "../../lib/graph-series";
+import { RAW_SUFFIX, buildRows, normalizeRows, stackedHeight, fetchSpec, withEmptyBuckets } from "../../lib/graph-series";
 import { seriesLineRows, timeTicks } from "../../lib/trend-stack";
 import { formatChartTime, showsDateOnAxis } from "../../lib/time";
 import {
@@ -143,21 +143,24 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   // 範囲・区間数は、ウィジェットの取得と同じ queryKey の形にする（グラフ用の取得を共有する）
   // 画面の更新間隔の選択（各グラフの設定に従う以外なら、間隔を上書きする）
   const refreshChoice = useRefreshStore((s) => s.choice);
+  const spec = fetchSpec(options, fetchBounds, GRAPH_BUCKETS);
+  // 合計は、横軸を区間の区切りまで広げる（今の区間と左端の区間の棒が、枠で切れないように）。リンクの画面は表示の範囲のまま
+  const axisBounds = options.aggregation === "sum" && !linkView ? spec : bounds;
   const results = useQueries({
     queries: sensorIds.map((sensorId) => ({
       queryKey: [
         "readings-downsampled",
         sensorId,
-        Math.round(fetchBounds.from / 1000),
-        Math.round(fetchBounds.to / 1000),
-        GRAPH_BUCKETS,
+        Math.round(spec.from / 1000),
+        Math.round(spec.to / 1000),
+        spec.buckets,
       ],
       queryFn: () =>
         fetchSensorReadingsDownsampled(
           sensorId,
-          new Date(fetchBounds.from).toISOString(),
-          new Date(fetchBounds.to).toISOString(),
-          GRAPH_BUCKETS,
+          new Date(spec.from).toISOString(),
+          new Date(spec.to).toISOString(),
+          spec.buckets,
         ),
       refetchInterval: live ? resolveRefetchMs(refreshChoice, options.refreshMs) : false,
       // 範囲が変わって新しい取得の間も、前のデータを表示し続ける（線が消えて描き直されるのを防ぐ）
@@ -179,7 +182,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   // 積み上げでは欠けを埋め、0〜100% にそろえるときは、センサーごとに換算する（元の値はツールチップ用に残す）
   const inputs = sensorIds.flatMap((sensorId, i) => {
     const data = results[i]?.data;
-    return data ? [{ sensorId, bucketSeconds: data.bucketSeconds, buckets: data.buckets }] : [];
+    return data ? [{ sensorId, bucketSeconds: data.bucketSeconds, buckets: withEmptyBuckets(data.buckets, spec, options.aggregation, Date.now()) }] : [];
   });
   const rawRows = buildRows(inputs, options.aggregation, { fillGaps: options.stack !== "none" });
   // 以下 chartData は値の計算用。グラフに渡す行（chartRows）は、データが無いとき両端の空の行にする
@@ -206,7 +209,9 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const leftValues = chartData.flatMap((row) =>
     sensorIds.flatMap((id) => (axis.sides[id] !== "right" || !dualAxis) && typeof row[id] === "number" ? [row[id] as number] : []),
   );
-  const axisPlan = graphYAxisPlan(widget.config, options, overlay.axisValues, leftValues);
+  // 合計（個数）の縦軸は、指定がなければ 0 から
+  const isSum = options.aggregation === "sum";
+  const axisPlan = graphYAxisPlan(isSum ? { ...widget.config, yAxisMin: widget.config.yAxisMin ?? 0 } : widget.config, options, overlay.axisValues, leftValues);
   // 右の軸も、値に余白をとる（幅の狭い値が、軸の端に貼りついて消えたように見えないように）
   const rightRange = dualAxis
     ? autoAxisRange(
@@ -216,7 +221,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       )
     : undefined;
   const rightDomain: [number | "auto", number | "auto"] = [
-    widget.config.yAxisRightMin ?? rightRange?.low ?? "auto",
+    widget.config.yAxisRightMin ?? (isSum ? 0 : rightRange?.low) ?? "auto",
     widget.config.yAxisRightMax ?? rightRange?.high ?? "auto",
   ];
   const chartMargin = GRAPH_MARGIN;
@@ -235,7 +240,11 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     widget.config.seriesNames?.[sensorId]?.trim() || sensors?.find((s) => s.id === sensorId)?.name || sensorId;
   // 凡例の表（複数センサーのときだけ。リンクの画面・凡例「出さない」・表の設定を切にしたときは出さない。切のときは、元の凡例を位置の設定どおりに出す）
   const showLegendTable = sensorIds.length >= 2 && !linkView && style.legendPosition !== "off" && widget.config.showLegendTable !== false;
-  const cursorToleranceMs = (2 * (fetchBounds.to - fetchBounds.from)) / GRAPH_BUCKETS;
+  // 合計は区間が長いので、区間の幅の半分まではその区間の値とみなす
+  const cursorToleranceMs =
+    options.aggregation === "sum"
+      ? (spec.to - spec.from) / spec.buckets / 2
+      : (2 * (fetchBounds.to - fetchBounds.from)) / GRAPH_BUCKETS;
   // 表の値は、換算前・埋め草なしの実測の行から取る（0〜100% への換算値や、積み上げのために埋めた値を出さない）
   const measuredRows = options.axisMode === "normalized" || options.stack !== "none" ? buildRows(inputs, options.aggregation) : rawRows;
   // 共有のカーソルが、このグラフの表示範囲の外にあるときは、最新の値を出す
@@ -250,7 +259,8 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
     color: colorOf(sensorId),
     unit: sensors?.find((s) => s.id === sensorId)?.unit ?? "",
     // カーソルがあればその時刻の値（線と同じ実測の行）、なければ最新の値。取れなければ「---」
-    value: tableCursor === null ? (latestById.get(sensorId) ?? lastMeasured(sensorId)) : valueAtCursor(measuredRows, sensorId, tableCursor, cursorToleranceMs),
+    // 合計の「最新」は、最新の測定値ではなく、いちばん新しい区間の合計
+    value: tableCursor === null ? ((options.aggregation === "sum" ? undefined : latestById.get(sensorId)) ?? lastMeasured(sensorId)) : valueAtCursor(measuredRows, sensorId, tableCursor, cursorToleranceMs),
   }));
   // 選ばれていない線は薄くする
   const dim = (sensorId: string) => (isDimmed(selected, sensorId) ? 0.15 : 1);
@@ -278,16 +288,16 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
 
   // 3種類のグラフで共通の部品（軸・目盛り・凡例・ドラッグ選択・しきい値の線）
   const parts = [
-    ...(style.showGrid ? renderGraphGrid(bounds) : []),
+    ...(style.showGrid ? renderGraphGrid(axisBounds) : []),
     <XAxis
       key="x"
       dataKey="time"
       type="number"
-      domain={[bounds.from, bounds.to]}
+      domain={[axisBounds.from, axisBounds.to]}
       // リンクの画面では、取得の範囲が表示の範囲より広いことがある。はみ出す線は枠で切る（軸を広げない）
       allowDataOverflow={linkView !== undefined || noDataInRange}
       // 目盛りは切りのよい時刻（10:00・10:10 …）。recharts に任せると、範囲の端から等分した半端な時刻になる
-      ticks={timeTicks(bounds.from, bounds.to)}
+      ticks={timeTicks(axisBounds.from, axisBounds.to)}
       tickFormatter={formatTime}
       tick={{ fontSize: TICK_FONT_SIZE }}
       axisLine={false}
@@ -427,7 +437,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
       {/* 1 つのセンサーのときだけ、センサーの名前を見出しに出す（複数のときは見出しを出さない） */}
       {!linkView && (
         <GraphBand
-          title={widget.config.title?.trim() || sensorIds.map(nameOf).join("・")}
+          title={`${widget.config.title?.trim() || sensorIds.map(nameOf).join("・")}${spec.widenedMinutes ? `（${spec.widenedMinutes}分ごと）` : ""}`}
           control={periodControl}
           rangeFrom={bounds.from}
           rangeTo={bounds.to}

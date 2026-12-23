@@ -266,7 +266,9 @@ export interface WidgetConfig {
   /** 複数センサー比較の下の凡例の表（最小・最大・平均）を出すか。未設定は出す */
   showLegendTable?: boolean;
   // グラフ用: 区間（間引いたデータ）の値の出し方。未指定は平均
-  aggregation?: "avg" | "max" | "min";
+  aggregation?: "avg" | "max" | "min" | "sum";
+  // 集計が「合計」のときの、1 区間の長さ（分。1・5・10・60）
+  sumMinutes?: number;
   // グラフ用: 自動で取り直す間隔（秒）。未指定は 30 秒
   refreshSeconds?: number;
   // グラフ用（センサー2つ以上）: 縦軸を実際の値にするか、センサーごとに 0〜100% にそろえるか。未指定は実際の値

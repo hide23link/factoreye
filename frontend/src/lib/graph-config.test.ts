@@ -261,7 +261,7 @@ describe("thresholdOverlay", () => {
 
 describe("graphDataOptions", () => {
   it("何も指定していない古い設定は、平均・30秒・実際の値・積み上げなし", () => {
-    expect(graphDataOptions({}, 1)).toEqual({ aggregation: "avg", refreshMs: 30_000, axisMode: "shared", stack: "none", stackable: false });
+    expect(graphDataOptions({}, 1)).toEqual({ aggregation: "avg", sumMinutes: 1, refreshMs: 30_000, axisMode: "shared", stack: "none", stackable: false });
   });
   it("区間の値と更新間隔を選べる。選択肢にない間隔・未知の値は既定に戻す", () => {
     expect(graphDataOptions({ aggregation: "max", refreshSeconds: 10 }, 1)).toMatchObject({ aggregation: "max", refreshMs: 10_000 });

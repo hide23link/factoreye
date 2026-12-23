@@ -205,6 +205,13 @@ const AGGREGATION_OPTIONS: ReadonlyArray<{ value: Aggregation; label: string }> 
   { value: "avg", label: "平均" },
   { value: "max", label: "最大" },
   { value: "min", label: "最小" },
+  { value: "sum", label: "合計" },
+];
+const SUM_MINUTES_CHOICES: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1, label: "1分" },
+  { value: 5, label: "5分" },
+  { value: 10, label: "10分" },
+  { value: 60, label: "1時間" },
 ];
 const REFRESH_LABEL: Record<(typeof REFRESH_SECONDS_OPTIONS)[number], string> = { 10: "10秒", 30: "30秒", 60: "1分", 300: "5分" };
 const REFRESH_OPTIONS = REFRESH_SECONDS_OPTIONS.map((seconds) => ({ value: seconds, label: REFRESH_LABEL[seconds] }));
@@ -437,6 +444,14 @@ function GraphSettings({ widget, actions }: SectionProps) {
           options={AGGREGATION_OPTIONS}
           onChange={(aggregation) => void changeConfig(actions, widget, { aggregation })}
         />
+        {options.aggregation === "sum" && (
+          <Segmented
+            label="合計する区間"
+            value={options.sumMinutes}
+            options={SUM_MINUTES_CHOICES}
+            onChange={(sumMinutes) => void changeConfig(actions, widget, { sumMinutes })}
+          />
+        )}
         <div className="text-xs text-gray-500">自動で更新する間隔（長くすると、横軸の動きも遅くなります）</div>
         <Segmented
           label="更新間隔"
