@@ -293,6 +293,8 @@ static portMUX_TYPE pulse_mux = portMUX_INITIALIZER_UNLOCKED;
 #define PULSE_UNLOCK()
 #endif
 
+#define PULSE_CYCLE_KEEP  8
+
 struct PULSE {
   uint32_t deb_us;                 // 1つ数えてから、この時間（μ秒）の信号は数えない（チャタリング）
   volatile uint32_t count;         // 数えた個数（取り出すと0に戻る）
@@ -307,6 +309,11 @@ struct PULSE {
   volatile bool is_on;             // 今、ON か
   volatile bool released;          // 一度でも ON から OFF になったか
   volatile uint32_t off_ms;        // 最後に ON から OFF になった時刻
+  // 1つ前に数えてからの時間（ミリ秒）。送るまで、新しいものから PULSE_CYCLE_KEEP 個を置いておく
+  uint32_t cycle_max_ms;           // これより長い間隔は残さない（停止していた分）
+  volatile uint32_t cycles[PULSE_CYCLE_KEEP];
+  volatile uint8_t cycle_first;    // いちばん古い分の場所
+  volatile uint8_t cycle_count;    // 置いてある個数
 };
 
 // start_ms: 起動した時刻。最初のパルスまでは、これを「最後のパルス」とみなす（再起動の直後に「停止」を出さない）
@@ -323,6 +330,9 @@ inline void pulse_begin(PULSE *p, uint32_t deb_us, uint32_t start_ms) {
   p->is_on = false;
   p->released = false;
   p->off_ms = 0;
+  p->cycle_max_ms = 0;
+  p->cycle_first = 0;
+  p->cycle_count = 0;
 }
 
 // 「離れた状態が続くまで、次を数えない」を使う（pulse_begin の後に呼ぶ）。on_now: 今、ON か
@@ -337,6 +347,12 @@ inline void pulse_set_gap(PULSE *p, uint32_t gap_ms, int pin, bool on_low, bool 
 __attribute__((always_inline)) inline void pulse_edge(PULSE *p, uint32_t now_us, uint32_t now_ms) {
   PULSE_LOCK_ISR();
   if (!p->counted || (uint32_t)(now_us - p->last_us) >= p->deb_us) {
+    uint32_t cycle = now_ms - p->last_ms;
+    if (p->counted && cycle <= p->cycle_max_ms) {   // 最初の 1 個は、間隔がない
+      p->cycles[(p->cycle_first + p->cycle_count) % PULSE_CYCLE_KEEP] = cycle;
+      if (p->cycle_count < PULSE_CYCLE_KEEP) p->cycle_count++;
+      else p->cycle_first = (p->cycle_first + 1) % PULSE_CYCLE_KEEP;   // 満杯なら、いちばん古い分を捨てる
+    }
     p->counted = true;
     p->last_us = now_us;
     p->last_ms = now_ms;
@@ -370,6 +386,19 @@ inline uint32_t pulse_take(PULSE *p) {
   p->count = 0;
   PULSE_UNLOCK();
   return n;
+}
+
+// 間隔を、古いものから 1つ取り出す。無ければ false
+inline bool pulse_take_cycle(PULSE *p, uint32_t *cycle_ms) {
+  PULSE_LOCK();
+  bool found = p->cycle_count > 0;
+  if (found) {
+    *cycle_ms = p->cycles[p->cycle_first];
+    p->cycle_first = (p->cycle_first + 1) % PULSE_CYCLE_KEEP;
+    p->cycle_count--;
+  }
+  PULSE_UNLOCK();
+  return found;
 }
 
 inline uint32_t pulse_last_ms(PULSE *p) {
