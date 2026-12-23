@@ -36,6 +36,10 @@ class FactorEyeClient {
   //         （キーなしで取り込みを受け付けるサーバー向け。キーが必要なサーバーでは 401 になる）
   void begin(const String& host, const String& apiKey);
 
+  // 機器ごとのキー（X-Device-Key）を使う場合に呼ぶ。空文字なら付けない。
+  // host が "https://" で始まるときは、サーバーの証明書を検査して送る。
+  void setDeviceKey(const String& deviceKey);
+
   // ingestKey に対応するセンサーへ value を送信する。
   // 1回の呼び出しで、送信を最大1回だけ試みる（失敗しても待たない。loop() を止めないため）。
   // 戻り値: 新しい値が（バッファ分も含め）実際に送信できた場合は true。
@@ -77,6 +81,7 @@ class FactorEyeClient {
 
   String _host;
   String _apiKey;
+  String _deviceKey;
   SensorInfo _sensorInfo[kSensorInfoCapacity];
   size_t _sensorInfoCount = 0;
   BufferedReading _buffer[kBufferCapacity];

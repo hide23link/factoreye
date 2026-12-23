@@ -176,6 +176,7 @@ static const PORT_INFO PORTS[] = {
 #define PULSE_WINDOW_MS      5000    // 個数を送る間隔（5秒。ENV の送る間隔とは別）
 #define PULSE_DEB_DEFAULT    20      // デバウンスの初期値（ミリ秒）
 #define PULSE_DEB_MAX        1000
+#define PULSE_GAP_MAX        5000    // 「離れた状態が続く時間」の上限（ミリ秒）
 #define PULSE_STOP_DEFAULT   60      // 停止とみなす秒数の初期値
 #define PULSE_STOP_MAX       86400
 #define PULSE_BUFFER_GUARD   60      // FactorEyeClient の溜め場（100件）がこれだけ埋まったら、個数を取り出さない
@@ -220,8 +221,10 @@ inline bool ok_temp(float t)  { return t >= -40.0f && t <= 125.0f; }
 inline bool ok_hum(float h)   { return h >= 0.0f && h <= 100.0f; }
 inline bool ok_press(float p) { return p >= 300.0f && p <= 1100.0f; }
 
-// サーバーアドレスは http:// だけ（FactorEyeClient は https に対応していない）
-inline bool http_address(const String &address) { return address.startsWith("http://") && address.length() > 7; }
+// サーバーアドレスは http:// か https:// で始まるもの
+inline bool http_address(const String &address) {
+  return (address.startsWith("http://") && address.length() > 7) || (address.startsWith("https://") && address.length() > 8);
+}
 
 // 前後の空白と末尾の / を取る（残すと http://x:8000//api/… になり 404）
 inline String clean_address(const String &address) {
@@ -297,6 +300,13 @@ struct PULSE {
   volatile bool counted;           // まだ1つも数えていなければ false
   volatile uint32_t last_us;       // 最後に数えた時刻（デバウンス用）
   volatile uint32_t last_ms;       // 最後に数えた時刻（停止の判定用）
+  // ここから下は、gap_ms が 1 以上のときだけ使う
+  uint32_t gap_ms;                 // OFF がこの時間（ミリ秒）続くまで、次を数えない。0 = 使わない
+  int pin;                         // 割り込みで今の状態を読むピン
+  bool on_low;                     // true = LOW が ON
+  volatile bool is_on;             // 今、ON か
+  volatile bool released;          // 一度でも ON から OFF になったか
+  volatile uint32_t off_ms;        // 最後に ON から OFF になった時刻
 };
 
 // start_ms: 起動した時刻。最初のパルスまでは、これを「最後のパルス」とみなす（再起動の直後に「停止」を出さない）
@@ -307,10 +317,24 @@ inline void pulse_begin(PULSE *p, uint32_t deb_us, uint32_t start_ms) {
   p->counted = false;
   p->last_us = 0;
   p->last_ms = start_ms;
+  p->gap_ms = 0;
+  p->pin = -1;
+  p->on_low = true;
+  p->is_on = false;
+  p->released = false;
+  p->off_ms = 0;
 }
 
-// 割り込みから呼ぶ（Serial・String・HTTP は使わない）
-inline void IRAM_ATTR pulse_edge(PULSE *p, uint32_t now_us, uint32_t now_ms) {
+// 「離れた状態が続くまで、次を数えない」を使う（pulse_begin の後に呼ぶ）。on_now: 今、ON か
+inline void pulse_set_gap(PULSE *p, uint32_t gap_ms, int pin, bool on_low, bool on_now) {
+  p->gap_ms = gap_ms;
+  p->pin = pin;
+  p->on_low = on_low;
+  p->is_on = on_now;   // 起動したときから物があれば、それは数えない
+}
+
+// 割り込みから呼ぶ（Serial・String・HTTP は使わない）。割り込みの関数（IRAM）の中に展開させる
+__attribute__((always_inline)) inline void pulse_edge(PULSE *p, uint32_t now_us, uint32_t now_ms) {
   PULSE_LOCK_ISR();
   if (!p->counted || (uint32_t)(now_us - p->last_us) >= p->deb_us) {
     p->counted = true;
@@ -320,6 +344,23 @@ inline void IRAM_ATTR pulse_edge(PULSE *p, uint32_t now_us, uint32_t now_ms) {
     p->total++;
   }
   PULSE_UNLOCK_ISR();
+}
+
+// gap_ms を使うとき、信号が変わるたびに割り込みから呼ぶ。on = 今の状態。
+// OFF から ON になったときに数える。ただし、直前の OFF が gap_ms より短ければ、同じ物とみなして数えない
+__attribute__((always_inline)) inline void pulse_level(PULSE *p, bool on, uint32_t now_us, uint32_t now_ms) {
+  if (!on) {
+    if (p->is_on) {
+      p->is_on = false;
+      p->released = true;
+      p->off_ms = now_ms;
+    }
+    return;
+  }
+  if (p->is_on) return;
+  p->is_on = true;
+  if (p->released && (uint32_t)(now_ms - p->off_ms) < p->gap_ms) return;
+  pulse_edge(p, now_us, now_ms);
 }
 
 // 数えた個数を取り出して0に戻す（読むのと戻すのを1まとまりで）

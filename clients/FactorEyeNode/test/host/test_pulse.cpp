@@ -97,6 +97,25 @@ int main() {
   CHECK(run_by_time(pulse_last_ms(&fresh), 500000 + 59000, 60000));    // パルスがなくても、60 秒までは稼働
   CHECK(!run_by_time(pulse_last_ms(&fresh), 500000 + 61000, 60000));   // 61 秒たったら停止
 
+  // ---- 離れた状態が続くまで、次を数えない（gap）----
+  PULSE line;
+  pulse_begin(&line, 20000, 0);
+  pulse_set_gap(&line, 300, 19, true, false);
+  auto at = [&](bool on, uint32_t ms) { pulse_level(&line, on, ms * 1000, ms); };
+  at(true, 1000);                                  // 物が来た
+  at(false, 1050); at(true, 1080);                 // 先端のばたつき
+  at(false, 4000); at(true, 4100); at(false, 4150);  // 長い物の後端のばたつき
+  CHECK(pulse_take(&line) == 1);                   // 長さに関係なく 1 個
+  at(true, 4450);                                  // ちょうど 300 ms 空いた → 次の物
+  CHECK(pulse_take(&line) == 1);
+  at(true, 9000);                                  // 同じ ON が続けて届いても、数えない
+  CHECK(pulse_take(&line) == 0);
+  pulse_begin(&line, 20000, 0);
+  pulse_set_gap(&line, 300, 19, true, true);       // 起動したときから物がある
+  at(true, 100); CHECK(pulse_take(&line) == 0);
+  at(false, 200); at(true, 250); CHECK(pulse_take(&line) == 0);   // その物が離れるときのばたつき
+  at(false, 300); at(true, 700); CHECK(pulse_take(&line) == 1);
+
   std::printf("%d 件の確認のうち、失敗 %d 件\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
