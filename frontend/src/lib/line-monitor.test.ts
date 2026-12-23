@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countUntil, cycleKind, cycleRuns, lineStatus, lostSeconds, median, planCount, shortName, stopRanges } from "./line-monitor";
+import { countUntil, cycleKind, cycleRuns, excludeRanges, gapRanges, lineStatus, lostSeconds, median, planCount, sendsWhileIdle, shortName, slowPoints } from "./line-monitor";
 
 describe("ラインモニターの計算", () => {
   it("基準との比で、早い・正常・遅い・かなり遅いを分ける", () => {
@@ -38,13 +38,52 @@ describe("ラインモニターの計算", () => {
   });
 
   it("停止の範囲は、通過の間が空いた所。期間の始めと終わりの空きも含める", () => {
-    expect(stopRanges([60_000, 0, 5_000], 0, 70_000, 40)).toEqual([{ from: 5_000, to: 60_000 }]);
-    expect(stopRanges([50_000], 0, 100_000, 40)).toEqual([{ from: 0, to: 50_000 }, { from: 50_000, to: 100_000 }]);
-    expect(stopRanges([], 0, 41_000, 40)).toEqual([{ from: 0, to: 41_000 }]);
+    expect(gapRanges([60_000, 0, 5_000], 0, 70_000, 40)).toEqual([{ from: 5_000, to: 60_000 }]);
+    expect(gapRanges([50_000], 0, 100_000, 40)).toEqual([{ from: 0, to: 50_000 }, { from: 50_000, to: 100_000 }]);
+    expect(gapRanges([], 0, 41_000, 40)).toEqual([{ from: 0, to: 41_000 }]);
   });
 
   it("遅れで失った時間は、遅い分だけの、基準との差の合計", () => {
     const points = [7.5, 9.5, 16.5, 5].map((value, time) => ({ time, value }));
     expect(lostSeconds(points, 7.5)).toEqual({ seconds: 11, times: 2 });
+  });
+
+  it("停止していた時間は全部を合計に入れ、停止をまたいだ間隔は遅れに数えない", () => {
+    const points = [
+      { time: 10_000, value: 9.5 },
+      { time: 70_000, value: 60 },
+    ];
+    expect(lostSeconds(points, 7.5, [{ from: 10_000, to: 70_000 }])).toEqual({ seconds: 62, times: 2 });
+  });
+
+  it("停止や通信なしをまたいだ長い間隔は、表示期間より長くても遅れに数えない", () => {
+    // 期間の始まり（0）から 100 秒で再開し、間隔は 600 秒
+    expect(lostSeconds([{ time: 100_000, value: 600 }], 7.5, [{ from: 0, to: 100_000 }])).toEqual({ seconds: 100, times: 1 });
+    expect(lostSeconds([{ time: 100_000, value: 60 }], 7.5, [], [{ from: 40_000, to: 100_000 }])).toEqual({ seconds: 0, times: 0 });
+    // 停止の直前の遅い間隔は、遅れのまま
+    expect(slowPoints([{ time: 10_000, value: 9.5 }], 7.5, [{ from: 10_000, to: 70_000 }])).toHaveLength(1);
+  });
+
+  it("通信なしは停止より先に決める。停止は、機器が生きていた時刻までに通過がないときだけ", () => {
+    expect(lineStatus(0, 7.5, 7.5, 40_000, 25, { lost: true, confirmedAt: 0 })).toEqual({ state: "offline", idleSeconds: 40 });
+    expect(lineStatus(null, null, 7.5, 40_000, 25, { lost: true, confirmedAt: 0 }).state).toBe("offline");
+    expect(lineStatus(0, 7.5, 7.5, 28_000, 25, { lost: false, confirmedAt: 0 }).state).toBe("ok");
+    expect(lineStatus(0, 7.5, 7.5, 28_000, 25, { lost: false, confirmedAt: 26_000 }).state).toBe("stop");
+  });
+
+  it("通過数の0が短い間隔で届く機器だけを、物が通らない間も送る機器とみなす", () => {
+    const at = (values: number[], step: number) => values.map((value, i) => ({ time: i * step, value }));
+    expect(sendsWhileIdle(at([1, 0, 1], 5_000), 30)).toBe(true);
+    expect(sendsWhileIdle(at([1, 1, 1], 5_000), 30)).toBe(false);
+    expect(sendsWhileIdle(at([1, 0], 60_000), 30)).toBe(false);
+    // 通信なしの秒数と同じくらいの間隔は、少しの遅れで通信なしになるので含めない
+    expect(sendsWhileIdle(at([1, 0], 29_000), 30)).toBe(false);
+  });
+
+  it("停止の範囲から、通信なしの時間を除く", () => {
+    expect(excludeRanges([{ from: 0, to: 100 }], [{ from: 20, to: 50 }, { from: 90, to: 200 }])).toEqual([
+      { from: 0, to: 20 },
+      { from: 50, to: 90 },
+    ]);
   });
 });

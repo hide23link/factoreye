@@ -13,6 +13,7 @@ import { updateSensor } from "../../lib/api";
 import { clampPlacement } from "../../lib/widget-layout";
 import { useMovableWindow } from "../../hooks/useMovableWindow";
 import { useWidgetActions } from "../../hooks/useWidgetActions";
+import { DEFAULT_OFFLINE_SECONDS, MIN_OFFLINE_SECONDS } from "../../lib/line-monitor";
 import {
   MAX_LINE_WIDTH,
   REFRESH_SECONDS_OPTIONS,
@@ -856,7 +857,7 @@ function StateTimelineSettings({ widget, actions }: SectionProps) {
   );
 }
 
-/** ラインモニターの設定。間隔と通過数のセンサー（流れる順に 2 つまで）、基準の間隔、停止とみなす秒数、目標の個数。 */
+/** ラインモニターの設定。間隔と通過数のセンサー（流れる順に 2 つまで）、基準の間隔、停止・通信なしとみなす秒数、目標の個数。 */
 function LineMonitorSettings({ widget, actions }: SectionProps) {
   const config = widget.config;
   const field = (key: "sensorIds" | "countSensorIds", suited: "measure" | "count") => {
@@ -898,6 +899,14 @@ function LineMonitorSettings({ widget, actions }: SectionProps) {
           value={config.lineStopSeconds ?? 25}
           min={1}
           onCommit={(v) => void changeConfig(actions, widget, { lineStopSeconds: v ?? undefined })}
+        />
+      </Section>
+      <Section title="通信なしとみなす秒数" note={`この時間、何も受信しなければ通信なし。0 は判定しない（${MIN_OFFLINE_SECONDS}秒より短くはできません）。機器が送る間隔の1.5倍以上にします`}>
+        <NumberField
+          label="通信なしとみなす秒数"
+          value={config.lineOfflineSeconds ?? DEFAULT_OFFLINE_SECONDS}
+          min={0}
+          onCommit={(v) => void changeConfig(actions, widget, { lineOfflineSeconds: v === null ? undefined : v > 0 ? Math.max(MIN_OFFLINE_SECONDS, v) : 0 })}
         />
       </Section>
       <Section title="本日の目標の個数" note="空欄なら、達成率を出しません">

@@ -306,10 +306,11 @@ export interface WidgetConfig {
   showHourly?: boolean;
   showForecast?: boolean;
   showUptime?: boolean;
-  // LineMonitor 用: 通過数のセンサー（sensorIds の間隔のセンサーと同じ順）、基準の間隔（秒）、停止とみなす秒数、表示期間（分）、本日の目標の個数
+  // LineMonitor 用: 通過数のセンサー（sensorIds の間隔のセンサーと同じ順）、基準の間隔（秒）、停止とみなす秒数、通信なしとみなす秒数（0 は判定しない）、表示期間（分）、本日の目標の個数
   countSensorIds?: string[];
   lineBaseSeconds?: number;
   lineStopSeconds?: number;
+  lineOfflineSeconds?: number;
   lineWindowMinutes?: number;
   lineTargetCount?: number;
   // TargetStrip（達成ストリップ）用。センサーは sensorIds に複数入れる

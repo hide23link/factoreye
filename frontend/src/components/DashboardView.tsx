@@ -32,7 +32,7 @@ import { useKioskStore } from "../store/useKioskStore";
 import { initTimeRangeFromUrl, resetTimeRange } from "../store/useTimeRangeStore";
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget } from "../types";
-import { groupNarrowWidgets, narrowHeightPx, widgetsInReadingOrder } from "../lib/narrow-layout";
+import { groupNarrowWidgets, narrowStyleHeight, widgetsInReadingOrder } from "../lib/narrow-layout";
 import { DropSurface } from "./editor/DropSurface";
 import { EditorShelf } from "./editor/EditorShelf";
 import { EditorToast } from "./editor/EditorToast";
@@ -264,13 +264,13 @@ function LoadedDashboard({
           // 計器が続くときは、2 列に並べる（スマホの縦の長さを抑える）
           <div key={group.widgets[0].id} className="grid grid-cols-2 gap-3">
             {group.widgets.map((widget) => (
-              <div key={widget.id} style={{ height: narrowHeightPx(widget) }}>
+              <div key={widget.id} style={{ height: narrowStyleHeight(widget) }}>
                 <WidgetCard widget={widget} dashboard={dashboard} />
               </div>
             ))}
           </div>
         ) : (
-          <div key={group.widgets[0].id} style={{ height: narrowHeightPx(group.widgets[0]) }}>
+          <div key={group.widgets[0].id} style={{ height: narrowStyleHeight(group.widgets[0]) }}>
             <WidgetCard widget={group.widgets[0]} dashboard={dashboard} />
           </div>
         ),
