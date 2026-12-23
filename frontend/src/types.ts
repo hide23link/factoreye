@@ -204,8 +204,13 @@ export type WidgetType =
   | "ProductionPlan"
   // 達成ストリップ（一定の間隔ごとに、目標を満たしたかを緑・赤の帯で見せる。受信の確認と、生産の目標に使う）
   | "TargetStrip"
-  // ラインモニター（物の間隔のグラフと、今の状態・遅れ）
+  // ラインモニター（物の間隔のグラフと、今の状態・遅れ）。新しくは置けない（下の 4 つを使う）
   | "LineMonitor"
+  // ラインの部品（ライン定義を見る）: 数値と状態・全体図・推移・履歴
+  | "LineKpi"
+  | "LineFlow"
+  | "LineChart"
+  | "LineHistory"
   // 状態の帯（1 センサー 1 行で、稼働・警報・停止・受信なしを色の帯で並べる）
   | "StateTimeline"
   // 計器（帯の目盛りと、今の値の印・しきい値）
@@ -313,6 +318,11 @@ export interface WidgetConfig {
   lineOfflineSeconds?: number;
   lineWindowMinutes?: number;
   lineTargetCount?: number;
+  // ラインの部品（LineKpi ほか）用: 表示するライン（空なら先頭）、見る号機（空なら出口／すべて）、重ねる号機（3 つまで）、推移の期間
+  lineId?: string;
+  lineStationId?: string;
+  lineOverIds?: string[];
+  lineSpan?: LineSpan;
   // TargetStrip（達成ストリップ）用。センサーは sensorIds に複数入れる
   // 1 マスの長さ（分、最短）。1・5・10 のいずれか。未指定は 1。表示期間は、グラフと同じ（ダッシュボードの時間範囲）
   // 表示期間が長くてマスが多すぎるときは、自動で広げる
@@ -380,6 +390,9 @@ export interface Device {
 export interface DeviceCreated extends Device {
   key: string;
 }
+
+/** 推移の期間。shift は「この直」（直の設定が無い間は、本日 0 時から） */
+export type LineSpan = "auto" | "5" | "15" | "60" | "shift" | "24h";
 
 // ── ラインの定義（GET / PUT /api/lines。形は backend の app/schemas.py の LineDocument と同じ） ──
 

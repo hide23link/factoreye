@@ -51,11 +51,11 @@ function Frame({ children, onClose }: { children: ReactNode; onClose: () => void
   );
 }
 
-/** 開いたときの下書き。「作る」で開いたときは、新しいラインを 1 本足して選ぶ */
+/** 開いたときの下書き。ラインが無ければ、今の「ラインモニター」の設定（あれば）か空の 1 本から始める */
 function startDraft(config: LineConfig, target: LineDialogTarget): { lines: Line[]; selected: string | undefined } {
   const lines = config.definition.lines;
   if (!target.create || lines.length >= MAX_LINES) return { lines, selected: target.lineId ?? lines[0]?.id };
-  const added = newLine(`ライン${lines.length + 1}`);
+  const added = target.seed ?? newLine(`ライン${lines.length + 1}`);
   return { lines: [...lines, added], selected: added.id };
 }
 

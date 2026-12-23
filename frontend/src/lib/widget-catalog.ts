@@ -14,13 +14,16 @@ export interface WidgetKind {
   /** 置いたときの大きさ（12 列グリッドの列数・行数） */
   width: number;
   height: number;
+  /** 編集で小さくできる下限（無指定は 1 列・2 行） */
+  minWidth?: number;
+  minHeight?: number;
   /** 向いているセンサーの種類（案内にだけ使う。ほかの種類も置ける） */
   suitedSensor: SensorKind | null;
   /** 新しく置くときの設定の初期値 */
   defaultConfig: WidgetConfig;
 }
 
-/** 棚に並べる順。MultiSensorComparison は、グラフに複数センサーを入れられるようになったため棚には出さない */
+/** 棚に並べる順。MultiSensorComparison はグラフで、LineMonitor はラインの 4 部品で足りるようになったため棚には出さない */
 export const WIDGET_KINDS: readonly WidgetKind[] = [
   {
     type: "SensorGraph",
@@ -114,11 +117,46 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     defaultConfig: {},
   },
   {
-    type: "LineMonitor",
-    label: "ラインモニター",
-    description: "生産数・ライン速度・停止と遅れを大きく出し、ライン全体図と生産数の推移で流れを見る",
+    type: "LineKpi",
+    label: "ライン: 数値と状態",
+    description: "ラインの状態、生産数と目標、ライン速度、今の間隔、停止・遅れを大きく出す",
     width: 12,
-    height: 28,
+    height: 4,
+    minWidth: 3,
+    minHeight: 3,
+    suitedSensor: null,
+    defaultConfig: {},
+  },
+  {
+    type: "LineFlow",
+    label: "ライン全体図",
+    description: "工程と並列の号機を並べて、号機ごとの状態・間隔・生産数を見る",
+    width: 12,
+    height: 5,
+    minWidth: 4,
+    minHeight: 3,
+    suitedSensor: null,
+    defaultConfig: {},
+  },
+  {
+    type: "LineChart",
+    label: "間隔と生産数の推移",
+    description: "出口や号機の間隔と生産数の推移。ほかの号機を重ねて比べる",
+    width: 8,
+    height: 10,
+    minWidth: 4,
+    minHeight: 5,
+    suitedSensor: null,
+    defaultConfig: {},
+  },
+  {
+    type: "LineHistory",
+    label: "停止・遅れの履歴",
+    description: "本日の停止・遅れ・通信なしの記録。地点で絞れる",
+    width: 4,
+    height: 10,
+    minWidth: 3,
+    minHeight: 4,
     suitedSensor: null,
     defaultConfig: {},
   },
@@ -134,12 +172,15 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   },
 ];
 
-/** 旧「複数センサー比較」は棚に無いが、既存のウィジェットとして表示・編集できる */
-const LEGACY_LABEL: Partial<Record<WidgetType, string>> = { MultiSensorComparison: "複数センサー比較" };
+/** 旧「複数センサー比較」「ラインモニター」は棚に無いが、既存のウィジェットとして表示・編集できる */
+const LEGACY_LABEL: Partial<Record<WidgetType, string>> = { MultiSensorComparison: "複数センサー比較", LineMonitor: "ラインモニター" };
 
 export function widgetKind(type: WidgetType): WidgetKind | undefined {
   return WIDGET_KINDS.find((k) => k.type === type);
 }
+
+/** ライン定義を見る部品（センサーを直接は持たない） */
+export const isLinePart = (type: WidgetType) => type === "LineKpi" || type === "LineFlow" || type === "LineChart" || type === "LineHistory";
 
 export function widgetLabel(type: WidgetType): string {
   return widgetKind(type)?.label ?? LEGACY_LABEL[type] ?? type;
