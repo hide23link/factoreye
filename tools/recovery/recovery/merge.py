@@ -116,6 +116,8 @@ SPECS: tuple[TableSpec, ...] = (
     TableSpec(
         "widgets", f"dashboard_id IN (SELECT id FROM dashboards WHERE {_ws()})", ("id",)
     ),
+    # ラインの定義は、ワークスペースごと・OSS 版で 1 行（今の DB にあれば入れない）
+    TableSpec("line_configs", _ws(), ("workspace_id",), nullable_key=True),
     TableSpec("webhook_subscriptions", _ws(), ("id",)),
     # ワークスペースの通知設定: 連番の id は持ち込まず、ワークスペースごとに 1 行
     TableSpec(
@@ -144,6 +146,10 @@ _REMAP_SPECS: tuple[TableSpec, ...] = (
     TableSpec("dashboards", _ws(), ("id",), remap_workspace=True),
     TableSpec(
         "widgets", f"dashboard_id IN (SELECT id FROM dashboards WHERE {_ws()})", ("id",)
+    ),
+    TableSpec(
+        "line_configs", _ws(), ("workspace_id",), nullable_key=True, remap_workspace=True,
+        single_row=True,
     ),
     TableSpec("webhook_subscriptions", _ws(), ("id",), remap_workspace=True),
     # 書き戻し先に通知設定が既にあれば入れない。無ければ、元の 1 行目を書き戻し先のものとして入れる

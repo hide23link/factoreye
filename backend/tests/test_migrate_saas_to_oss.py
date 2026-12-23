@@ -23,6 +23,7 @@ from app.db.models import (
     Alarm,
     AlarmSeverity,
     Dashboard,
+    LineConfig,
     MinMax,
     NotificationSettings,
     Reading,
@@ -34,7 +35,12 @@ from app.db.models import (
     Workspace,
 )
 from app.db.session import engine
-from app.migrate_saas_to_oss import MigrationError, export_workspace, import_bundle
+from app.migrate_saas_to_oss import (
+    VERSION,
+    MigrationError,
+    export_workspace,
+    import_bundle,
+)
 
 
 @pytest_asyncio.fixture
@@ -121,6 +127,7 @@ async def saas_data(alembic_table: None) -> AsyncGenerator[dict[str, UUID], None
                 url="https://example.com/hook",
             )
         )
+        session.add(LineConfig(workspace_id=ws_a.id, definition={"lines": [{"id": "l1"}]}))
         session.add(
             NotificationSettings(
                 workspace_id=ws_a.id,
@@ -165,6 +172,7 @@ async def test_export_counts_exclude_deleted_dashboards(
     assert counts["widgets"] == 1
     assert counts["webhook_subscriptions"] == 1
     assert counts["notification_settings"] == 1
+    assert counts["line_configs"] == 1
 
 
 @pytest.mark.asyncio
@@ -232,6 +240,7 @@ async def test_import_moves_workspace_to_self_hosted(
     assert (
         await _count("SELECT COUNT(*) FROM webhook_subscriptions WHERE workspace_id IS NULL") == 1
     )
+    assert await _count("SELECT COUNT(*) FROM line_configs WHERE workspace_id IS NULL") == 1
     # 通知設定は --with-notifications なしでは移さない
     assert await _count("SELECT COUNT(*) FROM notification_settings") == 0
     # 別のワークスペース B のセンサーには触れない
@@ -284,6 +293,28 @@ async def test_import_conflict_rolls_back_everything(
         await import_bundle(engine, out)
     assert await _count("SELECT COUNT(*) FROM sensors WHERE workspace_id IS NULL") == 1
     assert await _count("SELECT COUNT(*) FROM readings") == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lines", [[], [{"id": "kept"}]])
+async def test_import_into_target_with_line_config(
+    tmp_path: Path, saas_data: dict[str, UUID], lines: list[dict[str, str]]
+) -> None:
+    """移行先の定義が空なら置き換え、ラインがあれば何も入れずに止める。"""
+    out = tmp_path / "a.jsonl.gz"
+    await export_workspace(engine, saas_data["ws_a"], out)
+    await _remove_workspace_a(saas_data["ws_a"])
+    async with AsyncSession(engine) as session:
+        session.add(LineConfig(workspace_id=None, definition={"lines": lines}))
+        await session.commit()
+
+    if lines:
+        with pytest.raises(MigrationError, match="ラインの定義があります"):
+            await import_bundle(engine, out)
+        assert await _count("SELECT COUNT(*) FROM sensors WHERE workspace_id IS NULL") == 0
+    else:
+        await import_bundle(engine, out)
+        assert await _count("SELECT COUNT(*) FROM line_configs WHERE workspace_id IS NULL") == 1
 
 
 @pytest.mark.asyncio
@@ -384,7 +415,7 @@ def _write_bundle(
 
     header = {
         "format": "factoreye-workspace-export",
-        "version": 4,
+        "version": VERSION,
         "workspace_id": "00000000-0000-4000-8000-000000000001",
         "exported_at": "2026-10-04T00:00:00+00:00",
         "alembic_version": alembic_version,

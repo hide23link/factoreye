@@ -41,6 +41,7 @@ from app.api import (
     dashboards,  # ダッシュボード（画面）の作成・取得・変更・削除
     devices,  # 機器（機器ごとのキー）の管理。OSS 版だけ
     ingest,  # 機器からの測定値を受け取る（データの入口）
+    lines,  # ラインモニターのライン定義
     migration,  # SaaS から OSS（自分のサーバー）へ、データを引っ越す
     passkeys,  # パスキーでの登録・ログインと、端末の管理。SaaS 版だけ
     readings,  # 測定値の一覧を見る
@@ -197,6 +198,7 @@ app.include_router(readings.router)  # /api/readings: 測定値の一覧
 app.include_router(alarms.router)  # /api/alarms: アラームの一覧・確認
 app.include_router(dashboards.router)  # /api/dashboards: ダッシュボード
 app.include_router(widgets.router)  # /api/widgets: ダッシュボードの部品
+app.include_router(lines.router)  # /api/lines: ラインモニターのライン定義
 app.include_router(alert_settings.router)  # /api/settings/notifications: Discord 通知の設定
 app.include_router(migration.router)  # /api/settings/migration: SaaS から OSS への引っ越し
 app.include_router(devices.router)  # /api/devices: 機器の管理（OSS 版）

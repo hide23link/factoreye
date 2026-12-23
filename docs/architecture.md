@@ -60,6 +60,7 @@ flowchart LR
   - 状態: active / acknowledged / resolved
   - 重要度: warning / critical、方向: min / max、確認者
 - `dashboards` / `widgets`: 12 列グリッドの配置。ダッシュボードの削除は論理削除
+- `line_configs`: ラインモニターのライン定義（直と、ラインの一覧を 1 つの JSON で持つ）。self-hosted は 1 行、SaaS はワークスペースごとに 1 行。センサーは ID で指すだけ（消したセンサーは画面に「未設定」）。上限はライン 20 本、1 ライン 20 工程、1 工程 8 号機
 - `notification_settings`: Discord Webhook URL（重故障・軽故障）、重故障の再通知
 - `webhook_subscriptions`: イベント種別、送信先、有効/無効
 - `ingest_devices`: 機器ごとのキー（self-hosted のみ）。SHA-256 のハッシュだけを保存
@@ -99,6 +100,7 @@ flowchart LR
 | POST / DELETE | `/api/devices/{id}/sensors` `/revoke`、`/api/devices/{id}` | センサーを機器に所属させる・キーを無効にする・機器を削除する（self-hosted のみ） |
 | GET / PUT / POST | `/api/settings/runtime` `/unlock` `/password` `/reflect` | 配布版の設定ファイル（`.env`）の表示・変更（§11「配布版の設定ファイル」）。`GET` は秘密の値を返さない。変更は `unlock`（管理パスワード）で得た許可証（`X-Settings-Token`、30 分）が要る。`reflect` は `.env` を直接編集したあとの反映（self-hosted のみ） |
 | GET / PUT | `/api/settings/display` | 画面の明るさの、全員の初期値（`{"defaultTheme": "dark" \| "light" \| "system"}`。SaaS はワークスペースごと） |
+| GET / PUT | `/api/lines` | ラインの定義の取得・保存（保存は読んだ時の `revision` を付ける。別の画面が先に保存していたら 409） |
 | GET / POST / PUT / DELETE | `/api/settings/webhooks` | Webhook 購読 |
 | GET / POST | `/api/settings/migration/*` | データ移行（§10.1） |
 | POST | `/api/auth/refresh` `/logout` | ログイン状態の更新・終了（SaaS） |
