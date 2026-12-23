@@ -1,9 +1,10 @@
 /**
  * ラインの号機とラインの状態、停止・遅れの記録を決める（画面を持たない）。
  *
- * 号機の状態は上から順に決める: 未設定 → 計測なし → 通信なし → 受信なし → 停止 → 基準との比較（遅い／速い／基準内）。
- * （休憩・時間外、異常は、直の設定と PLC の項目を足すときに入れる）
+ * 号機の状態は上から順に決める: 計測なし → 未設定 → 休憩・時間外 → 通信なし → 受信なし → 停止 → 基準との比較（遅い／速い／基準内）。
+ * （異常は、PLC の項目を足すときに入れる）
  * 停止は、通過のない時間が「停止とみなす秒数」と「基準の間隔の 2.5 倍」の長い方を超えたら。
+ * 休憩と直の外の時間は、停止・通信なし・遅れの判定にも時間にも数えない。記録と生産数は「この直」の分。
  * 通信なしの考え方は line-monitor.ts と同じ（物が通らない間も送ってくる機器だけ判定できる）。
  * ラインの状態は出口の工程の号機で決め、並列の一部だけが止まっていれば「一部停止」。
  * ラインの停止・遅れと失った時間も出口の工程で数え、並列は重ねて数えない（停止は全号機が止まった時間、遅れの時間は台数で割る）。
@@ -14,12 +15,14 @@ import type { Line, LineStage, LineStation } from "../types";
 import type { Interval, Pass, Signals } from "./line-data";
 import { formatDuration, isMeasured, outputStage, placeName, stationBase, stopLimit } from "./line-definition";
 import { excludeRanges, gapRanges, median, sendsWhileIdle, type Range } from "./line-monitor";
+import { isOff, workPart, workSeconds, type ShiftTime, type Trouble } from "./shifts";
 
-export type PartState = "unset" | "none" | "offline" | "waiting" | "stop" | "partial" | "slow" | "fast" | "ok";
+export type PartState = "unset" | "none" | "rest" | "offline" | "waiting" | "stop" | "partial" | "slow" | "fast" | "ok";
 
 export const PART_LABEL: Record<PartState, string> = {
   unset: "未設定",
   none: "計測なし",
+  rest: "休憩・時間外",
   offline: "通信なし",
   waiting: "受信なし",
   stop: "停止",
@@ -30,11 +33,12 @@ export const PART_LABEL: Record<PartState, string> = {
 };
 
 /** 状態の印（色だけに頼らないため） */
-export const PART_MARK: Record<PartState, string> = { unset: "—", none: "—", offline: "?", waiting: "—", stop: "■", partial: "◪", slow: "▼", fast: "▲", ok: "●" };
+export const PART_MARK: Record<PartState, string> = { unset: "—", none: "—", rest: "☕", offline: "?", waiting: "—", stop: "■", partial: "◪", slow: "▼", fast: "▲", ok: "●" };
 
 export const PART_COLOR: Record<PartState, string> = {
   unset: "#64748b",
   none: "#64748b",
+  rest: "#6d5bd0",
   offline: "#64748b",
   waiting: "#64748b",
   stop: "#c01d3b",
@@ -72,10 +76,12 @@ export interface StationView {
   periodic: boolean;
   lastPass: number | null;
   lastSeen: number | null;
-  /** 本日の停止（通信なしの時間は除く） */
-  stops: Range[];
+  /** この直の停止（通信なしの時間は除く） */
+  stops: Trouble[];
   slows: SlowRun[];
-  offlineRanges: Range[];
+  offlineRanges: Trouble[];
+  /** 通信なしの間だけ: この通信なしが始まった時刻 */
+  offlineSince: number | null;
 }
 
 export interface StationInput {
@@ -87,11 +93,11 @@ export interface StationInput {
   missing: boolean;
   /** 最後に受信した時刻（同じ機器のほかのセンサーも含む） */
   lastSeen: number | null;
-  /** 読んだ期間より前の、通過数の受信（物が通らない間も送る機器かを見るためだけに使う） */
+  /** 読んだ期間より前の、通過数の受信（物が通らない間も送る機器かと、最後の通過を見るために使う） */
   olderCounts?: Signals["counts"];
   /** 間隔の最新の受信の時刻（読んだ期間より前に止まっていても分かるように） */
   lastCycleAt: number | null;
-  dayStart: number;
+  work: ShiftTime;
   now: number;
 }
 
@@ -107,10 +113,13 @@ function currentInterval(signals: Signals, base: number): { interval: number | n
   return { interval: signalCount > 0 ? (last.time - recent[0].time) / 1000 / signalCount : null, estimated: true };
 }
 
-function slowRuns(intervals: readonly Interval[], base: number, percent: number, limit: number, excluded: readonly Range[]): SlowRun[] {
+function slowRuns(intervals: readonly Interval[], base: number, percent: number, limit: number, excluded: readonly Range[], off: readonly Range[]): SlowRun[] {
   const runs: SlowRun[] = [];
   let open = false;
-  for (const { time, value, n } of intervals) {
+  for (const { time, value: raw, n } of intervals) {
+    if (isOff(off, time)) continue;
+    // 休憩をはさんだ間隔は、休憩の分を引いて比べる
+    const value = workSeconds(time - raw * 1000, time, off);
     // 停止や通信なしをまたいで届いた長い間隔は、遅れに数えない（二重に数えない）
     const slow = value > base * (1 + percent / 100) && value <= limit && !excluded.some((r) => time > r.from && time - base * 1000 < r.to);
     const last = runs[runs.length - 1];
@@ -126,20 +135,24 @@ function slowRuns(intervals: readonly Interval[], base: number, percent: number,
 
 /**
  * from〜now の、停止と通信なしの範囲。停止からは、通信なしの時間と、まだどちらか分からない時間（confirmedAt より後）を除く。
- * from が null（数え始める時刻がない）なら、どちらも無し。
+ * 長さは off（休憩と直の外）を除いて数える。from が null（数え始める時刻がない）なら、どちらも無し。
  */
-export function troubleRanges(input: { passTimes: readonly number[]; receipts: readonly number[]; periodic: boolean; limit: number; offlineSeconds: number; from: number | null; confirmedAt: number; now: number }): { stops: Range[]; offlineRanges: Range[] } {
-  const { passTimes, receipts, periodic, limit, offlineSeconds, from, confirmedAt, now } = input;
+export function troubleRanges(input: { passTimes: readonly number[]; receipts: readonly number[]; periodic: boolean; limit: number; offlineSeconds: number; from: number | null; confirmedAt: number; now: number; off: readonly Range[] }): { stops: Trouble[]; offlineRanges: Trouble[] } {
+  const { passTimes, receipts, periodic, limit, offlineSeconds, from, confirmedAt, now, off } = input;
   if (from === null) return { stops: [], offlineRanges: [] };
   const offlineRanges = periodic ? gapRanges(receipts.filter((t) => t >= from), from, now, offlineSeconds) : [];
   const unknown = confirmedAt < now ? [{ from: confirmedAt, to: now }] : [];
   const gaps = gapRanges(passTimes.filter((t) => t >= from), from, now, limit);
-  const stops = excludeRanges(gaps, [...offlineRanges, ...unknown]).filter((r) => r.to - r.from > limit * 1000);
-  return { stops, offlineRanges };
+  return { stops: longerThan(excludeRanges(gaps, [...offlineRanges, ...unknown]), limit, off), offlineRanges: longerThan(offlineRanges, offlineSeconds, off) };
 }
 
+/** 働く時間が seconds を超える範囲だけを残す */
+const longerThan = (ranges: readonly Range[], seconds: number, off: readonly Range[]): Trouble[] =>
+  ranges.flatMap((range) => workPart(range, off) ?? []).filter((part) => part.seconds > seconds);
+
 export function judgeStation(input: StationInput): StationView {
-  const { line, station, stage, signals, lastSeen, dayStart, now } = input;
+  const { line, station, stage, signals, lastSeen, work, now } = input;
+  const { off } = work;
   const base = stationBase(line, station);
   const limit = stopLimit(line, station);
   const offlineSeconds = line.offlineSeconds;
@@ -149,15 +162,18 @@ export function judgeStation(input: StationInput): StationView {
   const confirmedAt = periodic && lastSeen !== null ? Math.min(now, lastSeen) : now;
   const passTimes = signals.passes.map((p) => p.time);
   // 通過がまったく読めていなければ、0 を受け取り始めた時刻から止まっていたとみなす
-  const known = [passTimes.at(-1) ?? null, input.lastCycleAt].filter((t): t is number => t !== null);
+  // この直の受信がまだ無くても停止と分かるように、読んだ期間より前の通過も見る
+  const older = input.olderCounts?.filter((c) => c.value > 0.5).at(-1)?.time ?? null;
+  const known = [passTimes.at(-1) ?? null, older, input.lastCycleAt].filter((t): t is number => t !== null);
   const lastPass = known.length > 0 ? Math.max(...known) : periodic ? (signals.receipts[0] ?? null) : null;
 
   const judge = (): PartState => {
     if (!isMeasured(station)) return "none";
     if (input.missing) return "unset";
+    if (isOff(off, now)) return "rest";
     if (lost) return "offline";
     if (lastPass === null) return "waiting";
-    if (confirmedAt - lastPass > limit * 1000) return "stop";
+    if (workSeconds(lastPass, confirmedAt, off) > limit) return "stop";
     return "ok";
   };
   let state = judge();
@@ -167,15 +183,15 @@ export function judgeStation(input: StationInput): StationView {
     state = interval > base * (1 + rate) ? "slow" : interval < base * (1 - rate) ? "fast" : "ok";
   }
 
-  // 本日の停止は、最初の通過から数える（始業前の時間を停止にしないため。直の設定を入れるまでの扱い）
-  const first = passTimes.find((t) => t >= dayStart) ?? (state === "stop" && lastPass !== null ? Math.max(dayStart, lastPass) : null);
-  const times = state === "stop" && lastPass !== null ? [...passTimes, lastPass] : passTimes;
-  const { stops, offlineRanges } = troubleRanges({ passTimes: times, receipts: signals.receipts, periodic, limit, offlineSeconds, from: first, confirmedAt, now });
-  const today = signals.intervals.filter((i) => i.time >= dayStart);
-  const slows = slowRuns(today, base, line.tolerancePercent, limit, [...stops, ...offlineRanges]);
+  // 一度も受信していない号機は、数え始めない
+  const from = lastPass === null ? null : work.start;
+  const { stops, offlineRanges } = troubleRanges({ passTimes, receipts: signals.receipts, periodic, limit, offlineSeconds, from, confirmedAt, now, off });
+  const intervals = signals.intervals.filter((i) => i.time >= work.start);
+  const slows = slowRuns(intervals, base, line.tolerancePercent, limit, [...stops, ...offlineRanges], off);
+  const offlineSince = state === "offline" && lastSeen !== null ? (workPart({ from: lastSeen, to: now }, off)?.from ?? lastSeen) : null;
 
   const halted = state !== "ok" && state !== "slow" && state !== "fast";
-  return { station, stage, state, base, limit, interval: halted ? null : interval, estimated, signals, periodic, lastPass, lastSeen, stops, slows, offlineRanges };
+  return { station, stage, state, base, limit, interval: halted ? null : interval, estimated, signals, periodic, lastPass, lastSeen, stops, slows, offlineRanges, offlineSince };
 }
 
 export interface LineSummary {
@@ -188,8 +204,10 @@ export interface LineSummary {
   base: number;
   /** ライン速度（%） */
   speed: number | null;
-  /** 本日の生産数 */
+  /** この直の生産数 */
   produced: number | null;
+  /** 今の時刻までに、目標の通りならできている数（目標が無ければ null） */
+  planned: number | null;
   /** 停止・遅れの回数と、失った時間（秒） */
   troubles: number;
   lostSeconds: number;
@@ -205,6 +223,7 @@ function lineState(outputs: readonly StationView[]): PartState {
   const known = outputs.filter((v) => v.state !== "unset" && v.state !== "none");
   if (outputs.length === 0) return "none";
   if (known.length === 0) return "unset";
+  if (known.some((v) => v.state === "rest")) return "rest";
   if (known.every((v) => v.state === "offline")) return "offline";
   const online = known.filter((v) => v.state !== "offline");
   if (online.every((v) => v.state === "stop")) return "stop";
@@ -226,21 +245,27 @@ function mergeRanges(ranges: readonly Range[]): Range[] {
 const intersect = (a: readonly Range[], b: readonly Range[]) => excludeRanges(a, excludeRanges(a, b));
 
 /** 出口の停止・遅れ。並列の停止は、全号機が止まった（か通信なしの）時間だけ。全号機が通信なしの時間は入れない */
-function lineTroubles(outputs: readonly StationView[]): { troubles: number; lostSeconds: number } {
+function lineTroubles(outputs: readonly StationView[], off: readonly Range[]): { troubles: number; lostSeconds: number } {
   const views = outputs.filter((v) => v.state !== "unset");
   if (views.length === 0) return { troubles: 0, lostSeconds: 0 };
   const limit = Math.max(...views.map((v) => v.limit));
   const down = views.map((v) => [...v.stops, ...v.offlineRanges]).reduce<Range[]>((all, next) => intersect(all, next), [{ from: 0, to: Number.MAX_SAFE_INTEGER }]);
   const allOffline = views.map((v) => v.offlineRanges).reduce<Range[]>((all, next) => intersect(all, next), [{ from: 0, to: Number.MAX_SAFE_INTEGER }]);
-  const stops = views.length === 1 ? views[0].stops : mergeRanges(excludeRanges(down, allOffline)).filter((r) => r.to - r.from > limit * 1000);
+  const stops = views.length === 1 ? views[0].stops : longerThan(mergeRanges(excludeRanges(down, allOffline)), limit, off);
   const slows = views.flatMap((v) => v.slows);
   return {
     troubles: stops.length + (views.length === 1 ? slows.length : mergeRanges(slows).length),
-    lostSeconds: stops.reduce((s, r) => s + (r.to - r.from) / 1000, 0) + slows.reduce((s, r) => s + r.lost, 0) / views.length,
+    lostSeconds: stops.reduce((s, r) => s + r.seconds, 0) + slows.reduce((s, r) => s + r.lost, 0) / views.length,
   };
 }
 
-export function summarizeLine(line: Line, views: readonly StationView[], dayStart: number): LineSummary {
+/** この直の目標を、働く時間に均等に割ったときの、今の時刻までの数 */
+function plannedCount(target: number | null, work: ShiftTime, now: number): number | null {
+  const total = workSeconds(work.start, work.end, work.off);
+  return target && total > 0 ? Math.round((target * workSeconds(work.start, Math.min(now, work.end), work.off)) / total) : null;
+}
+
+export function summarizeLine(line: Line, views: readonly StationView[], work: ShiftTime, now: number): LineSummary {
   const stage = outputStage(line);
   const outputs = views.filter((v) => v.stage.id === stage?.id && isMeasured(v.station));
   const state = lineState(outputs);
@@ -255,8 +280,9 @@ export function summarizeLine(line: Line, views: readonly StationView[], dayStar
     interval,
     base,
     speed: stopped ? 0 : interval === null ? null : (base / interval) * 100,
-    produced: counted.length === 0 ? null : counted.reduce((sum, v) => sum + passedSince(v.signals.passes, dayStart) * v.station.perSignal, 0),
-    ...lineTroubles(outputs),
+    produced: counted.length === 0 ? null : counted.reduce((sum, v) => sum + passedSince(v.signals.passes, work.start) * v.station.perSignal, 0),
+    planned: plannedCount(line.shiftTarget, work, now),
+    ...lineTroubles(outputs, work.off),
   };
 }
 
@@ -282,14 +308,15 @@ export function historyRows(views: readonly StationView[]): HistoryRow[] {
     const common = { stationId: view.station.id, place: placeName(view.stage, view.station) };
     const lastStop = view.stops.at(-1);
     const list: HistoryRow[] = [
-      ...view.stops.map((r) => ({ ...common, time: r.from, kind: "stop" as const, text: `停止 ${formatDuration((r.to - r.from) / 1000)}`, ongoing: view.state === "stop" && r === lastStop })),
+      ...view.stops.map((r) => ({ ...common, time: r.from, kind: "stop" as const, text: `停止 ${formatDuration(r.seconds)}`, ongoing: view.state === "stop" && r === lastStop })),
       ...view.slows.map((r) => ({ ...common, time: r.from, kind: "slow" as const, text: `遅れ（最大 ${formatSeconds(r.max)}、失った時間 ${formatDuration(r.lost)}）`, ongoing: false })),
-      ...view.offlineRanges.map((r) => ({ ...common, time: r.from, kind: "offline" as const, text: `通信なし ${formatDuration((r.to - r.from) / 1000)}`, ongoing: false })),
+      ...view.offlineRanges.map((r) => ({ ...common, time: r.from, kind: "offline" as const, text: `通信なし ${formatDuration(r.seconds)}`, ongoing: false })),
     ];
-    if (view.state === "offline" && view.lastSeen !== null) {
+    const since = view.offlineSince;
+    if (since !== null) {
       // 今の通信なしは 1 行にする（読んだ区間の範囲と重ねて出さない）
-      const past = list.filter((row) => !(row.kind === "offline" && row.time >= (view.lastSeen as number) - 60_000));
-      return [...past, { ...common, time: view.lastSeen, kind: "offline" as const, text: "受信なし", ongoing: true }];
+      const past = list.filter((row) => !(row.kind === "offline" && row.time >= since - 60_000));
+      return [...past, { ...common, time: since, kind: "offline" as const, text: "受信なし", ongoing: true }];
     }
     return list;
   });

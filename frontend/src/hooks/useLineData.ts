@@ -3,7 +3,7 @@
  * 同じラインを出す部品どうしは、取得を共有する（queryKey が同じになる）。
  *
  * 【誰が使うか】components/line/ の部品。line は呼ぶ側が定義から選んで渡す。
- * 【引数】line = 表示するライン、spanMs = 本日より前まで読みたいとき（推移の 24 時間）の長さ。
+ * 【引数】line = 表示するライン、shifts = 工場の直、spanMs = この直より前まで読みたいとき（推移の 24 時間）の長さ。
  */
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -12,8 +12,9 @@ import { fetchSensorReadingsDownsampled, type DownsampledReadings } from "../lib
 import { CHUNK_BUCKETS, TAIL_BUCKETS, bucketSeconds, chunksFor, tailRange, toSamples, toSignals, type Chunk, type Sample, type Signals } from "../lib/line-data";
 import { sensorIdsOf, stationsOf } from "../lib/line-definition";
 import { historyRows, judgeStation, summarizeLine, type HistoryRow, type LineSummary, type StationView } from "../lib/line-state";
+import { shiftAt, shiftTime, type ShiftTime } from "../lib/shifts";
 import { useRefreshStore } from "../store/useRefreshStore";
-import type { Line, Sensor } from "../types";
+import type { Line, Sensor, Shift } from "../types";
 import { useLatestReadings, useSensors } from "./queries";
 import { useNow } from "./useNow";
 
@@ -28,24 +29,17 @@ export interface LineData {
   views: StationView[];
   summary: LineSummary;
   history: HistoryRow[];
-  /** 判定した時刻、本日 0 時、読んだ区間の幅（秒） */
+  /** 判定した時刻、今の直と休憩・時間外、読んだ区間の幅（秒） */
   now: number;
-  dayStart: number;
+  work: ShiftTime;
   width: number;
 }
 
-export function startOfDay(time: number): number {
-  const day = new Date(time);
-  day.setHours(0, 0, 0, 0);
-  return day.getTime();
-}
-
-export function useLineData(line: Line, spanMs = 0): LineData {
+export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
   const { data: sensors } = useSensors();
   const { data: latest, isPending: latestPending } = useLatestReadings();
   const refreshChoice = useRefreshStore((s) => s.choice);
   const now = useNow(1000);
-  const dayStart = startOfDay(now);
   const width = bucketSeconds(line);
   const sensorIds = useMemo(() => {
     const exists = new Set((sensors ?? []).map((s) => s.id));
@@ -53,7 +47,7 @@ export function useLineData(line: Line, spanMs = 0): LineData {
   }, [line, sensors]);
 
   // 区切りの並びは、区切りをまたぐまで同じ
-  const chunks = chunksFor(Math.min(dayStart, now - spanMs), now, width);
+  const chunks = chunksFor(Math.min(shiftAt(shifts, now).start, now - spanMs), now, width);
   const requests = sensorIds.flatMap((sensorId) => chunks.map((chunk) => ({ sensorId, chunk })));
   const results = useQueries({
     queries: requests.map(({ sensorId, chunk }) => ({
@@ -87,15 +81,16 @@ export function useLineData(line: Line, spanMs = 0): LineData {
   const judgeAt = live.length > 0 ? Math.min(now, Math.min(...live.map((r) => r.dataUpdatedAt)) + REFETCH_MS) : now;
   const loading = !sensors || latestPending || [...results, ...tailResults].some((r) => !r.data && !r.isError);
   const failed = [...results, ...tailResults].some((r) => r.isError && !r.data);
-  const views = loading || failed ? [] : buildViews(line, sensors, latest?.readings ?? [], requests, results, olderCounts, width, dayStart, judgeAt);
+  const work = shiftTime(shifts, judgeAt);
+  const views = loading || failed ? [] : buildViews(line, sensors, latest?.readings ?? [], requests, results, olderCounts, width, work, judgeAt);
   return {
     status: failed ? "error" : loading ? "loading" : "ready",
     retry: () => [...results, ...tailResults].forEach((r) => void r.refetch()),
     views,
-    summary: summarizeLine(line, views, dayStart),
+    summary: summarizeLine(line, views, work, judgeAt),
     history: historyRows(views),
     now: judgeAt,
-    dayStart,
+    work,
     width,
   };
 }
@@ -123,7 +118,7 @@ function buildViews(
   results: readonly UseQueryResult<DownsampledReadings>[],
   olderCounts: ReadonlyMap<string, Signals["counts"]>,
   width: number,
-  dayStart: number,
+  work: ShiftTime,
   now: number,
 ): StationView[] {
   const samples = new Map<string, Sample[]>();
@@ -152,7 +147,7 @@ function buildViews(
         missing: assigned.length > 0 && !assigned.some((id) => sensors.some((s) => s.id === id)),
         lastSeen: seen.length > 0 ? Math.min(now, Math.max(...seen)) : null,
         lastCycleAt: station.cycleSensorId ? (latestAt.get(station.cycleSensorId) ?? null) : null,
-        dayStart,
+        work,
         now,
       });
     }),

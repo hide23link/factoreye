@@ -67,7 +67,7 @@ function Flow({ line, data }: { line: Line; data: LineData }) {
               {data.views
                 .filter((view) => view.stage.id === stage.id)
                 .map((view) => (
-                  <Station key={view.station.id} view={view} level={level} dayStart={data.dayStart} />
+                  <Station key={view.station.id} view={view} level={level} shiftStart={data.work.start} />
                 ))}
             </div>
           </Fragment>
@@ -77,10 +77,10 @@ function Flow({ line, data }: { line: Line; data: LineData }) {
   );
 }
 
-function Station({ view, level, dayStart }: { view: StationView; level: number; dayStart: number }) {
+function Station({ view, level, shiftStart }: { view: StationView; level: number; shiftStart: number }) {
   const { station, state, signals, interval, estimated } = view;
   const color = PART_COLOR[state];
-  const count = passedSince(signals.passes, dayStart) * station.perSignal;
+  const count = passedSince(signals.passes, shiftStart) * station.perSignal;
   // 通信なしの号機の値は「—」
   const values = state === "offline" ? "—" : `${estimated && interval !== null ? "約" : ""}${formatSeconds(interval)} / ${count.toLocaleString("ja-JP")}個`;
   const inline = level >= 2;

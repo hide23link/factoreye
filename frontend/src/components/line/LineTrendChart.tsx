@@ -1,6 +1,6 @@
 /**
  * 「間隔と生産数の推移」のグラフ。上の段が間隔（上ほど早い。基準の幅を緑の帯に）、下の段が区切りごとの生産数（濃い棒）と
- * 累計（うしろの薄い棒）・計画（破線）。停止は赤、通信なしは灰色に塗る。ほかの号機の間隔を重ねられる。
+ * 累計（うしろの薄い棒。直ごとに 0 から）・計画（破線）。停止は赤、通信なしは灰色に塗る（休憩と直の外は塗らない）。ほかの号機の間隔を重ねられる。
  * 指す（触れる）と、その時刻の値を出す。大きさは、置いた枠に合わせる。
  *
  * 【誰が使うか】components/line/LineChartWidget.tsx。
@@ -8,13 +8,14 @@
 import { useRef, useState, type PointerEvent } from "react";
 
 import type { LineData } from "../../hooks/useLineData";
-import { startOfDay } from "../../hooks/useLineData";
 import { useElementSize } from "../../hooks/useElementSize";
+import { excludeRanges } from "../../lib/line-monitor";
+import { shiftAt, workSeconds } from "../../lib/shifts";
 import { OVER_COLORS, binSeconds, binsOf, type Bin } from "../../lib/line-chart";
 import { formatSeconds, troubleRanges, type StationView } from "../../lib/line-state";
 import { placeName } from "../../lib/line-definition";
 import { formatChartTime } from "../../lib/time";
-import type { Line } from "../../types";
+import type { Line, Shift } from "../../types";
 
 const LEFT = 34;
 const RIGHT = 6;
@@ -27,9 +28,10 @@ interface Props {
   views: StationView[];
   over: StationView[];
   spanMs: number;
+  shifts: Shift[];
 }
 
-export function LineTrendChart({ line, data, views, over, spanMs }: Props) {
+export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const size = useElementSize(ref);
   const [pointed, setPointed] = useState<number | null>(null);
@@ -44,8 +46,10 @@ export function LineTrendChart({ line, data, views, over, spanMs }: Props) {
   const rate = views.reduce((sum, v) => sum + 1 / v.base, 0);
   const base = rate > 0 ? 1 / rate : line.baseSeconds;
   const step = binSeconds(base, width, spanMs, pw);
-  const bins = binsOf(views, from, now, step, startOfDay);
-  const overBins = over.map((view) => binsOf([view], from, now, step, startOfDay));
+  const shiftStartOf = (time: number) => shiftAt(shifts, time).start;
+  const bins = binsOf(views, from, now, step, shiftStartOf);
+  const overBins = over.map((view) => binsOf([view], from, now, step, shiftStartOf));
+  const { off } = data.work;
 
   const two = H >= 220;
   const t1 = 16;
@@ -68,13 +72,14 @@ export function LineTrendChart({ line, data, views, over, spanMs }: Props) {
       from: view.signals.passes.find((p) => p.time >= from)?.time ?? (view.state === "stop" || view.state === "offline" ? from : null),
       confirmedAt: view.periodic && view.lastSeen !== null ? Math.min(now, view.lastSeen) : now,
       now,
+      off,
     }),
   );
   const shade = (top: number, height: number) => (
     <g opacity={0.14}>
       {ranges.flatMap((r, i) => [
-        ...r.stops.map((s) => <rect key={`s${i}-${s.from}`} x={x(s.from)} y={top} width={Math.max(1, x(s.to) - x(s.from))} height={height} fill="#c01d3b" />),
-        ...r.offlineRanges.map((s) => <rect key={`o${i}-${s.from}`} x={x(s.from)} y={top} width={Math.max(1, x(s.to) - x(s.from))} height={height} fill="#475569" />),
+        ...excludeRanges(r.stops, off).map((s) => <rect key={`s${i}-${s.from}`} x={x(s.from)} y={top} width={Math.max(1, x(s.to) - x(s.from))} height={height} fill="#c01d3b" />),
+        ...excludeRanges(r.offlineRanges, off).map((s) => <rect key={`o${i}-${s.from}`} x={x(s.from)} y={top} width={Math.max(1, x(s.to) - x(s.from))} height={height} fill="#475569" />),
       ])}
     </g>
   );
@@ -152,7 +157,7 @@ export function LineTrendChart({ line, data, views, over, spanMs }: Props) {
             })}
             {bins.map((b) => {
               const [a, z] = segment(b);
-              const color = b.time + step * 1000 > now ? "#5b9be8" : b.count >= Math.floor(plan * (1 - tolerance)) ? "#0c7a39" : "#d97706";
+              const color = b.time + step * 1000 > now ? "#5b9be8" : b.count >= Math.floor(((plan * workSeconds(b.time, b.time + step * 1000, off)) / step) * (1 - tolerance)) ? "#0c7a39" : "#d97706";
               return <rect key={b.time} x={a + (z - a) * 0.2} y={yCount(b.count)} width={Math.max(0, (z - a) * 0.6)} height={t2 + h2 - yCount(b.count)} fill={color} />;
             })}
             <line x1={LEFT} x2={W - RIGHT} y1={yCount(plan)} y2={yCount(plan)} stroke="#b45309" strokeWidth={1.5} strokeDasharray="6 4" />

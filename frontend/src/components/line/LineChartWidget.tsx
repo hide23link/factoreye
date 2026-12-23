@@ -3,9 +3,9 @@
  *
  * 【誰が使うか】WidgetCard.tsx と DashboardLinkView.tsx が、種類が "LineChart" のときに出す。
  */
+import { useLineConfig } from "../../hooks/queries";
 import { isMeasured, placeName, stationsOf } from "../../lib/line-definition";
 import { OVER_COLORS, spanMsOf } from "../../lib/line-chart";
-import { startOfDay } from "../../hooks/useLineData";
 import type { Line, LineSpan, Widget } from "../../types";
 import { LinePart } from "./LinePart";
 import { LineSelect } from "./LineSelect";
@@ -18,17 +18,18 @@ const SPANS: ReadonlyArray<{ value: LineSpan; label: string }> = [
   { value: "5", label: "5分" },
   { value: "15", label: "15分" },
   { value: "60", label: "60分" },
-  { value: "shift", label: "本日" },
+  { value: "shift", label: "この直" },
   { value: "24h", label: "24時間" },
 ];
 
 const choices = (line: Line) => line.stages.flatMap((stage) => stage.stations.filter(isMeasured).map((station) => ({ id: station.id, name: placeName(stage, station) })));
 
 export function LineChartWidget({ widget }: { widget: Widget }) {
+  const shifts = useLineConfig().data?.definition.shifts ?? [];
   const [stationId, setStationId] = useViewSetting(widget, "lineStationId");
   const [span = "auto", setSpan] = useViewSetting(widget, "lineSpan");
   const [overIds = [], setOverIds] = useViewSetting(widget, "lineOverIds");
-  const spanMs = (line: Line) => spanMsOf(span, line, Date.now(), startOfDay(Date.now()));
+  const spanMs = (line: Line, shiftStart: number) => spanMsOf(span, line, Date.now(), shiftStart);
   // 消した号機の指定は、出口・重ねなしに戻す
   const targetOf = (line: Line) => (stationsOf(line).some((s) => s.id === stationId) ? stationId : undefined);
   const overOf = (line: Line) => overIds.filter((id) => id !== targetOf(line) && stationsOf(line).some((s) => s.id === id)).slice(0, MAX_OVER);
@@ -74,7 +75,7 @@ export function LineChartWidget({ widget }: { widget: Widget }) {
         return views.length === 0 ? (
           <p className="p-2 text-sm text-[#4a5d85]">個数か間隔のセンサーが設定された号機がありません。</p>
         ) : (
-          <LineTrendChart line={line} data={data} views={views} over={over} spanMs={spanMs(line)} />
+          <LineTrendChart line={line} data={data} views={views} over={over} spanMs={spanMs(line, data.work.start)} shifts={shifts} />
         );
       }}
     </LinePart>

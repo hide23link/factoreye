@@ -1,6 +1,6 @@
 /**
- * ラインの部品「停止・遅れ・異常の履歴」。本日の停止・遅れ・通信なしを新しい順に出し、号機で絞れる。
- * （直の設定を入れるまでは、直ではなく本日の記録。異常は PLC の項目を足すときに入れる）
+ * ラインの部品「停止・遅れ・異常の履歴」。この直の停止・遅れ・通信なしを新しい順に出し、号機で絞れる。
+ * （異常は PLC の項目を足すときに入れる）
  *
  * 【誰が使うか】WidgetCard.tsx と DashboardLinkView.tsx が、種類が "LineHistory" のときに出す。
  */
@@ -48,7 +48,7 @@ const PHONE_ROWS = 10;
 /** 一度に描く件数の上限 */
 const MAX_ROWS = 100;
 
-const EMPTY = "本日の停止・遅れはありません";
+const EMPTY = "この直の停止・遅れはありません";
 const KIND = { stop: ["停止", "#c01d3b"], slow: ["注意", "#b45309"], offline: ["通信なし", "#64748b"] } as const;
 
 function History({ data, stationId }: { data: LineData; stationId: string | undefined }) {

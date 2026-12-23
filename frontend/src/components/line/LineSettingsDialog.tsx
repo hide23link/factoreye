@@ -1,5 +1,6 @@
 /**
- * ラインの設定の窓。ラインの追加・削除・並べ替えと、ラインごとの基準、工程と号機、号機のセンサーを入力する。
+ * ラインの設定の窓。ラインの追加・削除・並べ替えと、ラインごとの基準、工程と号機、号機のセンサー、
+ * 工場の直と休憩（全ライン共通）を入力する。
  * 入力は下書きで、「保存」を押すまで画面の部品には反映しない（ほかの画面が先に保存していたら、保存できない）。
  *
  * 【誰が使うか】LineSettingsHost。【引数（props）】target = 開いたときに選ぶラインなど（store/useLineDialogStore.ts）。
@@ -12,10 +13,12 @@ import { useOldMonitorLines } from "../../hooks/useOldMonitorLines";
 import { saveLineConfig } from "../../lib/api";
 import { describeActionError, errorStatus } from "../../lib/errors";
 import { MAX_LINES, MAX_STAGES, MAX_STATIONS, copyLine, formatDuration, lineProblem, moved, newLine, newStage, newStation, placeName, stopLimit } from "../../lib/line-definition";
+import { effectiveShifts, shiftProblem } from "../../lib/shifts";
 import { useLineDialogStore, type LineDialogTarget } from "../../store/useLineDialogStore";
 import type { Line, LineConfig, LineStage, LineStation, Sensor } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { NumberField } from "../editor/controls";
+import { ShiftFields } from "./ShiftFields";
 
 const INPUT = "min-h-10 w-full min-w-0 rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-800 sm:min-h-8";
 const BUTTON = "min-h-10 rounded-md border border-gray-300 px-2.5 py-1 text-sm hover:bg-gray-50 disabled:opacity-40 sm:min-h-8";
@@ -73,6 +76,7 @@ function Editor({ config, target, seeds }: { config: LineConfig; target: LineDia
   const [base, setBase] = useState(config);
   const [initial] = useState(() => startDraft(config, target, seeds));
   const [lines, setLines] = useState(initial.lines);
+  const [shifts, setShifts] = useState(() => effectiveShifts(config.definition.shifts));
   const [selectedId, setSelected] = useState(initial.selected);
   const [message, setMessage] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -82,16 +86,16 @@ function Editor({ config, target, seeds }: { config: LineConfig; target: LineDia
   const queryClient = useQueryClient();
   const index = lines.findIndex((l) => l.id === selectedId);
   const line = lines[index];
-  const changed = lines !== base.definition.lines;
+  const changed = lines !== base.definition.lines || shifts !== effectiveShifts(base.definition.shifts);
   const leave = () => (changed ? setDiscarding(true) : close());
 
   const save = async () => {
-    const problem = lineProblem(lines);
+    const problem = lineProblem(lines) ?? shiftProblem(shifts);
     if (problem) return setMessage(problem);
     setSaving(true);
     setMessage(null);
     try {
-      const saved = await saveLineConfig({ definition: { ...base.definition, lines }, revision: base.revision });
+      const saved = await saveLineConfig({ definition: { lines, shifts }, revision: base.revision });
       queryClient.setQueryData(["line-config"], saved);
       close();
     } catch (error) {
@@ -107,6 +111,7 @@ function Editor({ config, target, seeds }: { config: LineConfig; target: LineDia
     if (!latest) return;
     setBase(latest);
     setLines(latest.definition.lines);
+    setShifts(effectiveShifts(latest.definition.shifts));
     setSelected(latest.definition.lines[0]?.id);
     setConflict(false);
     setMessage(null);
@@ -176,6 +181,7 @@ function Editor({ config, target, seeds }: { config: LineConfig; target: LineDia
           ) : (
             <p className="text-sm text-gray-500">ラインがありません。「ラインを追加」を押してください。</p>
           )}
+          <ShiftFields shifts={shifts} onChange={setShifts} />
         </div>
       </div>
       {discarding && <ConfirmDialog title="変更を破棄しますか" message="保存していない変更があります。" confirmLabel="破棄する" onConfirm={close} onCancel={() => setDiscarding(false)} />}

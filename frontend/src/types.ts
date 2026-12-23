@@ -391,7 +391,7 @@ export interface DeviceCreated extends Device {
   key: string;
 }
 
-/** 推移の期間。shift は「この直」（直の設定が無い間は、本日 0 時から） */
+/** 推移の期間。shift は「この直」 */
 export type LineSpan = "auto" | "5" | "15" | "60" | "shift" | "24h";
 
 // ── ラインの定義（GET / PUT /api/lines。形は backend の app/schemas.py の LineDocument と同じ） ──

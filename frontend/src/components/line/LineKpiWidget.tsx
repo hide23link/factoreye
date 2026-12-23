@@ -41,6 +41,9 @@ function Kpi({ line, data }: { line: Line; data: LineData }) {
   const unsure = summary.state === "stop" && line.offlineSeconds > 0 && summary.outputs.some((v) => !v.periodic);
   const estimated = summary.outputs.some((v) => v.estimated && v.interval !== null);
 
+  // 目標の割合と、今の時刻までの計画との差
+  const diff = summary.planned !== null && summary.produced !== null ? summary.produced - summary.planned : null;
+  const targetNote = !target ? "目標は未設定" : rate === null || diff === null ? `目標 ${target.toLocaleString("ja-JP")} 個` : `目標の${rate}%\u3000計画比 ${diff >= 0 ? "+" : "−"}${Math.abs(diff).toLocaleString("ja-JP")}`;
   const stateText = `${PART_MARK[summary.state]} ${PART_LABEL[summary.state]}`;
   const produced = summary.produced === null ? "—" : summary.produced.toLocaleString("ja-JP");
   const speed = summary.speed === null ? "—" : summary.speed.toFixed(0);
@@ -72,7 +75,7 @@ function Kpi({ line, data }: { line: Line; data: LineData }) {
         </p>
         {unsure && !dense && <p className="text-[11px] text-[#4a5d85]">通信なしとは区別できません（物が通らない間の受信がないため）</p>}
       </Tile>
-      <Tile label="本日の生産数" note={target ? `目標 ${target.toLocaleString("ja-JP")} 個（${rate ?? "—"}%）` : "目標は未設定"}>
+      <Tile label="生産数（この直）" note={targetNote}>
         <Value value={produced} unit="個" dense={dense} />
         {rate !== null && !dense && (
           <div className="h-2 overflow-hidden rounded-full bg-[#c5dcf5]">
@@ -86,7 +89,7 @@ function Kpi({ line, data }: { line: Line; data: LineData }) {
       <Tile label="今の間隔" note={`基準 ${formatSeconds(summary.base)} ±${line.tolerancePercent}%`}>
         <Value value={interval} dense={dense} />
       </Tile>
-      <Tile label="停止・遅れ（本日）" note={`失った時間 ${formatDuration(summary.lostSeconds)}`}>
+      <Tile label="停止・遅れ（この直）" note={`失った時間 ${formatDuration(summary.lostSeconds)}`}>
         <Value value={troubles} unit="回" dense={dense} />
       </Tile>
     </div>
