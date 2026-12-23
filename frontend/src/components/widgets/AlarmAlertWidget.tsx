@@ -3,8 +3,6 @@
  * 発生中（active）と、確認済み（acknowledged）を並べて出す。解決すると自然に一覧から消える。
  *
  * 上に見出し「警報・注意」と「すべて確認」ボタン（未確認のものをまとめて確認）。
- * 同じ画面に計器グラフ（TrendStack）があるときは、一覧の下に「カーソルの時刻の値」（計器グラフのカーソルが指す時刻の各センサーの値）と
- * 「色の意味」の凡例を出す。
  *
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "AlarmAlert" のときに出す。引数（props）はない。
  */
@@ -13,10 +11,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAlarms, useSensors } from "../../hooks/queries";
 import { acknowledgeAlarm } from "../../lib/api";
 import { describeActionError } from "../../lib/errors";
-import { formatCursorTime } from "../../lib/trend-stack";
-import { firstTrendCursor, useTrendCursorStore } from "../../store/useTrendCursorStore";
 import { ErrorNotice } from "../ErrorNotice";
-import { displayUnit } from "../../lib/units";
 
 /** 一覧に出す件数の上限（状態ごと）。新しい順に取る。全件は取らない（応答が大きくなり、サーバーの負荷になるため）。 */
 const ALERT_LIMIT = 100;
@@ -173,67 +168,6 @@ export function AlarmAlertWidget() {
         </>
       )}
       </div>
-      <CursorValues />
-    </div>
-  );
-}
-
-/** 色の意味の凡例（計器盤の色は、この 5 つの意味だけ） */
-const COLOR_MEANINGS: ReadonlyArray<{ color: string; text: string }> = [
-  { color: "var(--fe-ink)", text: "白・黒　今の値" },
-  { color: "var(--fe-cy)", text: "水色　しきい値" },
-  { color: "var(--fe-amb)", text: "橙　注意" },
-  { color: "var(--fe-red)", text: "赤　警報" },
-  { color: "var(--fe-mut)", text: "灰　止まっている" },
-];
-
-/**
- * 同じ画面の計器グラフのカーソルが指す時刻の、各センサーの値と、色の意味の凡例。
- * 計器グラフが無い画面（カーソルの時刻が無い）では、何も出さない。
- */
-function CursorValues() {
-  // 計器グラフが複数あるときは、最初に書き込んだ（先に表示された）計器グラフのカーソルを出す
-  const entry = useTrendCursorStore((s) => firstTrendCursor(s.widgets));
-  if (!entry || entry.rows.length === 0) return null;
-  const { time, spanMs, rows } = entry;
-
-  return (
-    // 欄の高さの 3 分の 2 まで。値の行が多いときは、値の一覧だけスクロールし、色の意味は切れない
-    <div className="flex max-h-[66%] shrink-0 flex-col">
-      <p className="shrink-0 border-y px-2.5 py-1.5 text-[11px] font-bold tracking-wider text-gray-500" style={{ borderColor: "var(--fe-line)" }}>
-        {/* 計器グラフのカーソルの札と同じ形（表示範囲が 1 時間より短いときは、秒まで） */}
-        カーソル <span className="font-num">{formatCursorTime(time, spanMs)}</span> の値
-      </p>
-      <ul className="min-h-0 overflow-y-auto px-2.5 py-1">
-        {rows.map((row) => (
-          <li key={row.id} className="py-0.5">
-            <div className="flex items-baseline gap-2">
-              <span className="min-w-0 flex-1 truncate" style={{ color: row.color }} title={row.name}>
-                {row.name}
-              </span>
-              <span className="font-num font-bold">{row.value}</span>
-              <span className="w-8 font-num text-[11px] text-gray-500">{displayUnit(row.unit)}</span>
-            </div>
-            {/* 警報の帯の中・昨日との差などの注記 */}
-            {row.notes?.map((note) => (
-              <p key={note.text} className="font-num text-[11px]" style={{ color: note.color }}>
-                {note.text}
-              </p>
-            ))}
-          </li>
-        ))}
-      </ul>
-      <p className="shrink-0 border-t px-2.5 py-1.5 text-[11px] font-bold tracking-wider text-gray-500" style={{ borderColor: "var(--fe-line)" }}>
-        色の意味
-      </p>
-      <ul className="grid shrink-0 grid-cols-2 gap-x-2 gap-y-0.5 px-2.5 pb-2 text-[11px]">
-        {COLOR_MEANINGS.map((meaning) => (
-          <li key={meaning.text} className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ background: meaning.color }} aria-hidden="true" />
-            {meaning.text}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

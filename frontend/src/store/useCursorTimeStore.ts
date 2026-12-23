@@ -1,21 +1,19 @@
 /**
  * グラフのカーソルの時刻を、同じダッシュボードのすべてのグラフで共有する置き場。
- * 1 つのグラフでカーソルを動かすと、計器グラフ（TrendStack）の全行・ふつうのグラフ（SensorGraph）・複数のグラフ
- * （MultiSensorComparison）の縦線が、同じ時刻に動く。
+ * 1 つのグラフでカーソルを動かすと、ふつうのグラフ（SensorGraph）・複数のグラフ
+ * （MultiSensorComparison）の値の札や凡例の表が、同じ時刻になる。
  *
- * time が null のときは、利用者がまだ動かしていない（または「今に戻す」を押した）状態で、各グラフは「現在位置」＝表示範囲の右端に出す。
+ * time が null のときは、利用者がまだ動かしていない（またはマウスがグラフから出た）状態で、各グラフは「現在位置」＝表示範囲の右端に出す。
  * 直近の表示では右端が今なので、時間が進んでも今に追従する。利用者が動かしたあとは、その時刻に固定する（勝手に今へ戻さない）。
- * （各行の、その時刻の値の一覧は、計器グラフごとに useTrendCursorStore が持つ。ここは時刻だけ）
  *
  * マウスを動かすたびに全グラフを描き直さないよう、時刻の更新は requestCursorTime で、次の描画の 1 回にまとめて、
  * グラフの 1 区間に丸めてから入れる。
  *
- * 【誰が使うか】TrendStackWidget・SensorGraphWidget・MultiSensorComparisonWidget（SharedCursor.tsx）。
+ * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget（SharedCursor.tsx）。
  * DashboardView が、ダッシュボードを閉じるときに reset する（次に開いたときは「今」から）。リンクの画面は使わない（リンクが時刻を持つ）。
  * 例: time = 1763400000000（利用者が動かした時刻）、または null（今に追従）
  *
- * owner は、カーソルを動かしたグラフ（ウィジェット）の ID。計器グラフの「今に戻す」ボタンと札は、動かしたグラフにだけ出し、
- * ほかのグラフの見出しはすっきりさせる（時刻は全グラフで連動のまま）。owner が null（不明）のときは、どのグラフにも出す。
+ * owner は、カーソルを動かしたグラフ（ウィジェット）の ID。null は不明。
  * ふつうのグラフ・複数のグラフは、マウスがグラフから出たときに、自分が動かしたカーソルを releaseCursorOf で手放す（今に戻す）。
  */
 import { create } from "zustand";
@@ -23,10 +21,10 @@ import { create } from "zustand";
 interface CursorTimeState {
   /** カーソルの時刻（ミリ秒）。null は「現在位置（表示範囲の右端）」 */
   time: number | null;
-  /** カーソルを動かしたグラフ（ウィジェット）の ID。null は不明（どのグラフにも「今に戻す」を出す） */
+  /** カーソルを動かしたグラフ（ウィジェット）の ID。null は不明 */
   owner: string | null;
   setTime: (time: number, owner?: string | null) => void;
-  /** 「今に戻す」。時刻を null にして、今に追従する状態に戻す */
+  /** 時刻を null にして、今に追従する状態に戻す */
   reset: () => void;
 }
 
@@ -84,7 +82,7 @@ export function releaseCursorOf(ownerId: string): void {
   if (state.owner === ownerId || pendingOwner === ownerId) state.reset();
 }
 
-/** 予約した時刻の更新を取り消す（「今に戻す」のあとに、遅れて古い時刻が入らないように） */
+/** 予約した時刻の更新を取り消す（reset のあとに、遅れて古い時刻が入らないように） */
 export function cancelPendingCursorTime(): void {
   pendingTime = null;
   if (pendingHandle !== null) {

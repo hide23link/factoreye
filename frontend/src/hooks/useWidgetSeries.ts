@@ -1,9 +1,9 @@
 /**
  * グラフ系ウィジェットの「表」と「CSV」のためのデータ取得。
- * メニューを開いた時点の表示範囲（snapshot）で、グラフと同じ取得（間引き API・区間数 GRAPH_BUCKETS）を取り直す。
- * 新しい API は使わない。メニューを開くたびに nonce が変わるので、必ず取り直す（古い値の CSV を作らないため）。
+ * ⚙ の設定ダイアログや表を開いた時点の表示範囲（snapshot）で、グラフと同じ取得（間引き API・区間数 GRAPH_BUCKETS）を取り直す。
+ * 新しい API は使わない。開くたびに nonce が変わるので、必ず取り直す（古い値の CSV を作らないため）。
  *
- * 【誰が使うか】WidgetCard（表の表示・CSV の保存に渡す）。
+ * 【誰が使うか】WidgetDataTable（表）と GraphActions（CSV の保存）。
  * 【引数】widget = 対象のウィジェット、snapshot = 取得する範囲（null の間は取得しない）。
  * 【戻り値】series = 線ごとの結果、rows = 表の行（古い順）、aggregation = 値の選び方、isLoading・isError・refetch。
  */
@@ -11,18 +11,25 @@ import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { fetchSensorReadingsDownsampled } from "../lib/api";
-import { graphDataOptions, graphSensorIds } from "../lib/graph-config";
+import { effectiveRange, graphDataOptions, graphSensorIds } from "../lib/graph-config";
 import { buildTableRows, type TableRow, type TableSeries } from "../lib/widget-table";
-import type { ResolvedRange, TimeRange } from "../lib/timeRange";
+import { resolveRange, type ResolvedRange, type TimeRange } from "../lib/timeRange";
 import type { Widget } from "../types";
 import { GRAPH_BUCKETS } from "../components/widgets/graph-parts";
 import { useSensors } from "./queries";
 
-/** メニューを開いた時点の範囲。range = 表示の指定（ファイル名・リンクに使う）、bounds = 実際の開始と終了、nonce = 開いた回を区別する値 */
+/** ダイアログや表を開いた時点の範囲。range = 表示の指定（ファイル名・リンクに使う）、bounds = 実際の開始と終了、nonce = 開いた回を区別する値 */
 export interface WidgetSnapshot {
   range: TimeRange;
   bounds: ResolvedRange;
   nonce: number;
+}
+
+/** 今の表示範囲を記録する。dashboardRange = ダッシュボード全体の期間（ウィジェット固有の期間があれば、そちらを使う） */
+export function takeSnapshot(widget: Widget, dashboardRange: TimeRange): WidgetSnapshot {
+  const range = effectiveRange(widget, dashboardRange);
+  const now = Date.now();
+  return { range, bounds: resolveRange(range, now), nonce: now };
 }
 
 export function useWidgetSeries(widget: Widget, snapshot: WidgetSnapshot | null) {

@@ -5,10 +5,10 @@
  * 消すもの（アカウント固有）:
  * - React Query のキャッシュ（センサー・ダッシュボード・アラームなどの取得結果）
  * - 画面の状態のうち、選んでいるダッシュボード・開いている画面・編集中の状態（元に戻す履歴はウィジェットの中身を持つ）
- * - グラフのカーソル（時刻と、その時刻のセンサーの名前・値）
+ * - グラフのカーソル（時刻）
  * - localStorage の「最後に見たダッシュボード」と「セットアップガイドの進み具合」（センサーの Ingest Key を含む）
  * 消さないもの（この端末の設定。誰が使っても同じ）:
- * - 画面の明るさ（テーマ）、キオスクの設定、グラフの見え方、表示時間の範囲、更新間隔、
+ * - 画面の明るさ（テーマ）、キオスクの設定、表示時間の範囲、更新間隔、
  *   窓の位置と大きさ、センサー棚の言葉、見取り図の種類
  * - 「新しいセンサー」の記録は、もともとワークスペースごとに鍵を分けてあるので、そのまま
  *
@@ -18,7 +18,6 @@
 import { queryClient } from "../queryClient";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { useEditorStore } from "../store/useEditorStore";
-import { useTrendCursorStore } from "../store/useTrendCursorStore";
 import { useUiStore } from "../store/useUiStore";
 import { writeLastDashboardId } from "./last-dashboard";
 import { clearSetupProgress } from "./setup-progress";
@@ -36,7 +35,6 @@ export function resetAccountScopedState(): void {
   });
   useEditorStore.getState().reset();
   useCursorTimeStore.getState().reset();
-  useTrendCursorStore.getState().clearAll();
   writeLastDashboardId(null);
   clearSetupProgress();
 }

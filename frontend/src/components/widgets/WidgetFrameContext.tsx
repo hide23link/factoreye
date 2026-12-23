@@ -1,20 +1,22 @@
 /**
  * ウィジェットの枠（WidgetCard）が、中身のグラフに渡す、枠の機能への入口。
- * グラフの見出し帯の「⤢（全画面）」ボタンが枠の全画面の表示を開くのと、「⚙」の設定ダイアログが設定を保存するのに使う。
- * 枠が無い所（全画面の表示の中・リンクの画面・試験）では何も渡らず、ボタンを出さない。
- * 設定を保存する入口（onPatchConfig）は、編集できるときだけ渡す（壁掛けの画面表示のあいだは渡さない）。
+ * グラフの「⚙」の設定ダイアログが、設定を保存するのと、操作（全画面・表・CSV・リンク）を出すのに使う。
+ * 枠が無い所（センサーの詳細・リンクの画面・試験）では何も渡らず、⚙ を出さない。
+ * 設定を保存する入口（onPatchConfig）は、編集できるときだけ渡す（壁掛けの画面表示のあいだは渡さない。そのときの ⚙ は操作だけ）。
  *
- * 【誰が使うか】WidgetCard（渡す）、GraphBand（受け取る）。
+ * 【誰が使うか】WidgetCard（渡す）、SensorGraphWidget・MultiSensorComparisonWidget・GraphBand（受け取る）。
  */
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
 import type { WidgetConfig } from "../../types";
 
 export interface WidgetFrame {
-  /** 全画面で開く。無ければ、全画面のボタンを出さない */
-  onFullscreen?: () => void;
-  /** 設定の一部を保存する（変えた項目だけの差分。undefined の項目は未指定に戻す）。無ければ、⚙ を出さない */
+  /** 設定の一部を保存する（変えた項目だけの差分。undefined の項目は未指定に戻す）。無ければ、設定の項目を出さない */
   onPatchConfig?: (change: Partial<WidgetConfig>) => Promise<unknown> | void;
+  /** 設定ダイアログの上部に出す操作。close = ダイアログを閉じる */
+  renderActions?: (close: () => void) => ReactNode;
+  /** 全画面を閉じた直後だけ true を 1 回返す。見出し帯が出たとき、⚙ にフォーカスを戻すために使う */
+  takeSettingsFocus?: () => boolean;
 }
 
 export const WidgetFrameContext = createContext<WidgetFrame>({});

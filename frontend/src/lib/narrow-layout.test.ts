@@ -23,9 +23,8 @@ describe("スマホの縦 1 列の並び", () => {
     expect(order).toEqual(["a", "b", "c"]);
   });
 
-  it("計器は低く、計器グラフは行の数に合わせた高さにする", () => {
+  it("計器は低く、グラフは既定の高さにする", () => {
     expect(narrowHeightPx(w("t", 1, 1, "TapeGauge"))).toBe(168);
-    expect(narrowHeightPx(w("g", 1, 1, "TrendStack", { sensorIds: ["a", "b", "c"] }))).toBe(230 + 150 * 3);
     expect(narrowHeightPx(w("s", 1, 1))).toBe(320);
   });
 
@@ -38,7 +37,7 @@ describe("スマホの縦 1 列の並び", () => {
       w("t1", 1, 1, "TapeGauge"),
       w("t2", 1, 4, "TapeGauge"),
       w("t3", 1, 7, "TapeGauge"),
-      w("g", 2, 1, "TrendStack"),
+      w("g", 2, 1, "SensorGraph"),
       w("t4", 3, 1, "TapeGauge"),
     ]);
     expect(groups.map((g) => ({ pair: g.pair, ids: g.widgets.map((x) => x.id) }))).toEqual([

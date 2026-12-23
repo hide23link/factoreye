@@ -1,7 +1,7 @@
 /**
  * センサー一覧の右に出す詳細の欄（設定 › センサー）。一覧の行を押すと開く。
  *
- * 上から: 名前・機器・Ingest Key、今の値、24 時間の計器グラフ（目盛り・最高・最低・平均・しきい値）、
+ * 上から: 名前・機器・Ingest Key、今の値、24 時間のグラフ（しきい値の線つき）、
  * 設定の入力（表示名・単位・しきい値・不感帯）と、しきい値の色の帯、「保存」「取り消す」。
  * ふだん使わない操作（Ingest Key・有効/無効・削除）は「詳しい設定」にたたんでいる。
  *
@@ -23,7 +23,7 @@ import { useCursorTimeStore } from "../../store/useCursorTimeStore";
 import type { Sensor, Widget } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { UnitSelect } from "../UnitSelect";
-import { TrendStackWidget } from "../widgets/TrendStackWidget";
+import { SensorGraphWidget } from "../widgets/SensorGraphWidget";
 import { ThresholdBar } from "./ThresholdBar";
 
 // 入力欄の値。数値、または空欄（""）。空欄は「しきい値なし」を表す
@@ -59,27 +59,27 @@ function ThresholdInput({
   );
 }
 
-/** 24 時間の計器グラフ。計器グラフの部品を、1 センサー・24 時間の設定で使う（ダッシュボードの期間とは別） */
+/** 24 時間のグラフ。ダッシュボードと同じグラフの部品を、1 センサー・24 時間の設定で使う（枠が無いので ⚙ は出ない） */
 function DetailChart({ sensor }: { sensor: Sensor }) {
   const widget: Widget = {
     id: `detail-${sensor.id}`,
     dashboardId: "",
     sensorId: sensor.id,
-    type: "TrendStack",
+    type: "SensorGraph",
     gridColumn: 1,
     gridRow: 1,
     gridWidth: 12,
     gridHeight: 8,
-    config: { sensorIds: [sensor.id], rangeHours: 24 },
+    config: { rangeHours: 24, thresholdMode: "line", legendPosition: "off" },
     createdAt: "",
     updatedAt: "",
   };
-  // この計器グラフで動かしたカーソルは、全グラフ共有の時刻に入る。センサーを切り替えたとき・詳細を閉じたときに「今」へ戻す
+  // このグラフで動かしたカーソルは、全グラフ共有の時刻に入る。センサーを切り替えたとき・詳細を閉じたときに「今」へ戻す
   // （戻さないと、あとでダッシュボードを開いたとき、古い時刻でカーソルが固定されてしまう）
   useEffect(() => () => useCursorTimeStore.getState().reset(), [sensor.id]);
   return (
-    <div className="h-44 rounded-sm border border-gray-200">
-      <TrendStackWidget widget={widget} />
+    <div className="h-64 rounded-sm border border-gray-200">
+      <SensorGraphWidget key={sensor.id} widget={widget} />
     </div>
   );
 }

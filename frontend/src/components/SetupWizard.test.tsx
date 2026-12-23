@@ -178,10 +178,10 @@ describe("SetupWizard", () => {
     await user.click(await screen.findByRole("button", { name: "計器盤を作る" }));
 
     await waitFor(() => expect(api.createDashboard).toHaveBeenCalledWith({ name: "はじめてのダッシュボード" }));
-    // 計器（TapeGauge）と計器グラフ（TrendStack）の 2 つを置く
+    // 計器（TapeGauge）とグラフ（SensorGraph）の 2 つを置く
     await waitFor(() => expect(api.addWidget).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(api.addWidget).mock.calls.map((call) => call[1].type)).toEqual(["TapeGauge", "TrendStack"]);
-    expect(vi.mocked(api.addWidget).mock.calls[1][1].config).toEqual({ sensorIds: ["s-new"] });
+    expect(vi.mocked(api.addWidget).mock.calls.map((call) => call[1].type)).toEqual(["TapeGauge", "SensorGraph"]);
+    expect(vi.mocked(api.addWidget).mock.calls[1][1].config).toEqual({ sensorIds: ["s-new"], thresholdMode: "line" });
 
     expect(await screen.findByText("4 / 4 完了")).toBeInTheDocument();
     const viewButton = screen.getByRole("button", { name: "ダッシュボードを見る" });

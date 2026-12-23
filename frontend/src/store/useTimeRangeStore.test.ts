@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_RANGE } from "../lib/timeRange";
-import { followBrowserBack, initTimeRangeFromUrl, resetTimeRange, setRangeByWheel, useTimeRangeStore } from "./useTimeRangeStore";
+import { followBrowserBack, initTimeRangeFromUrl, resetTimeRange, useTimeRangeStore } from "./useTimeRangeStore";
 
 const TIME_RANGE_KEY = "factoreye_time_range";
 
@@ -233,21 +233,6 @@ describe("範囲の履歴（ブラウザの「戻る」で前の範囲に戻る�
     const length = window.history.length;
     useTimeRangeStore.getState().pushRange(zoomed);
     expect(window.history.length).toBe(length);
-  });
-
-  it("ホイールを続けて回したときは、履歴を 1 つにまとめる（間があいたら、また積む）", () => {
-    const now = vi.spyOn(Date, "now");
-    const length = window.history.length;
-    now.mockReturnValue(1_000_000);
-    setRangeByWheel(zoomed);
-    now.mockReturnValue(1_000_200);
-    setRangeByWheel(zoomedMore);
-    expect(window.history.length).toBe(length + 1);
-    expect(useTimeRangeStore.getState().range).toEqual(zoomedMore);
-    now.mockReturnValue(1_005_000);
-    setRangeByWheel(zoomed);
-    expect(window.history.length).toBe(length + 2);
-    now.mockRestore();
   });
 
   it("印の無い履歴（アプリのほかの画面）に戻っても、何もしない", async () => {

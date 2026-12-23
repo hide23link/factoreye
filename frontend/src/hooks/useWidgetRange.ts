@@ -6,7 +6,7 @@
  * 一覧の期間は、指を離して少したってから決まる取得の範囲（LinkGraphView.fetchBounds）を渡す
  * （指を動かすたびに、これらのウィジェットが取り直さないため）。
  *
- * 【誰が使うか】TrendStackWidget、StateTimelineWidget、TargetStripWidget（期間で動くウィジェット）。LinkRangeContext は DashboardLinkView が与える。
+ * 【誰が使うか】StateTimelineWidget、TargetStripWidget（期間で動くウィジェット）。LinkRangeContext は DashboardLinkView が与える。
  */
 import { createContext, useContext } from "react";
 

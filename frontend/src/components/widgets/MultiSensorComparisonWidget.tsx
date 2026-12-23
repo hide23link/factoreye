@@ -104,9 +104,10 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
   const dashboardRange = useTimeRangeStore((s) => s.range);
   // 編集モードでは、見出し帯の操作を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため）
   const editing = useEditorStore((s) => s.editing);
-  // ⚙ の設定ダイアログ。設定を保存する入口は、枠が渡す（編集できるときだけ）
+  // ⚙ の設定ダイアログ。設定を保存する入口（編集できるときだけ）と操作（全画面・表・CSV・リンク）は、枠が渡す
   const frame = useWidgetFrame();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const hasSettings = Boolean(frame.onPatchConfig || frame.renderActions);
   // 直近モードでは、横軸（表示範囲）を設定の間隔（既定 30 秒）ごとに動かす
   // 描画のたびに Date.now() を読むと、取得の完了による再描画で取得のキーが毎秒変わり、毎秒取り直すため、useNow の値を使う
   const options = graphDataOptions(widget.config, sensorIds.length);
@@ -440,11 +441,17 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
           rangeFrom={bounds.from}
           rangeTo={bounds.to}
           locked={editing}
-          onOpenSettings={frame.onPatchConfig ? () => setSettingsOpen(true) : undefined}
+          onOpenSettings={hasSettings ? () => setSettingsOpen(true) : undefined}
         />
       )}
-      {settingsOpen && frame.onPatchConfig && (
-        <GraphSettingsDialog widget={widget} sensors={sensors} onSave={frame.onPatchConfig} onClose={() => setSettingsOpen(false)} />
+      {settingsOpen && hasSettings && (
+        <GraphSettingsDialog
+          widget={widget}
+          sensors={sensors}
+          onSave={frame.onPatchConfig}
+          actions={frame.renderActions?.(() => setSettingsOpen(false))}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
       <div className="flex min-h-0 flex-1 gap-1.5">
         <div ref={chartRef} className="min-h-0 min-w-0 flex-1 select-none" style={{ touchAction: graphTouchAction(linkView) }} {...pointer.handlers}>

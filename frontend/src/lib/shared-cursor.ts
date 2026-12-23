@@ -17,7 +17,7 @@ export interface ChartEventState {
  * 時刻は、グラフの 1 区間（stepMs）に丸めて、次の描画の 1 回にまとめて入れる。
  * 【引数】enabled = false のとき（リンクの画面）は、元のイベントをそのまま返す。stepMs = グラフの 1 区間の長さ（ミリ秒）。
  * base = 元のイベント（ドラッグで期間を選ぶ onMouseMove など。マウスの移動では、元のイベントも呼ぶ）。
- * ownerId = このグラフ（ウィジェット）の ID（「今に戻す」を、動かしたグラフにだけ出すため）。
+ * ownerId = このグラフ（ウィジェット）の ID（マウスが出たときに、自分が動かしたカーソルだけを戻すため）。
  * 例: <LineChart {...withSharedCursor(true, 60_000, drag.handlers, widget.id)}>
  */
 export function withSharedCursor<T extends { onMouseMove?: (state: ChartEventState | undefined) => void }>(

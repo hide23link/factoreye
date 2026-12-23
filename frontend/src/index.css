@@ -62,38 +62,3 @@
     margin-top: 0;
   }
 }
-
-/*
- * 計器グラフ（TrendStackWidget）の 1 行の並び: 左の欄（名前・最高・最低・平均）｜縦軸の数字｜グラフ｜今の値の札。
- * 枠が狭いとき（560px 未満）は、左の欄を隠し、名前・範囲・最高・最低を行の上に 1 行で出す（trend-headline）。
- * 枠の大きさは利用者が変えられるので、画面の幅ではなく、ウィジェットそのものの幅（container query）で切り替える。
- */
-.trend-stack {
-  container: trend / inline-size;
-}
-.trend-row {
-  display: grid;
-  grid-template-columns: 168px 48px minmax(0, 1fr);
-}
-.trend-headline {
-  display: none;
-}
-@container trend (max-width: 560px) {
-  /* 縦軸の数字（例 1009.3・26.075）が切れないよう、左の欄を広げ、文字を小さくする */
-  .trend-row {
-    grid-template-columns: 56px minmax(0, 1fr);
-  }
-  .trend-row .trend-yaxis {
-    font-size: 10px;
-  }
-  .trend-side {
-    display: none;
-  }
-  .trend-headline {
-    display: flex;
-  }
-  /* 見出しの凡例（しきい値・超過・最高最低）は、狭い枠では隠す。切り替えボタンで見出しが高くなり、グラフが潰れるため */
-  .trend-stack .trend-legend {
-    display: none;
-  }
-}
