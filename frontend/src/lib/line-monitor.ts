@@ -58,7 +58,7 @@ export interface LineStatus {
   idleSeconds: number | null;
 }
 
-/** lastPass = いちばん新しい通過の時刻、latest = いちばん新しい間隔 */
+/** lastPass = いちばん新しい通過の時刻、latest = 今の間隔（直近の数個の中央値） */
 export function lineStatus(lastPass: number | null, latest: number | null, base: number | null, now: number, stopSeconds: number): LineStatus {
   if (lastPass === null) return { state: "none", idleSeconds: null };
   const idleSeconds = Math.max(0, (now - lastPass) / 1000);
