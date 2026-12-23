@@ -23,6 +23,7 @@ export function LineHistoryWidget({ widget }: { widget: Widget }) {
   return (
     <LinePart
       widget={widget}
+      minBody={100}
       controls={(line) => (
         <LineSelect
           label="地点で絞る"

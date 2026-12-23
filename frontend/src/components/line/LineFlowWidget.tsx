@@ -8,21 +8,25 @@ import { Fragment, useLayoutEffect, useRef, useState } from "react";
 
 import type { LineData } from "../../hooks/useLineData";
 import { useElementSize } from "../../hooks/useElementSize";
+import { useNarrowScreen } from "../../hooks/useNarrowScreen";
 import { PART_COLOR, PART_LABEL, PART_MARK, formatSeconds, passedSince, type StationView } from "../../lib/line-state";
 import type { Line, Widget } from "../../types";
 import { LinePart } from "./LinePart";
 
 export function LineFlowWidget({ widget }: { widget: Widget }) {
-  return <LinePart widget={widget}>{(line, data) => <Flow line={line} data={data} />}</LinePart>;
+  return <LinePart widget={widget} minBody={100}>{(line, data) => <Flow line={line} data={data} />}</LinePart>;
 }
 
 /** この幅より狭いと、上から下へ並べる（px） */
 const VERTICAL = 420;
+/** PC で上から下へ並べるのに要る高さ（px） */
+const TALL = 300;
 /**
  * 表示の詰め方。入りきる最初のものを使う。
- * 0 = そのまま、1 = 名前と状態を 1 行にする、2 = 工程名を消して全部を続けて書く、3 = 間隔と生産数を消す（最後の手段）
+ * 0 = そのまま、1 = 名前と状態を 1 行にする、2 = 工程名を消して全部を続けて書く、3 = 間隔と生産数を消す、
+ * 4 = 号機の印と名前だけを、矢印なしで詰めて並べる（小さい部品で、全部の号機が最初に見えるように）
  */
-const DENSEST = 3;
+const DENSEST = 4;
 
 function useFit(count: number) {
   const ref = useRef<HTMLDivElement>(null);
@@ -34,23 +38,26 @@ function useFit(count: number) {
     const el = ref.current;
     if (el && level < DENSEST && el.scrollHeight > el.clientHeight + 1) setFit({ key, level: level + 1 });
   }, [key, level]);
-  return { ref, level, width: size.width };
+  return { ref, level, width: size.width, height: size.height };
 }
 
 function Flow({ line, data }: { line: Line; data: LineData }) {
-  const { ref, level, width } = useFit(data.views.length);
-  const vertical = width > 0 && width < VERTICAL;
+  const { ref, level, width, height } = useFit(data.views.length);
+  const phone = useNarrowScreen();
+  const chips = level === DENSEST;
+  // PC の低い部品は、狭くても縦に並べない（最初の 1〜2 台しか見えなくなるため）
+  const vertical = !chips && width > 0 && width < VERTICAL && (phone || height >= TALL);
   return (
     <div ref={ref} className="min-h-0 flex-1 overflow-auto">
-      <div className={`flex min-h-full items-stretch justify-center ${vertical ? "flex-col items-center" : "flex-row flex-wrap content-center gap-y-1.5"}`} aria-label="ライン全体図" role="group">
+      <div className={`flex min-h-full items-stretch justify-center ${chips ? "gap-x-1 !gap-y-0.5" : ""} ${vertical ? "flex-col items-center" : "flex-row flex-wrap gap-y-1.5 [align-content:safe_center]"}`} aria-label="ライン全体図" role="group">
         {line.stages.map((stage, i) => (
           <Fragment key={stage.id}>
-            {i > 0 && (
+            {i > 0 && !chips && (
               <span aria-hidden="true" className="self-center px-0.5 font-bold text-[#1668d6]">
                 {vertical ? "↓" : "→"}
               </span>
             )}
-            <div className={`flex min-w-0 flex-col justify-center gap-1 ${vertical ? "w-full max-w-xs" : `max-w-60 ${level >= 2 ? "flex-[1_1_7rem]" : "flex-[1_1_8rem]"}`}`}>
+            <div className={chips ? "contents" : `flex min-w-0 flex-col justify-center gap-1 ${vertical ? "w-full max-w-xs" : `max-w-60 ${level >= 2 ? "flex-[1_1_7rem]" : "flex-[1_1_8rem]"}`}`}>
               {level < 2 && (
                 <h3 className="break-words text-center text-xs font-bold text-[#4a5d85]">
                   {stage.name}
@@ -81,13 +88,13 @@ function Station({ view, level, dayStart }: { view: StationView; level: number; 
     <div
       className={`min-w-0 rounded-lg border-2 px-1.5 [overflow-wrap:anywhere] ${level === 0 ? "py-0.5" : "flex flex-wrap items-baseline gap-x-1.5"} ${inline ? "text-[11px]" : ""} ${state === "none" ? "border-dashed" : ""}`}
       style={{ borderColor: color, background: `color-mix(in srgb, ${color} 7%, #fff)` }}
-      title={station.name}
+      title={`${station.name} ${PART_LABEL[state]}`}
     >
       <p className={`font-bold leading-tight ${inline ? "" : "text-sm"}`}>{station.name}</p>
       <p className={`whitespace-nowrap font-extrabold leading-tight ${inline ? "" : "text-sm"}`} style={{ color }}>
-        {PART_MARK[state]} {PART_LABEL[state]}
+        {PART_MARK[state]} {level < 4 && PART_LABEL[state]}
       </p>
-      {level < DENSEST && state !== "none" && state !== "unset" && <p className={`tabular-nums leading-tight text-[#4a5d85] ${inline ? "" : "w-full text-xs"}`}>{values}</p>}
+      {level < 3 && state !== "none" && state !== "unset" && <p className={`tabular-nums leading-tight text-[#4a5d85] ${inline ? "" : "w-full text-xs"}`}>{values}</p>}
     </div>
   );
 }

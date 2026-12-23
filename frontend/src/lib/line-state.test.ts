@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Line } from "../types";
-import { toSignals, type Sample } from "./line-data";
+import { tailRange, toSignals, type Sample } from "./line-data";
 import { newLine, newStation } from "./line-definition";
 import { judgeStation, passedSince, summarizeLine, type StationView } from "./line-state";
 
@@ -50,5 +50,12 @@ describe("号機とラインの状態", () => {
     const line = newLine("a");
     const view = { ...judge(line, samples(2), null), stops: [], slows: [{ from: 0, to: 600_000, max: 20, lost: 300 }] };
     expect(summarizeLine(line, [view, view], 0)).toMatchObject({ troubles: 1, lostSeconds: 300 });
+  });
+});
+
+describe("期間より前の受信を読む範囲", () => {
+  it("読んだ期間に、最後の受信より前が 200 区間分あれば要らない", () => {
+    expect(tailRange(5_000_000, 0, 5)).toBeNull();
+    expect(tailRange(-90_000_000, 0, 5)).toEqual({ from: -91_000_000, to: -89_995_000 });
   });
 });

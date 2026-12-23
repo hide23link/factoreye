@@ -9,8 +9,8 @@ import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { fetchSensorReadingsDownsampled, type DownsampledReadings } from "../lib/api";
-import { CHUNK_BUCKETS, bucketSeconds, chunksFor, toSamples, toSignals, type Chunk, type Sample } from "../lib/line-data";
-import { sensorIdsOf } from "../lib/line-definition";
+import { CHUNK_BUCKETS, TAIL_BUCKETS, bucketSeconds, chunksFor, tailRange, toSamples, toSignals, type Chunk, type Sample, type Signals } from "../lib/line-data";
+import { sensorIdsOf, stationsOf } from "../lib/line-definition";
 import { historyRows, judgeStation, summarizeLine, type HistoryRow, type LineSummary, type StationView } from "../lib/line-state";
 import { useRefreshStore } from "../store/useRefreshStore";
 import type { Line, Sensor } from "../types";
@@ -42,7 +42,7 @@ export function startOfDay(time: number): number {
 
 export function useLineData(line: Line, spanMs = 0): LineData {
   const { data: sensors } = useSensors();
-  const { data: latest } = useLatestReadings();
+  const { data: latest, isPending: latestPending } = useLatestReadings();
   const refreshChoice = useRefreshStore((s) => s.choice);
   const now = useNow(1000);
   const dayStart = startOfDay(now);
@@ -67,15 +67,30 @@ export function useLineData(line: Line, spanMs = 0): LineData {
     })),
   });
 
+  // 期間より前に受信が止まった通過数のセンサーは、最後の受信の直前も読む（まとめ API に入るので、回数は増えない）
+  const tails = stationsOf(line).flatMap(({ countSensorId: sensorId }) => {
+    const last = latest?.readings.find((r) => r.sensorId === sensorId);
+    const range = sensorId && last && chunks.length > 0 ? tailRange(new Date(last.recordedAt).getTime(), chunks[0].from, width) : null;
+    return sensorId && range && sensorIds.includes(sensorId) ? [{ sensorId, ...range }] : [];
+  });
+  const tailResults = useQueries({
+    queries: tails.map(({ sensorId, from, to }) => ({
+      queryKey: ["line-tail", sensorId, to, width],
+      queryFn: () => fetchSensorReadingsDownsampled(sensorId, new Date(from).toISOString(), new Date(to).toISOString(), TAIL_BUCKETS),
+      staleTime: Number.POSITIVE_INFINITY,
+    })),
+  });
+  const olderCounts = new Map(tails.map(({ sensorId }, i) => [sensorId, toSignals(toSamples(tailResults[i].data?.buckets ?? [], width), null).counts]));
+
   // 取り直していない間の経過は数えない（取得が古いだけで「停止」と出さないように）
   const live = results.filter((r, i) => r.data && !isSettled(requests[i].chunk, r.dataUpdatedAt));
   const judgeAt = live.length > 0 ? Math.min(now, Math.min(...live.map((r) => r.dataUpdatedAt)) + REFETCH_MS) : now;
-  const loading = !sensors || results.some((r) => !r.data && !r.isError);
-  const failed = results.some((r) => r.isError && !r.data);
-  const views = loading || failed ? [] : buildViews(line, sensors, latest?.readings ?? [], requests, results, width, dayStart, judgeAt);
+  const loading = !sensors || latestPending || [...results, ...tailResults].some((r) => !r.data && !r.isError);
+  const failed = [...results, ...tailResults].some((r) => r.isError && !r.data);
+  const views = loading || failed ? [] : buildViews(line, sensors, latest?.readings ?? [], requests, results, olderCounts, width, dayStart, judgeAt);
   return {
     status: failed ? "error" : loading ? "loading" : "ready",
-    retry: () => results.forEach((r) => void r.refetch()),
+    retry: () => [...results, ...tailResults].forEach((r) => void r.refetch()),
     views,
     summary: summarizeLine(line, views, dayStart),
     history: historyRows(views),
@@ -106,6 +121,7 @@ function buildViews(
   latest: readonly { sensorId: string; recordedAt: string }[],
   requests: readonly { sensorId: string }[],
   results: readonly UseQueryResult<DownsampledReadings>[],
+  olderCounts: ReadonlyMap<string, Signals["counts"]>,
   width: number,
   dayStart: number,
   now: number,
@@ -132,6 +148,7 @@ function buildViews(
         station,
         stage,
         signals,
+        olderCounts: station.countSensorId ? olderCounts.get(station.countSensorId) : undefined,
         missing: assigned.length > 0 && !assigned.some((id) => sensors.some((s) => s.id === id)),
         lastSeen: seen.length > 0 ? Math.min(now, Math.max(...seen)) : null,
         lastCycleAt: station.cycleSensorId ? (latestAt.get(station.cycleSensorId) ?? null) : null,

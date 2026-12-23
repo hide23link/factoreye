@@ -15,7 +15,7 @@ import { BOX } from "./line-style";
 import { LinePart } from "./LinePart";
 
 export function LineKpiWidget({ widget }: { widget: Widget }) {
-  return <LinePart widget={widget}>{(line, data) => <Kpi line={line} data={data} />}</LinePart>;
+  return <LinePart widget={widget} minBody={90}>{(line, data) => <Kpi line={line} data={data} />}</LinePart>;
 }
 
 /** この幅より狭いと、状態を 1 段にして、残りを 2 列にする（px） */

@@ -124,7 +124,7 @@ export function LineTrendChart({ line, data, views, over, spanMs }: Props) {
         onPointerLeave={(e) => e.pointerType === "mouse" && setPointed(null)}
       >
         <text x={LEFT} y={11} {...TEXT} fontWeight={700}>
-          間隔（秒・上ほど早い） 赤＝停止
+          {W < 300 ? "間隔（秒）" : "間隔（秒・上ほど早い）"} 赤＝停止 灰＝通信なし
         </text>
         <rect x={LEFT} y={t1} width={pw} height={h1} fill="#fff" stroke="#9cc0ea" />
         <rect x={LEFT} y={y(base * (1 - tolerance))} width={pw} height={y(base * (1 + tolerance)) - y(base * (1 - tolerance))} fill="#0c7a39" opacity={0.14} />

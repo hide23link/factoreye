@@ -36,6 +36,7 @@ export function LineChartWidget({ widget }: { widget: Widget }) {
   return (
     <LinePart
       widget={widget}
+      minBody={150}
       spanMs={spanMs}
       controls={(line) => {
         const target = targetOf(line);

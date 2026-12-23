@@ -5,10 +5,12 @@
  *
  * 【誰が使うか】同じフォルダの 4 つの部品。children には、読み込めたラインと測定値の結果を渡す。
  */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { useLineConfig } from "../../hooks/queries";
+import { useElementSize } from "../../hooks/useElementSize";
 import { useLineData, type LineData } from "../../hooks/useLineData";
+import { useNarrowScreen } from "../../hooks/useNarrowScreen";
 import { useLineDialogStore } from "../../store/useLineDialogStore";
 import { useUiStore } from "../../store/useUiStore";
 import type { Line, Widget } from "../../types";
@@ -19,6 +21,8 @@ import { useViewSetting } from "./useViewSetting";
 
 interface Props {
   widget: Widget;
+  /** 中身に要る高さ（px）。上の行の下にこれだけ残らないときは、中身を先に出し、上の行は下へ回す（スクロールで届く） */
+  minBody: number;
   /** 推移のように、本日より前まで読むときの長さ */
   spanMs?: number | ((line: Line) => number);
   /** 上の行に足す操作 */
@@ -71,11 +75,18 @@ export function LinePart({ widget, ...rest }: Props) {
   return <LineBody line={line} selector={lines.length > 1 ? selector : null} onSettings={kiosk ? null : () => open({ lineId: line.id })} {...rest} />;
 }
 
-function LineBody({ line, selector, onSettings, spanMs = 0, controls, children }: Omit<Props, "widget"> & { line: Line; selector: ReactNode; onSettings: (() => void) | null }) {
+function LineBody({ line, selector, onSettings, spanMs = 0, minBody, controls, children }: Omit<Props, "widget"> & { line: Line; selector: ReactNode; onSettings: (() => void) | null }) {
   const data = useLineData(line, typeof spanMs === "function" ? spanMs(line) : spanMs);
+  const shell = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const { height } = useElementSize(shell);
+  const { height: barHeight } = useElementSize(bar);
+  // スマホは中身に合わせて高さが決まるので、並べ替えない
+  const phone = useNarrowScreen();
+  const contentFirst = !phone && height > 0 && height - barHeight < minBody;
   return (
-    <div className={`${SHELL} overflow-auto`}>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+    <div ref={shell} className={`${SHELL} overflow-auto`}>
+      <div ref={bar} className={`flex shrink-0 flex-wrap items-center gap-1.5 ${contentFirst ? "order-last" : ""}`}>
         {selector ?? (
           <p className="min-w-0 flex-[1_1_6rem] break-words text-sm font-bold" title={line.name}>
             {line.name}
@@ -88,13 +99,15 @@ function LineBody({ line, selector, onSettings, spanMs = 0, controls, children }
           </button>
         )}
       </div>
-      {data.status === "error" ? (
-        <ErrorNotice message="測定値を取得できませんでした。" onRetry={data.retry} />
-      ) : data.status === "loading" ? (
-        <p className="p-2 text-sm text-[#4a5d85]">読み込み中...</p>
-      ) : (
-        children(line, data)
-      )}
+      <div className={`flex min-h-0 flex-col ${contentFirst ? "h-full shrink-0" : "flex-1"}`}>
+        {data.status === "error" ? (
+          <ErrorNotice message="測定値を取得できませんでした。" onRetry={data.retry} />
+        ) : data.status === "loading" ? (
+          <p className="p-2 text-sm text-[#4a5d85]">読み込み中...</p>
+        ) : (
+          children(line, data)
+        )}
+      </div>
     </div>
   );
 }

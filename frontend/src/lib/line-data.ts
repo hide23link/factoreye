@@ -36,6 +36,18 @@ export function chunksFor(from: number, to: number, width: number): Chunk[] {
   return chunks;
 }
 
+/** 通信なしを判定できる機器かの根拠に、期間に関係なく読む区間の数（段1 が直近 200 件を読むのと同じ考え） */
+export const TAIL_BUCKETS = 200;
+
+/**
+ * 最後の受信の直前の範囲。読んだ期間（readFrom から）に、最後の受信より前が TAIL_BUCKETS 分そろっていなければ返す
+ * （前日から電源が切れていると、本日の受信だけでは「0 を送り続ける機器か」が分からず、停止に見える）。要らなければ null。
+ */
+export function tailRange(lastAt: number, readFrom: number, width: number): Chunk | null {
+  const size = TAIL_BUCKETS * width * 1000;
+  return lastAt < readFrom + size ? { from: lastAt - size, to: lastAt + width * 1000 } : null;
+}
+
 /** 1 区間。time は区間の中央、n は受信の件数 */
 export interface Sample {
   time: number;

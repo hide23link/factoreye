@@ -87,6 +87,8 @@ export interface StationInput {
   missing: boolean;
   /** 最後に受信した時刻（同じ機器のほかのセンサーも含む） */
   lastSeen: number | null;
+  /** 読んだ期間より前の、通過数の受信（物が通らない間も送る機器かを見るためだけに使う） */
+  olderCounts?: Signals["counts"];
   /** 間隔の最新の受信の時刻（読んだ期間より前に止まっていても分かるように） */
   lastCycleAt: number | null;
   dayStart: number;
@@ -141,7 +143,7 @@ export function judgeStation(input: StationInput): StationView {
   const base = stationBase(line, station);
   const limit = stopLimit(line, station);
   const offlineSeconds = line.offlineSeconds;
-  const periodic = offlineSeconds > 0 && sendsWhileIdle(signals.counts, offlineSeconds);
+  const periodic = offlineSeconds > 0 && [signals.counts, input.olderCounts ?? []].some((counts) => sendsWhileIdle(counts, offlineSeconds));
   const lost = periodic && lastSeen !== null && now - lastSeen > offlineSeconds * 1000;
   // 物が通らない間も送る機器は、最後の受信までは生きていたと分かる。その後は、停止か通信なしかまだ分からない
   const confirmedAt = periodic && lastSeen !== null ? Math.min(now, lastSeen) : now;
