@@ -124,7 +124,7 @@ describe("DashboardView", () => {
     const user = userEvent.setup();
     renderWithQueryClient(<DashboardView dashboardId="d1" />);
 
-    await user.click(await screen.findByRole("button", { name: /画面表示$/ }));
+    await user.click(await screen.findByRole("button", { name: "画面表示" }));
     expect(useUiStore.getState().kiosk).toBe(true);
     expect(screen.queryByRole("button", { name: /編集する/ })).not.toBeInTheDocument();
 
@@ -210,7 +210,7 @@ describe("DashboardView", () => {
 
     renderWithQueryClient(<DashboardView dashboardId="d1" />);
 
-    const button = await screen.findByRole("button", { name: "🔗 リンク" });
+    const button = await screen.findByRole("button", { name: "リンク" });
     expect(button).toBeEnabled();
     await user.click(button);
     expect(await screen.findByText(/\?dashboard=d1&range=30m$/)).toBeInTheDocument();
@@ -225,7 +225,7 @@ describe("DashboardView", () => {
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
     renderWithQueryClient(<DashboardView dashboardId="d1" />);
-    await user.click(await screen.findByRole("button", { name: "🔗 リンク" }));
+    await user.click(await screen.findByRole("button", { name: "リンク" }));
 
     expect(await screen.findByRole("heading", { name: "リンクを作る（工場A）" })).toBeInTheDocument();
     // 既定は「ダッシュボード全体」（graph なし）
@@ -249,7 +249,7 @@ describe("DashboardView", () => {
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
 
       expect(screen.queryByRole("complementary", { name: "センサー棚" })).not.toBeInTheDocument();
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
 
       // センサーとウィジェットは別の窓（タブで 1 つの窓に入れない）
       expect(screen.getByRole("complementary", { name: "センサー棚" })).toBeInTheDocument();
@@ -279,7 +279,7 @@ describe("DashboardView", () => {
       vi.mocked(api.updateDashboard).mockResolvedValue({ ...emptyDashboard, name: "工場A更新" });
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
 
       const nameInput = screen.getByRole("textbox", { name: "名前" });
@@ -298,7 +298,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
 
       await user.clear(screen.getByRole("textbox", { name: "名前" }));
@@ -313,7 +313,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
       await user.clear(screen.getByRole("textbox", { name: "名前" }));
       await user.tab();
@@ -327,7 +327,7 @@ describe("DashboardView", () => {
       vi.mocked(api.updateDashboard).mockReturnValue(new Promise(() => {}));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
       const input = screen.getByRole("textbox", { name: "名前" });
       await user.clear(input);
@@ -344,7 +344,7 @@ describe("DashboardView", () => {
       vi.mocked(api.deleteDashboard).mockResolvedValue(undefined);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
 
       await user.click(screen.getByRole("button", { name: "このダッシュボードを削除" }));
@@ -377,7 +377,7 @@ describe("DashboardView", () => {
           <DashboardView dashboardId="d1" />
         </>,
       );
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
       await user.click(screen.getByRole("button", { name: "このダッシュボードを削除" }));
       await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "削除" }));
@@ -397,7 +397,7 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9", type: "SensorGraph", sensorId: "s1" }));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(await screen.findByRole("button", { name: "乾燥炉 温度を追加" }));
 
       await waitFor(() =>
@@ -414,7 +414,7 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9" }));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(await screen.findByRole("button", { name: "ライン1 生産数を追加" }));
       await user.click(await screen.findByRole("button", { name: "ライン1 稼働を追加" }));
 
@@ -429,7 +429,7 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9" }));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(await screen.findByRole("button", { name: "乾燥炉 温度をゲージとして追加" }));
       await user.click(await screen.findByRole("button", { name: "乾燥炉 温度を数値として追加" }));
       await user.click(await screen.findByRole("button", { name: "ライン1 生産数をグラフとして追加" }));
@@ -448,7 +448,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await screen.findByText("乾燥炉 温度");
 
       await user.click(screen.getByRole("button", { name: "生産数" }));
@@ -469,7 +469,7 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9", type: "ProductionPlan" }));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "ウィジェット" }));
       await user.click(screen.getByRole("button", { name: /^生産管理/ }));
 
@@ -488,7 +488,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       const card = await screen.findByRole("group", { name: "グラフ" });
       await user.click(card);
       expect(card).toHaveAttribute("aria-current", "true");
@@ -510,7 +510,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await openSettings(user, await screen.findByRole("group", { name: "グラフ" }));
 
       expect(await screen.findByText("グラフの設定")).toBeInTheDocument();
@@ -532,7 +532,7 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(widget);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(await screen.findByLabelText("ウィジェットを削除"));
       await waitFor(() => expect(api.deleteWidget).toHaveBeenCalledWith("w1"));
       expect(await screen.findAllByRole("button", { name: "元に戻す" })).toHaveLength(2); // 上部のボタンと、通知のボタン
@@ -549,7 +549,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
 
       expect(screen.getByRole("button", { name: "元に戻す" })).toBeDisabled();
     });
@@ -584,7 +584,7 @@ describe("DashboardView", () => {
         await screen.findByRole("group", { name: "アラーム一覧" });
         const before = layoutSignature(container);
 
-        await user.click(screen.getByRole("button", { name: "✎ 編集する" }));
+        await user.click(screen.getByRole("button", { name: "編集する" }));
         await screen.findByRole("complementary", { name: "センサー棚" });
         await user.click(screen.getByRole("button", { name: "設定" }));
         const after = layoutSignature(container);
@@ -607,7 +607,7 @@ describe("DashboardView", () => {
         const cell = async () => (await screen.findByRole("group", { name: "アラーム一覧" })).parentElement!;
         const viewStyle = (await cell()).style.cssText;
 
-        await user.click(screen.getByRole("button", { name: "✎ 編集する" }));
+        await user.click(screen.getByRole("button", { name: "編集する" }));
         const editStyle = (await cell()).style.cssText;
 
         // transform（位置）と幅・高さが同じ
@@ -627,7 +627,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await screen.findByText("乾燥炉 温度");
 
       expect(api.fetchSensorReadings).not.toHaveBeenCalled();
@@ -642,7 +642,7 @@ describe("DashboardView", () => {
       vi.mocked(api.deleteWidget).mockResolvedValue(undefined);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
 
       await user.keyboard("{Backspace}");
@@ -678,7 +678,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: threeWidgets });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         const cards = await screen.findAllByRole("group", { name: "アラーム一覧" });
         const panel = () => screen.getByRole("complementary", { name: "設定パネル" });
 
@@ -697,7 +697,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [wide] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
 
         expect(screen.getByRole("complementary", { name: "設定パネル" })).toHaveAttribute("data-placement", "bottom");
@@ -710,7 +710,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [wide] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await user.click(screen.getByRole("button", { name: "センサー" })); // 棚を開く
         await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
 
@@ -730,7 +730,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [wide] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
 
         const panel = screen.getByRole("complementary", { name: "設定パネル" });
@@ -745,7 +745,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [mid] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await user.click(screen.getByRole("button", { name: "センサー" }));
         // 棚を右端（右のパネルの位置）へ動かす
         act(() => useEditorStore.getState().setShelfPos({ x: 980, y: 200 }, { persist: false }));
@@ -765,7 +765,7 @@ describe("DashboardView", () => {
         const spy = vi.spyOn(panelPlacement, "choosePanelSlot");
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await user.click(screen.getByRole("button", { name: "センサー" }));
         await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
         await waitFor(() => expect(screen.getByRole("complementary", { name: "設定パネル" })).toHaveAttribute("data-placement", "bottom"));
@@ -790,7 +790,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await openSettings(user, await screen.findByRole("group", { name: "グラフ" }));
         await screen.findByRole("complementary", { name: "センサー棚" });
 
@@ -813,7 +813,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
 
       expect(screen.queryByRole("complementary", { name: "センサー棚" })).not.toBeInTheDocument();
       expect(screen.getByText(/上の［センサー］を押して一覧を開き/)).toBeInTheDocument();
@@ -833,7 +833,7 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await screen.findByRole("complementary", { name: "センサー棚" });
         return user;
       }
@@ -938,7 +938,7 @@ describe("DashboardView", () => {
 
         Object.defineProperty(window, "innerWidth", { value: 1700, configurable: true });
         await user.click(screen.getByRole("button", { name: "編集を終わる" }));
-        await user.click(screen.getByRole("button", { name: "✎ 編集する" }));
+        await user.click(screen.getByRole("button", { name: "編集する" }));
         await screen.findByRole("complementary", { name: "センサー棚" });
 
         expect(leftOf()).toBe(1400);
@@ -1020,7 +1020,7 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         // 狭い画面では、棚は閉じて始まる。開く
         await user.click(screen.getByRole("button", { name: "センサー" }));
 
@@ -1048,7 +1048,7 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await screen.findByRole("complementary", { name: "センサー棚" });
         return user;
       }
@@ -1177,7 +1177,7 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await user.click(await screen.findByRole("button", { name: "センサー" }));
         await screen.findByRole("complementary", { name: "センサー棚" });
 
@@ -1214,7 +1214,7 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets });
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await user.click(screen.getByRole("button", { name: "設定" }));
         return user;
       }
@@ -1344,7 +1344,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
       act(() => useEditorStore.getState().pushHistory([]));
       await user.click(screen.getByRole("button", { name: "このダッシュボードを削除" }));
@@ -1361,7 +1361,7 @@ describe("DashboardView", () => {
       vi.mocked(api.updateDashboard).mockResolvedValue({ ...emptyDashboard, name: "あ" });
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+      await user.click(await screen.findByRole("button", { name: "編集する" }));
       await user.click(screen.getByRole("button", { name: "設定" }));
       const input = screen.getByRole("textbox", { name: "名前" });
       fireEvent.change(input, { target: { value: "あ" } });
@@ -1398,7 +1398,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await screen.findByText("乾燥炉 温度");
         const surface = screen.getByRole("group", { name: "アラーム一覧" }).closest(".layout")!.parentElement!;
 
@@ -1424,7 +1424,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await screen.findByText("ライン1 生産数");
         const card = screen.getByRole("group", { name: "グラフ" });
 
@@ -1446,7 +1446,7 @@ describe("DashboardView", () => {
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [makeWidget()] });
 
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "✎ 編集する" }));
+        await user.click(await screen.findByRole("button", { name: "編集する" }));
         await screen.findByText("乾燥炉 温度");
 
         useEditorStore.getState().setDragging({ kind: "sensor", sensorId: "s1" });

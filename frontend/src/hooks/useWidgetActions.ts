@@ -24,6 +24,7 @@ import { guessSensorKind } from "../lib/sensor-kind";
 import { defaultWidgetFor, widgetKind, widgetLabel } from "../lib/widget-catalog";
 import { assignSensor, type AssignMode } from "../lib/widget-sensors";
 import { planRestore } from "../lib/widget-snapshot";
+import { useTimeRangeStore } from "../store/useTimeRangeStore";
 import { useEditorStore } from "../store/useEditorStore";
 import type { DashboardDetail, Sensor, Widget, WidgetConfig, WidgetType } from "../types";
 
@@ -344,7 +345,12 @@ export function useWidgetActions(dashboard: DashboardDetail) {
 
   /** 設定の一部だけを変える（最新の設定に重ねる）。undefined を渡した項目は「未指定」に戻す */
   const patchConfig = (widget: Widget, change: Partial<WidgetConfig>) =>
-    enqueue(() => doPatch(widget.id, (latest) => ({ config: { ...latest.config, ...change } })));
+    enqueue(async () => {
+      const saved = await doPatch(widget.id, (latest) => ({ config: { ...latest.config, ...change } }));
+      // 「表示期間の既定」を変えたら、このグラフは新しい既定を使う
+      if (saved && "rangeHours" in change) useTimeRangeStore.getState().noteDefaultSaved(widget.id);
+      return saved;
+    });
 
   /** 最新のウィジェットから変更内容を作る（色の切り替え・センサーを外すなど、今の値に依る変更） */
   const patchFromLatest = (widget: Widget, build: (latest: Widget) => WidgetPatch | null) =>

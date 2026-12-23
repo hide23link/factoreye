@@ -9,6 +9,8 @@
  * 狭い画面（スマホ）では、1 行に収まるよう、よく使う期間のボタンだけを出す。前へ・今・一時停止・後ろへ・拡大縮小、期間の選択、
  * 期間の指定、更新間隔（RefreshControls）は、「操作」ボタンで開く。
  *
+ * 期間の指定は、ボタン（📅）を押すと開く小さな窓で入力する（行を増やさない）。
+ *
  * 【誰が使うか】DashboardView.tsx が、画面の上部に置く。
  * 【引数（props）】className = 外側に足す class（既定は下に余白 mb-3。上の帯に並べるときは "" を渡す）。
  * 表示範囲は、useTimeRangeStore に直接読み書きする。
@@ -29,6 +31,7 @@ import {
   type TimeRange,
 } from "../lib/timeRange";
 import { useTimeRangeStore } from "../store/useTimeRangeStore";
+import { PopoverButton } from "./PopoverButton";
 import { RefreshControls } from "./RefreshControls";
 
 // ビルド時に決まる動作モード（.env の VITE_AUTH_MODE）。SaaS は保持期間（14 日）まで
@@ -70,25 +73,27 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
   // 狭い画面で、前へ・今・拡大縮小などを出しているか（広い画面では、いつも出す）
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const applyCustom = () => {
+  /** 入力した期間にする。使えない期間なら理由を出して false */
+  const applyCustom = (): boolean => {
     // 欄に見えている値（未入力のときは、今の範囲）を使う。state が空のままだと、見えている値が無視されて NaN になる
     const from = new Date(customFrom || toLocalInput(bounds.from)).getTime();
     const to = new Date(customTo || toLocalInput(bounds.to)).getTime();
     const next = absoluteRange(from, to);
     if (!next) {
       setError("終了は開始より後にしてください");
-      return;
+      return false;
     }
     if (to - from > maxMs) {
       setError(`表示できる期間は ${Math.round(maxMs / (24 * 60 * 60 * 1000))} 日までです`);
-      return;
+      return false;
     }
     setError(null);
     pushRange(next);
+    return true;
   };
 
   return (
-    <div role="group" aria-label="表示時間の操作" className={`flex flex-wrap items-center gap-2 text-sm ${className}`}>
+    <div role="group" aria-label="表示時間の操作" className={`flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm ${className}`}>
       <span className={`${moreOpen ? "contents" : "hidden"} sm:contents`}>
         <button
           type="button"
@@ -186,7 +191,7 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
             const preset = PRESETS.find((p) => p.key === event.target.value);
             if (preset) pushRange({ mode: "relative", durationMs: preset.durationMs });
           }}
-          className="rounded border border-gray-300 px-2 py-1"
+          className="max-w-[11rem] rounded border border-gray-300 px-2 py-1"
         >
           {PRESETS.filter((p) => p.durationMs <= maxMs).map((p) => (
             <option key={p.key} value={p.key}>
@@ -197,51 +202,58 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
         </select>
       </span>
 
-      <span className={`text-xs text-gray-500 ${moreOpen ? "" : "hidden sm:inline"}`} data-testid="time-range-label">
-        {range.mode === "relative" ? "自動で更新" : "固定"}：{describeRange(range)}
+      <span className={`whitespace-nowrap text-xs text-gray-500 ${moreOpen ? "" : "hidden sm:inline"}`} data-testid="time-range-label">
+        {range.mode === "relative" ? "自動で更新" : "固定"}
+        {/* 期間は右の選択にも出ているので、幅が 1440px より狭いパソコンでは省く（上の帯を 1 行に保つ） */}
+        <span className="sm:max-[1439px]:hidden">：{describeRange(range)}</span>
       </span>
 
       <span className={moreOpen ? "inline-flex" : "hidden sm:inline-flex"}>
         <RefreshControls />
       </span>
 
-      <details className={`text-xs ${moreOpen ? "" : "hidden sm:block"}`}>
-        <summary className="cursor-pointer text-gray-600">期間を指定</summary>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1">
-            開始
-            <input
-              type="datetime-local"
-              aria-label="開始"
-              value={customFrom || toLocalInput(bounds.from)}
-              onChange={(event) => setCustomFrom(event.target.value)}
-              className="rounded border border-gray-300 px-1 py-0.5"
-            />
-          </label>
-          <label className="flex items-center gap-1">
-            終了
-            <input
-              type="datetime-local"
-              aria-label="終了"
-              value={customTo || toLocalInput(bounds.to)}
-              onChange={(event) => setCustomTo(event.target.value)}
-              className="rounded border border-gray-300 px-1 py-0.5"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={applyCustom}
-            className="rounded bg-gray-800 px-2 py-1 text-white hover:bg-gray-700"
-          >
-            適用
-          </button>
-          {error && (
-            <span role="alert" className="text-red-600">
-              {error}
-            </span>
+      <span className={moreOpen ? "inline-flex" : "hidden sm:inline-flex"}>
+        <PopoverButton label="期間を指定" face={<span aria-hidden="true">📅</span>}>
+          {(close) => (
+            <div className="flex flex-col items-start gap-2 text-xs">
+              <label className="flex items-center gap-1">
+                開始
+                <input
+                  type="datetime-local"
+                  aria-label="開始"
+                  value={customFrom || toLocalInput(bounds.from)}
+                  onChange={(event) => setCustomFrom(event.target.value)}
+                  className="rounded border border-gray-300 px-1 py-0.5"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                終了
+                <input
+                  type="datetime-local"
+                  aria-label="終了"
+                  value={customTo || toLocalInput(bounds.to)}
+                  onChange={(event) => setCustomTo(event.target.value)}
+                  className="rounded border border-gray-300 px-1 py-0.5"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (applyCustom()) close();
+                }}
+                className="rounded bg-gray-800 px-2 py-1 text-white hover:bg-gray-700"
+              >
+                適用
+              </button>
+              {error && (
+                <span role="alert" className="text-red-600">
+                  {error}
+                </span>
+              )}
+            </div>
           )}
-        </div>
-      </details>
+        </PopoverButton>
+      </span>
     </div>
   );
 }

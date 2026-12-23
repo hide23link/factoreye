@@ -22,6 +22,19 @@ const TIME_RANGE_KEY = "factoreye_time_range";
 
 interface TimeRangeState {
   range: TimeRange;
+  /**
+   * このダッシュボードを開いてから、全体の期間を操作した回数（上の帯・画面表示の操作バー・帯のドラッグ・「戻る」「進む」）。
+   * 増えたら、各グラフは自分だけの期間を捨てて全体の期間に合わせる。1 以上の間は、設定の「表示期間の既定」も使わない。
+   * ダッシュボードを開き直すと 0 に戻る。
+   */
+  globalOperations: number;
+  /**
+   * 「表示期間の既定」(rangeHours) を保存したウィジェット（ID ごと）。at = 保存したときの globalOperations、count = 保存した回数。
+   * 保存した直後のウィジェットは、全体の期間を操作したあとでも、新しい既定を使う（次に全体を操作するまで）。
+   */
+  savedDefaults: Record<string, { at: number; count: number }>;
+  /** 「表示期間の既定」を保存したことを覚える */
+  noteDefaultSaved: (widgetId: string) => void;
   /** 範囲を変える。URL と localStorage も同じ内容に書き換える（URL の履歴は増やさない） */
   setRange: (range: TimeRange) => void;
   /** 範囲を変え、ブラウザの履歴に 1 つ積む（「戻る」で今の範囲に戻れる）。拡大・移動の操作で使う */
@@ -130,8 +143,8 @@ function clearUrl() {
 }
 
 /** 範囲を画面の状態・URL・localStorage に書く（setRange と pushRange の共通） */
-function applyRange(set: (state: Pick<TimeRangeState, "range">) => void, range: TimeRange, history: "replace" | "push") {
-  set({ range });
+function applyRange(set: (update: (state: TimeRangeState) => Partial<TimeRangeState>) => void, range: TimeRange, history: "replace" | "push") {
+  set((state) => ({ range, globalOperations: state.globalOperations + 1 }));
   writeUrl(range, history);
   // 保存するのは「直近」の範囲だけ。固定の期間（開始〜終了の日時）を残すと、次に開いたとき
   // 過去の日時のままデータが無く、グラフが空になる
@@ -140,6 +153,12 @@ function applyRange(set: (state: Pick<TimeRangeState, "range">) => void, range: 
 
 export const useTimeRangeStore = create<TimeRangeState>()((set) => ({
   range: DEFAULT_RANGE,
+  globalOperations: 0,
+  savedDefaults: {},
+  noteDefaultSaved: (widgetId) =>
+    set((state) => ({
+      savedDefaults: { ...state.savedDefaults, [widgetId]: { at: state.globalOperations, count: (state.savedDefaults[widgetId]?.count ?? 0) + 1 } },
+    })),
   setRange: (range) => applyRange(set, range, "replace"),
   pushRange: (range) => applyRange(set, range, "push"),
 }));
@@ -167,7 +186,7 @@ export function followBrowserBack(openDashboard: (dashboardId: string) => void):
     }
     // このタブで書いた範囲なので、開くとき（initTimeRangeFromUrl）に固定の期間も使ってよい
     rememberUrlRange(window.location.search);
-    if (dashboardId === openDashboardId) useTimeRangeStore.setState({ range: rangeInUrl() });
+    if (dashboardId === openDashboardId) useTimeRangeStore.setState((state) => ({ range: rangeInUrl(), globalOperations: state.globalOperations + 1 }));
     else openDashboard(dashboardId);
   };
   window.addEventListener("popstate", onPopState);
@@ -204,6 +223,8 @@ export function initTimeRangeFromUrl(dashboardId: string | null = null) {
   openDashboardId = dashboardId;
   if (carriedRange) {
     useTimeRangeStore.getState().setRange(carriedRange);
+    // 引き継ぎは操作ではないので、数えない
+    useTimeRangeStore.setState({ globalOperations: 0, savedDefaults: {} });
     return;
   }
   let fromUrl: TimeRange | null = null;
@@ -217,7 +238,7 @@ export function initTimeRangeFromUrl(dashboardId: string | null = null) {
     fromUrl = null;
   }
   const range = fromUrl ?? readStoredRange() ?? DEFAULT_RANGE;
-  useTimeRangeStore.setState({ range });
+  useTimeRangeStore.setState({ range, globalOperations: 0, savedDefaults: {} });
   // 開いたときの範囲も、今の履歴の URL に書く（印も付く）。書かないと、範囲を変えてから「戻る」で開いたときの履歴に戻ったとき、
   // URL に範囲が無く、変えた後の範囲（localStorage）を読んでしまう（例: 6 時間で開く → 24 時間 → 戻る で 24 時間のまま）
   writeUrl(range, "replace");
@@ -260,8 +281,18 @@ export function leaveDashboardInHistory() {
  * （次に開くダッシュボードが、その URL の範囲を読むため）。dashboardId は閉じるダッシュボード。
  */
 export function resetTimeRange(dashboardId: string | null = null) {
-  useTimeRangeStore.setState({ range: DEFAULT_RANGE });
+  useTimeRangeStore.setState({ range: DEFAULT_RANGE, globalOperations: 0, savedDefaults: {} });
   if (openDashboardId === dashboardId) openDashboardId = null;
   const current = dashboardOfMark(window.history.state);
   if (current === null || current === dashboardId) clearUrl();
+}
+
+/** このウィジェットは、固有の期間（rangeHours）ではなく全体の期間に合わせるか（全体を操作したあとで、その後に既定を保存していない） */
+export function followsGlobal(state: Pick<TimeRangeState, "globalOperations" | "savedDefaults">, widgetId: string): boolean {
+  return state.globalOperations > 0 && state.savedDefaults[widgetId]?.at !== state.globalOperations;
+}
+
+/** このウィジェットだけの期間（グラフの ◀ ▶ など）を捨てる合図。全体を操作するか、既定を保存すると変わる */
+export function ownPeriodKey(state: Pick<TimeRangeState, "globalOperations" | "savedDefaults">, widgetId: string): string {
+  return `${state.globalOperations}/${state.savedDefaults[widgetId]?.count ?? 0}`;
 }

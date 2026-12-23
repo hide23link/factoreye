@@ -30,6 +30,7 @@ import {
   type GraphKind,
   type SettingsDraft,
 } from "../../lib/graph-settings";
+import { AXIS_NAME_MAX_LENGTH, graphAxisTitles } from "./graph-parts";
 import type { Sensor, Widget, WidgetConfig } from "../../types";
 
 const RANGE_CHOICES = [
@@ -164,6 +165,8 @@ export function GraphSettingsDialog({
   const visibleCount = draft.series.filter((s) => s.visible).length;
   const problem = draftProblem(draft);
   const patch = buildSettingsPatch(base, draft, sensorNames);
+  // 縦軸の名前の欄に薄く出す「自動の名前」は、今の下書き（表示するセンサー・左右・目盛り）で決める
+  const axisTitles = graphAxisTitles({ ...widget, config: { ...widget.config, ...patch } }, sensorList);
   const isArea = draft.kind === "area" || draft.kind === "areaStack" || draft.kind === "areaPercent";
   const kindChoices = GRAPH_KINDS.filter((kind) => multiple || !kind.stacked);
 
@@ -371,6 +374,14 @@ export function GraphSettingsDialog({
           </Group>
 
           <Group title="縦軸の範囲">
+            <Row label={axisTitles.autoRight ? "左の軸の名前" : "軸の名前"} htmlFor={id("axisNameLeft")} help="グラフの端に縦書きで出る名前です。空欄は自動です。入力した文字がそのまま出ます（単位も必要なら書いてください）。">
+              <input id={id("axisNameLeft")} type="text" maxLength={AXIS_NAME_MAX_LENGTH} placeholder={axisTitles.autoLeft} value={draft.axisNameLeft} onChange={(e) => set("axisNameLeft", e.target.value)} className={`${INPUT} w-full`} />
+            </Row>
+            {axisTitles.autoRight && (
+              <Row label="右の軸の名前" htmlFor={id("axisNameRight")}>
+                <input id={id("axisNameRight")} type="text" maxLength={AXIS_NAME_MAX_LENGTH} placeholder={axisTitles.autoRight} value={draft.axisNameRight} onChange={(e) => set("axisNameRight", e.target.value)} className={`${INPUT} w-full`} />
+              </Row>
+            )}
             <Row label={multiple ? "左の縦軸" : "縦軸"} help="空欄は「自動」です。">
               <div className="flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-1.5 text-sm text-gray-800">
@@ -410,7 +421,7 @@ export function GraphSettingsDialog({
                   />
                 </Row>
                 {draft.axisMode === "shared" && (
-                  <Row label="軸の単位" help="軸の名前に出す単位です。空欄なら、軸に載るデータの単位を自動で出します。">
+                  <Row label="軸の単位" help="自動の軸の名前に付ける単位です。空欄なら、軸に載るデータの単位を出します。軸の名前を入力したときは使いません。">
                     <div className="flex flex-wrap items-center gap-3">
                       <label className="flex items-center gap-1.5 text-sm text-gray-800">
                         左

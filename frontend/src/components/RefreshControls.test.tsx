@@ -15,20 +15,37 @@ describe("RefreshControls", () => {
   it("既定は各グラフの設定に従い、「手動」は出ない", () => {
     renderWithQueryClient(<RefreshControls />);
 
-    expect(screen.getByLabelText("更新間隔")).toHaveValue("graph");
-    expect(screen.getByTestId("refresh-status")).not.toHaveTextContent("手動");
+    expect(screen.getByRole("button", { name: "更新間隔: 各グラフの設定" })).toHaveTextContent("自動");
   });
 
   it("Off を選ぶと「手動」が出て、端末には保存されない", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<RefreshControls />);
 
-    await user.selectOptions(screen.getByLabelText("更新間隔"), "off");
+    await user.click(screen.getByRole("button", { name: "更新間隔: 各グラフの設定" }));
+    await user.click(screen.getByRole("button", { name: "Off（手動）" }));
 
-    expect(screen.getByTestId("refresh-status")).toHaveTextContent("手動");
+    expect(screen.getByRole("button", { name: "更新間隔: Off（手動）" })).toHaveTextContent("手動");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(useRefreshStore.getState().choice).toBe("off");
     // Off は端末に保存しない（再読み込みで既定に戻る）
     expect(localStorage.getItem("factoreye.refreshInterval")).toBe("graph");
+  });
+
+  it("選択の窓は、Esc と窓の外を押すと閉じる。開いたときは今の選択にフォーカスする", async () => {
+    const user = userEvent.setup();
+    renderWithQueryClient(<RefreshControls />);
+    const toggle = screen.getByRole("button", { name: "更新間隔: 各グラフの設定" });
+
+    await user.click(toggle);
+    expect(screen.getByRole("button", { name: "各グラフの設定" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+
+    await user.click(toggle);
+    await user.click(document.body);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("⟳ でウィジェットの測定値だけを取り直し、現在時刻を進める", async () => {
