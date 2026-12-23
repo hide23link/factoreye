@@ -60,6 +60,7 @@ flowchart LR
   - 状態: active / acknowledged / resolved
   - 重要度: warning / critical、方向: min / max、確認者
 - `dashboards` / `widgets`: 12 列グリッドの配置。ダッシュボードの削除は論理削除
+- `line_configs`: ラインモニターのライン定義（直と、ラインの一覧を 1 つの JSON で持つ）。self-hosted は 1 行、SaaS はワークスペースごとに 1 行。センサーは ID で指すだけ（消したセンサーは画面に「未設定」）。上限はライン 20 本、1 ライン 20 工程、1 工程 8 号機
 - `notification_settings`: Discord Webhook URL（重故障・軽故障）、重故障の再通知
 - `webhook_subscriptions`: イベント種別、送信先、有効/無効
 - `ingest_devices`: 機器ごとのキー（self-hosted のみ）。SHA-256 のハッシュだけを保存
@@ -99,6 +100,7 @@ flowchart LR
 | POST / DELETE | `/api/devices/{id}/sensors` `/revoke`、`/api/devices/{id}` | センサーを機器に所属させる・キーを無効にする・機器を削除する（self-hosted のみ） |
 | GET / PUT / POST | `/api/settings/runtime` `/unlock` `/password` `/reflect` | 配布版の設定ファイル（`.env`）の表示・変更（§11「配布版の設定ファイル」）。`GET` は秘密の値を返さない。変更は `unlock`（管理パスワード）で得た許可証（`X-Settings-Token`、30 分）が要る。`reflect` は `.env` を直接編集したあとの反映（self-hosted のみ） |
 | GET / PUT | `/api/settings/display` | 画面の明るさの、全員の初期値（`{"defaultTheme": "dark" \| "light" \| "system"}`。SaaS はワークスペースごと） |
+| GET / PUT | `/api/lines` | ラインの定義の取得・保存（保存は読んだ時の `revision` を付ける。別の画面が先に保存していたら 409） |
 | GET / POST / PUT / DELETE | `/api/settings/webhooks` | Webhook 購読 |
 | GET / POST | `/api/settings/migration/*` | データ移行（§10.1） |
 | POST | `/api/auth/refresh` `/logout` | ログイン状態の更新・終了（SaaS） |
@@ -446,7 +448,7 @@ NaN・Infinity・数値でない値は、送る前に捨てる。
 - **初回の実行（負荷・WAL・所要時間）**: 初回は数百万〜1,000 万行を消して足すので、PostgreSQL の WAL（変更の記録）が約 155 バイト/行増える（Pi の約 1,000 万行で約 1.6GB）。WAL-G で R2 などへ送っている構成では、その分の転送とディスクが一時的に増える。実行の前に、`df -h` でディスクの空きを確認し（WAL とバックアップの分として、消す行数 × 155 バイトの 2 倍を目安に）、WAL-G の転送が詰まっていないことを確認する。所要時間の目安は、Mac で約 467 万行が 20 秒、Pi は数倍〜十数倍（数分〜数十分）。実行中も取り込みは続くが（1 日分ごとに別のトランザクション）、書き込みはやや遅くなる
 - **段階実行**: 一度に多すぎるときは、残す日数を段階的に縮める。例: `rollup_cli run --days 14` → `--days 10` → `--days 7`（1 回ごとに、その日数より古い分だけをまとめる。途中で止めても、そこまでは済んでいる）。それぞれの間に `df -h` と WAL-G の転送を確認する。最後の日数が、`.env` の `READINGS_ROLLUP_DAYS` と同じになるようにする
 - **downgrade の注意**: 移行（alembic）を 1 つ前に戻す（downgrade）と、`readings_rollup` が表ごと消える。ロールアップを実行したあとは、設定の日数より古い履歴（生の行はすでに無く、この表にしか無い）が失われる。戻す前に、必ず DB のバックアップを取る
-- **データ移行・バックアップ**: 書き出し（形式の版 4）に `readings_rollup` も含める。DB のバックアップ（`pg_dump`・WAL-G）はそのまま両方の表を含む
+- **データ移行・バックアップ**: 書き出し（形式の版 5）に `readings_rollup` も含める。DB のバックアップ（`pg_dump`・WAL-G）はそのまま両方の表を含む
 - **領域を返す**: 消した行の領域は、PostgreSQL が次の書き込みに使い回す（ディスクはすぐには減らない）。ディスクを空けたいときだけ、**1 回だけ** `docker compose exec backend python -m app.rollup_cli vacuum-full --yes` を実行する。`readings` を作り直す間（行数に比例。約 500 万行で数秒〜数分）、読み書きが止まり、取り込みは待たされる。表の大きさ分のディスクの空きが要る。実行前に `python -m app.rollup_cli status` で件数・サイズを確認できる
 - **有効にする手順**: ① DB のバックアップ ② `.env` に `READINGS_ROLLUP_DAYS=7` ③ 更新（`docker compose up -d --build`。移行で `readings_rollup` ができる）④ 翌日の自動実行を待つか、`rollup_cli run` で今すぐ実行（進み具合はログに出る） ⑤ 必要なら `vacuum-full`
 - **領域を返す（ロックの待ち）**: `vacuum-full` は、`readings` のロックを 30 秒待っても取れなければ、何も変えずに中止する（長い問い合わせや取り込みが続いているとき）。しばらくしてからもう一度実行する
@@ -462,7 +464,7 @@ NaN・Infinity・数値でない値は、送る前に捨てる。
 - **夜のまとめとの関係**: 生の行を消すとき、同じトランザクションで、その分の集計を `readings_minute` から消し（`readings_rollup` に足したので、そちらが正）、印の `finalized_until` を進める。同じセンサーの、作成・作り直し・夜のまとめは、センサーごとの排他ロック（`pg_advisory_xact_lock`）で順番に行う
 - **読み出し**（`app/readings_query.py`）: グラフは範囲が 6 時間以上（1 区間が 2 分以上）、合計・件数は範囲が 2 日以上で、印があるとき、範囲を 6 つに分け（まとめ済み・古い生の行・1 分の集計・前の端の生の行・後ろの端の生の行・集計がまだ無い生の行）、1 つの SQL（同じ時点の状態）で合わせる。**範囲の端は生の行から読むので正確**（まとめ済みの古い分だけ、1 分の粒度の誤差）。区間の境目が分の途中にあるときは、1 分の集計は 1 つの区間に入る（区間ごとの件数が最大 1 分ぶんずれる。合計・全体の件数・最小・最大は同じ）
 - **コマンド**: `rollup_cli minute-build`（今すぐ作る・状況を出す）、`rollup_cli status`（件数・サイズ・作り直し待ちを出す）、`rollup_cli minute-reset --yes`（3 つの表を空にする。読み出しは従来の方法に戻り、常駐処理が作り直す）
-- **データ移行・バックアップ・復旧**: 3 つの表は作り直せる控えなので、書き出し（形式の版 4）には含めない。取り込みの最後に空にする（常駐処理が作り直す）。DB のバックアップ（`pg_dump`・WAL-G）はそのまま含む。**復旧ツール（`tools/recovery`）は、3 つの表を扱わない**。バックアップから生の行を書き戻したあとは、`rollup_cli minute-reset --yes` で作り直す
+- **データ移行・バックアップ・復旧**: 3 つの表は作り直せる控えなので、書き出し（形式の版 5）には含めない。取り込みの最後に空にする（常駐処理が作り直す）。DB のバックアップ（`pg_dump`・WAL-G）はそのまま含む。**復旧ツール（`tools/recovery`）は、3 つの表を扱わない**。バックアップから生の行を書き戻したあとは、`rollup_cli minute-reset --yes` で作り直す
 - **downgrade**: 3 つとも作り直せる控えなので、戻しても履歴は失われない（`readings_rollup` とは違う）
 - **設定 0 に戻したとき**: 読み出しは従来の方法に戻る（印があっても使わない）。常駐処理と、遅れた行の記録は止まる。止まっている間の生の行の変更が集計に反映されないので、**設定が 0 のまま backend を起動すると、3 つの表を空にする**（もう一度 1 以上にしたとき、古い集計を読まない。作り直しは常駐処理が自動でする）
 - **性能**: Pi と同じ規模の使い捨て DB（生 約 910 万行）での実測は PR の本文を参照

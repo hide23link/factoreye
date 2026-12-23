@@ -5,6 +5,7 @@
  * 消すもの（アカウント固有）:
  * - React Query のキャッシュ（センサー・ダッシュボード・アラームなどの取得結果）
  * - 画面の状態のうち、選んでいるダッシュボード・開いている画面・編集中の状態（元に戻す履歴はウィジェットの中身を持つ）
+ * - 「ラインの設定」の窓（前のアカウントの下書きを持つ）
  * - グラフのカーソル（時刻）
  * - localStorage の「最後に見たダッシュボード」と「セットアップガイドの進み具合」（センサーの Ingest Key を含む）
  * 消さないもの（この端末の設定。誰が使っても同じ）:
@@ -18,6 +19,7 @@
 import { queryClient } from "../queryClient";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { useEditorStore } from "../store/useEditorStore";
+import { useLineDialogStore } from "../store/useLineDialogStore";
 import { useUiStore } from "../store/useUiStore";
 import { writeLastDashboardId } from "./last-dashboard";
 import { clearSetupProgress } from "./setup-progress";
@@ -34,6 +36,7 @@ export function resetAccountScopedState(): void {
     linkNotFound: false,
   });
   useEditorStore.getState().reset();
+  useLineDialogStore.getState().close();
   useCursorTimeStore.getState().reset();
   writeLastDashboardId(null);
   clearSetupProgress();

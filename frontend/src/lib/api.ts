@@ -17,6 +17,7 @@ import type {
   Device,
   DeviceCreated,
   KeptSession,
+  LineConfig,
   MeResponse,
   MigrationImportResult,
   MigrationStatus,
@@ -465,6 +466,15 @@ export const updateDashboard = (id: string, data: { name?: string; description?:
 
 export const deleteDashboard = (id: string) =>
   request<void>(`/api/dashboards/${id}`, { method: "DELETE" });
+
+// ── Lines ─────────────────────────────────────────────────────
+// ラインの定義（直とラインの一覧）。まとめて読み、まとめて保存する
+
+export const fetchLineConfig = () => request<LineConfig>("/api/lines");
+
+/** revision は、編集を始めたときに読んだ値（別の画面が先に保存していたら 409） */
+export const saveLineConfig = (config: LineConfig) =>
+  request<LineConfig>("/api/lines", { method: "PUT", body: JSON.stringify(config) });
 
 // ── Widgets ───────────────────────────────────────────────────
 // ウィジェットの追加・更新・削除

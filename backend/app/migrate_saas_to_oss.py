@@ -15,7 +15,7 @@
 workspace_id が NULL の全データ（self-hosted には複数ワークスペースという概念が無いため）。
 
 移すもの: センサー・測定値・アラーム・ダッシュボード（削除済みを除く）・ウィジェット・
-ウィジェット設定・Webhook 購読。
+ウィジェット設定・ラインの定義・Webhook 購読。
 通知設定は --with-notifications を付けたときだけ移す（移行先の id=1 を上書き）。
 移さないもの: ユーザー・リフレッシュトークン・ワークスペース（self-hosted は認証なし）。
 
@@ -47,18 +47,21 @@ from sqlmodel import SQLModel
 
 # テーブル定義（SQLModel.metadata）を登録するため。CLI は単独で起動されるので、ここで読み込む
 import app.db.models  # noqa: F401
+from app.schemas import LineDocument
 
 # 書き出しファイルの識別子と版。取り込み側は、この2つが一致しないファイルを拒否する。
 # 形式を変えたら VERSION を上げる（版 1 は未リリースのため、互換性は持たない）
 FORMAT = "factoreye-workspace-export"
-# 3: 機器ごとのキーの表（ingest_devices）を追加、4: 1 分にまとめた測定値（readings_rollup）を追加
-VERSION = 4
+# 3: 機器ごとのキーの表（ingest_devices）を追加、4: 1 分にまとめた測定値（readings_rollup）を追加、
+# 5: ラインの定義（line_configs）を追加
+VERSION = 5
 # 書き出し・取り込みの順序。外部キーの参照先が先に来る（取り込みはこの順で流す）
 TABLES = [
     "ingest_devices",  # sensors.device_id の参照先。センサーより先に入れる
     "sensors",
     "dashboards",
     "widgets",
+    "line_configs",
     "readings",
     "readings_rollup",  # 古い測定値を 1 分にまとめた行（READINGS_ROLLUP_DAYS。app/rollup.py）
     "alarms",
@@ -72,7 +75,13 @@ READINGS_PER_LINE = 5000
 # 測定値の時刻は、この日時からの経過マイクロ秒（整数）で書く
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 # SaaS 側の workspace_id を持つが、移行先では NULL（self-hosted）にする列を持つテーブル
-_WORKSPACE_SCOPED = {"sensors", "dashboards", "webhook_subscriptions", "notification_settings"}
+_WORKSPACE_SCOPED = {
+    "sensors",
+    "dashboards",
+    "line_configs",
+    "webhook_subscriptions",
+    "notification_settings",
+}
 
 
 class MigrationError(Exception):
@@ -157,7 +166,7 @@ async def export_workspace(
     """
     t = _tables()
     sensors, dashboards, widgets = t["sensors"], t["dashboards"], t["widgets"]
-    alarms, devices = t["alarms"], t["ingest_devices"]
+    alarms, devices, lines = t["alarms"], t["ingest_devices"], t["line_configs"]
     webhooks, notifications = t["webhook_subscriptions"], t["notification_settings"]
 
     sensor_ids = sa.select(sensors.c.id).where(_ws_eq(sensors.c.workspace_id, workspace_id))
@@ -181,6 +190,7 @@ async def export_workspace(
             _ws_eq(dashboards.c.workspace_id, workspace_id), dashboards.c.deleted_at.is_(None)
         ),
         "widgets": sa.select(widgets).where(widgets.c.dashboard_id.in_(dashboard_ids)),
+        "line_configs": sa.select(lines).where(_ws_eq(lines.c.workspace_id, workspace_id)),
         # 1 分にまとめた測定値。まとめた分の履歴は、これでしか残らないので、移行にも含める
         # （SaaS はまとめないので空。件数は多くないので、readings のような圧縮はしない）
         "readings_rollup": sa.select(t["readings_rollup"]).where(
@@ -309,12 +319,15 @@ def _prepare_row(
     - 型を戻す（_decode）
     - SaaS のワークスペース列（workspace_id）は NULL にする
       （OSS には、ワークスペースの概念がないため）
+    - ラインの定義は形を確かめる（壊れたまま入れると、画面で読めなくなる）
     - 通知設定は、--with-notifications のときだけ id=1 の行として入れる
       （それ以外は None を返し、読み飛ばす）
     """
     row = {k: _decode(table, k, v) for k, v in raw.items()}
     if name in _WORKSPACE_SCOPED and "workspace_id" in row:
         row["workspace_id"] = None
+    if name == "line_configs":
+        LineDocument.model_validate(row.get("definition"))  # 違えば ValueError
     if name == "notification_settings":
         if not with_notifications:
             return None
@@ -335,7 +348,22 @@ async def _insert_batch(conn: AsyncConnection, table: sa.Table, rows: list[dict[
             )
             await conn.execute(stmt)
         return
+    if table.name == "line_configs":
+        await _clear_empty_line_config(conn, table)
     await conn.execute(table.insert(), rows)
+
+
+async def _clear_empty_line_config(conn: AsyncConnection, table: sa.Table) -> None:
+    """移行先のラインの定義は 1 行だけ。中身が無ければ置き換え、あれば移行を止める（混ぜない）。"""
+    self_hosted = table.c.workspace_id.is_(None)
+    definition = await conn.scalar(sa.select(table.c.definition).where(self_hosted))
+    if definition is None:
+        return
+    if definition.get("lines"):
+        raise MigrationError(
+            "移行先にラインの定義があります。移行先でラインを削除してから、やり直してください"
+        )
+    await conn.execute(table.delete().where(self_hosted))
 
 
 async def import_bundle(
@@ -356,12 +384,13 @@ async def import_bundle(
         raise MigrationError(f"書き出しファイルが見つかりません: {in_path}")
     with gzip.open(in_path, "rt", encoding="utf-8") as f:
         header = _parse_line(_read_line(f))
-        if (
-            not isinstance(header, dict)
-            or header.get("format") != FORMAT
-            or header.get("version") != VERSION
-        ):
+        if not isinstance(header, dict) or header.get("format") != FORMAT:
             raise MigrationError("書き出しファイルの形式が違います")
+        if header.get("version") != VERSION:
+            raise MigrationError(
+                f"書き出しファイルの形式が違います（ファイルの版: {header.get('version')}、"
+                f"このサーバーの版: {VERSION}）。両方を同じ版にそろえて、書き出し直してください"
+            )
 
         try:
             async with engine.begin() as conn:

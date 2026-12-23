@@ -17,6 +17,7 @@ class の中の1行 ＝ 1つの列。テーブルを変えたら、alembic の�
           ├─ Alarm（アラーム）   ─ 同上
           └─ Widget（画面の部品） ─ 消えても残る（sensor_id が空になる）
 - Dashboard ─ Widget
+- LineConfig（ラインモニターの定義。センサーは ID で指すだけ）
 - User ─ Workspace（SaaS のみ）。workspace_id が NULL の行は、self-hosted のデータ
 """
 from datetime import UTC, date, datetime
@@ -589,3 +590,36 @@ class NotificationSettings(SQLModel, table=True):
     # 重故障のみ: 未解決のまま一定時間経過したら同じアラームを再通知する（チェックを外せば初回のみ）
     critical_repeat_enabled: bool = Field(default=False)
     critical_repeat_interval_minutes: int = Field(default=30)
+
+
+# ──────────────────────────────────────────────────────────────
+# LineConfig（ラインモニターのライン定義。self-hosted は 1 行、SaaS はワークスペースごとに 1 行）
+# ──────────────────────────────────────────────────────────────
+class LineConfig(SQLModel, table=True):
+    """ラインの定義（直と、ラインの一覧）をまとめた 1 つの JSON。
+
+    形は app/schemas.py の LineDocument。
+    センサーは ID で指すだけで、外部キーは持たない（消したセンサーは、画面に「未設定」と出る）。
+    """
+
+    __tablename__ = "line_configs"
+    # NULL（self-hosted）どうしも同じとみなし、行をワークスペースごとに 1 つにする
+    __table_args__ = (
+        Index(
+            "uq_line_configs_workspace",
+            "workspace_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    workspace_id: UUID | None = Field(
+        default=None, foreign_key="workspaces.id", ondelete="CASCADE"
+    )
+    definition: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False)
+    )
+    # 保存のたびに 1 増やす。古い内容を読んだ画面からの上書きを断るための番号
+    revision: int = Field(default=1)
+    updated_at: datetime = Field(default_factory=_utcnow)

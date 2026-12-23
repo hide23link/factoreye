@@ -45,6 +45,7 @@ WORKSPACE_FILTERS: dict[str, str] = {
     "users": "id IN (SELECT owner_id FROM workspaces WHERE id = $1)",
     "sensors": "workspace_id = $1",
     "dashboards": "workspace_id = $1",
+    "line_configs": "workspace_id = $1",
     "webhook_subscriptions": "workspace_id = $1",
     "notification_settings": "workspace_id = $1",
     "refresh_tokens": "workspace_id = $1",

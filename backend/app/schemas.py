@@ -15,7 +15,7 @@ Python/DB側はsnake_case（PEP 8）のまま、alias_generatorで変換する�
 DB のテーブルの設計図は、db/models.py（ここは API の入出力の形だけ）。
 """
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -554,3 +554,121 @@ class WebhookSubscriptionRead(CamelModel):
     enabled: bool
     created_at: datetime
     updated_at: datetime
+
+
+# ──────────────────────────────────────────────────────────────
+# ラインの定義（ラインモニター）。ラインは「工程（左から順）→ 号機（並列）→ センサー」で表す
+# ──────────────────────────────────────────────────────────────
+
+MAX_LINES = 20
+MAX_STAGES_PER_LINE = 20
+MAX_STATIONS_PER_STAGE = 8
+MAX_ITEMS_PER_STATION = 8
+MAX_SHIFTS = 4
+
+# NUL 文字は PostgreSQL の JSON に保存できない（保存で 500 になる）ので、入力で断る
+_NO_NUL = r"^[^\x00]*$"
+# 画面が作る ID（ウィジェットの設定がラインを指すのに使う）
+LineKey = Annotated[str, Field(min_length=1, max_length=36, pattern=_NO_NUL)]
+ShortName = Annotated[str, Field(min_length=1, max_length=40, pattern=_NO_NUL)]
+# 時刻 "HH:MM"
+ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+# 秒数（基準の間隔など）。0 より大きく 1 日まで
+Seconds = Annotated[float, Field(gt=0, le=86400, allow_inf_nan=False)]
+
+
+class LineItem(CamelModel):
+    """号機の項目（測定値・運転信号・異常コード）。画面はまだ無い（形だけ先に決めておく）。"""
+
+    id: LineKey
+    kind: Literal["value", "run", "alarm"]
+    name: ShortName
+    sensor_id: UUID | None = None
+    # 異常コードの名前（例: "1=過負荷, 2=扉が開"）
+    codes: str = Field(default="", max_length=500, pattern=_NO_NUL)
+
+
+class LineStation(CamelModel):
+    """号機。個数のセンサーと間隔のセンサーは、どちらも無くてよい（計測なし）。"""
+
+    id: LineKey
+    name: ShortName
+    count_sensor_id: UUID | None = None
+    cycle_sensor_id: UUID | None = None
+    # 1 回の信号で数える個数
+    per_signal: int = Field(default=1, ge=1, le=10000)
+    # この号機だけの基準の間隔（空ならラインの値）
+    base_seconds: Seconds | None = None
+    items: list[LineItem] = Field(default_factory=list, max_length=MAX_ITEMS_PER_STATION)
+
+
+class LineStage(CamelModel):
+    id: LineKey
+    name: ShortName
+    stations: list[LineStation] = Field(min_length=1, max_length=MAX_STATIONS_PER_STAGE)
+
+
+class Line(CamelModel):
+    id: LineKey
+    name: ShortName
+    base_seconds: Seconds
+    tolerance_percent: int = Field(default=10, ge=1, le=50)
+    stop_seconds: int = Field(default=30, ge=5, le=86400)
+    # 通信なしとみなす秒数。0 は判定しない
+    offline_seconds: int = Field(default=30, ge=0, le=3600)
+    shift_target: int | None = Field(default=None, ge=1, le=10_000_000)
+    # 出口の工程（空なら、計測している最後の工程）
+    output_stage_id: LineKey | None = None
+    stages: list[LineStage] = Field(min_length=1, max_length=MAX_STAGES_PER_LINE)
+
+
+class BreakTime(CamelModel):
+    start: ClockTime
+    end: ClockTime
+
+
+class Shift(CamelModel):
+    """直（画面はまだ無い。形だけ先に決めておく）。終了が開始より前なら日をまたぐ。"""
+
+    name: str = Field(min_length=1, max_length=12, pattern=_NO_NUL)
+    start: ClockTime
+    end: ClockTime
+    breaks: list[BreakTime] = Field(default_factory=list, max_length=8)
+
+
+class LineDocument(CamelModel):
+    lines: list[Line] = Field(default_factory=list, max_length=MAX_LINES)
+    shifts: list[Shift] = Field(default_factory=list, max_length=MAX_SHIFTS)
+
+    @model_validator(mode="after")
+    def _unique_line_ids(self) -> "LineDocument":
+        ids = [line.id for line in self.lines]
+        if len(ids) != len(set(ids)):
+            raise ValueError("line ids must be unique")
+        return self
+
+    def sensor_ids(self) -> set[UUID]:
+        """定義が指しているセンサーの ID。"""
+        stations = [
+            station
+            for line in self.lines
+            for stage in line.stages
+            for station in stage.stations
+        ]
+        ids = {s.count_sensor_id for s in stations} | {s.cycle_sensor_id for s in stations}
+        ids |= {item.sensor_id for s in stations for item in s.items}
+        return {sensor_id for sensor_id in ids if sensor_id is not None}
+
+
+class LineConfigRead(CamelModel):
+    definition: LineDocument
+    # 0 はまだ保存していない
+    revision: int
+
+
+class LineConfigUpdate(CamelModel):
+    """保存の入力。revision は、編集を始めたときに読んだ値。"""
+
+    definition: LineDocument
+    # 上限は、DB の整数（32 ビット）に収まる値（保存すると 1 増える）
+    revision: int = Field(ge=0, le=2_000_000_000)
