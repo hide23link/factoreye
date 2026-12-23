@@ -19,11 +19,18 @@ export function widgetsInReadingOrder(widgets: readonly Widget[]): Widget[] {
 export function narrowHeightPx(widget: Widget): number {
   if (widget.type === "TapeGauge") return 168;
   if (widget.type === "DeviceTree") return 200;
+  // ラインモニター: 中身が縦に長い。低いと部品の中を何度もスクロールすることになる（幅 390px で、中身は約 1,400px）
+  if (widget.type === "LineMonitor") return 1460;
   // 状態の帯: スマホでは 1 行が「名前・帯・稼働率」の 3 段で約 68px。ほかに目盛り・凡例・注記など約 140px（実機で、4 行 = 約 393px を測った）
   if (widget.type === "StateTimeline") return 140 + 68 * Math.max(1, graphSensorIds(widget).length);
   return NARROW_DEFAULT_HEIGHT;
 }
 
+
+/** 縦 1 列で実際に使う高さ。ラインモニターは中身の行数で高さが変わるので、固定せず中身に合わせる（部品の中でスクロールさせない） */
+export function narrowStyleHeight(widget: Widget): number | "auto" {
+  return widget.type === "LineMonitor" ? "auto" : narrowHeightPx(widget);
+}
 
 /** スマホの縦 1 列の、1 つのまとまり。pair が true のときは、2 列に並べる（計器が続くとき） */
 export interface NarrowGroup {

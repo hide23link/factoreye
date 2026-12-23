@@ -14,19 +14,34 @@ interface Props {
   /** 上流の地点の名前（地点が 1 つなら null） */
   upstream: string | null;
   downstream: string;
+  /** 上流の地点が通信なしか */
+  upstreamLost: boolean;
+  /** 上流の地点の通過が止まっているか */
+  upstreamStopped: boolean;
   /** コンベアに流す部品の元（上流の通過の受信） */
   passes: Point[];
   now: number;
 }
 
-export function LineDiagram({ state, upstream, downstream, passes, now }: Props) {
-  const halted = state === "stop" || state === "none";
+const OFFLINE = ["通信なし", "#64748b"];
+
+export function LineDiagram({ state, upstream, upstreamLost, upstreamStopped, downstream, passes, now }: Props) {
+  const halted = state === "stop" || state === "none" || state === "offline";
   const late = state === "slow" || state === "verySlow";
-  const [word, fill] = state === "none" ? ["受信なし", "#64748b"] : halted ? ["停止", "#c01d3b"] : late ? ["遅れ", "#b45309"] : ["運転中", "#0c7a39"];
-  const lamp = halted ? 0 : late ? 1 : 2;
+  const [word, fill] = state === "offline" ? OFFLINE : state === "none" ? ["受信なし", "#64748b"] : halted ? ["停止", "#c01d3b"] : late ? ["遅れ", "#b45309"] : ["運転中", "#0c7a39"];
+  // 通信なしは、どの灯も点けない
+  const lamp = state === "offline" ? -1 : halted ? 0 : late ? 1 : 2;
+  // 上流は別に決める（下流だけが止まった・通信なしのときに、上流まで同じ表示にしない）
+  const [upstreamWord, upstreamFill, upstreamLamp] = upstreamLost
+    ? [...OFFLINE, -1]
+    : upstreamStopped
+      ? ["停止", "#c01d3b", 0]
+      : halted
+        ? ["運転中", "#0c7a39", 2]
+        : [word, fill, lamp];
   return (
     <svg viewBox="0 0 1400 215" className="block w-full" role="img" aria-label={`ライン全体図（${word}）`}>
-      <Machine x={70} width={280} lamp={lamp} />
+      <Machine x={70} width={280} lamp={upstream === null ? lamp : (upstreamLamp as number)} />
       <Machine x={1010} width={240} lamp={lamp} />
       {[14, 952].map((x) => (
         <path key={x} d={`M${x} 120h28v-11l20 19-20 19v-11h-28z`} fill="#1668d6" />
@@ -45,14 +60,14 @@ export function LineDiagram({ state, upstream, downstream, passes, now }: Props)
               <ellipse cx={26} cy={114} rx={17} ry={4} fill="#c3d0e2" stroke="#475a78" />
             </g>
           ))}
-      {upstream !== null && <Tag x={362} y={62} name={upstream} word={word} fill={fill} />}
+      {upstream !== null && <Tag x={362} y={62} name={upstream} word={upstreamWord as string} fill={upstreamFill as string} />}
       <Tag x={580} y={34} name="搬送コンベア" word={word} fill={fill} />
       <Tag x={1262} y={92} name={downstream} word={word} fill={fill} />
     </svg>
   );
 }
 
-/** 機械の箱と、上の 3 色灯（lamp = 点ける灯。0 赤、1 黄、2 緑） */
+/** 機械の箱と、上の 3 色灯（lamp = 点ける灯。0 赤、1 黄、2 緑、-1 なし） */
 function Machine({ x, width, lamp }: { x: number; width: number; lamp: number }) {
   return (
     <g>
