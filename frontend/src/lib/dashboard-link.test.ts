@@ -27,7 +27,7 @@ describe("listWidgets", () => {
   });
 
   it.each<WidgetType>([
-    "FloorPlan", "DeviceTree", "TrendStack", "StateTimeline", "TargetStrip", "ProductionPlan",
+    "FloorPlan", "DeviceTree", "StateTimeline", "TargetStrip", "ProductionPlan",
     "SensorGraph", "MultiSensorComparison", "StatValue", "Gauge", "TapeGauge", "ProductionStatus", "AlarmAlert",
   ])("%s も一覧に出す（除外する種類は無い）", (type) => {
     expect(listWidgets([widget("x", type, 1, 1)]).map((w) => w.id)).toEqual(["x"]);
@@ -37,7 +37,7 @@ describe("listWidgets", () => {
 describe("小さい部品", () => {
   it("数値・メーター・計器・稼働ステータスは小さい部品（縦向きで 2 列）。グラフ・警報・ほかは違う", () => {
     expect((["StatValue", "Gauge", "TapeGauge", "ProductionStatus"] as const).every((type) => isSmallListWidget({ type }))).toBe(true);
-    for (const type of ["SensorGraph", "AlarmAlert", "TrendStack", "FloorPlan"] as const) expect(isSmallListWidget({ type })).toBe(false);
+    for (const type of ["SensorGraph", "AlarmAlert", "FloorPlan"] as const) expect(isSmallListWidget({ type })).toBe(false);
   });
 });
 
@@ -61,9 +61,6 @@ describe("カードの高さ", () => {
     expect(listHeightCss(strip(["a"]), "half", "--hdr", false)).toBe("177px");
   });
 
-  it("計器グラフは、行の数に合う高さとグラフの高さの大きいほう", () => {
-    expect(listHeightCss(widget("t", "TrendStack", 1, 1), "half", "--hdr", false)).toMatch(/^max\(\d+px, max\(240px,/);
-  });
 });
 
 describe("valueTiles（今の値のタイル）", () => {
@@ -89,9 +86,9 @@ describe("valueTiles（今の値のタイル）", () => {
     expect(tiles.map((t) => [t.sensorId, t.name])).toEqual([["b", "作業室 湿度"]]);
   });
 
-  it("計器（TapeGauge）・計器グラフ（TrendStack）が今の値を出しているセンサーも、タイルにしない。全部そうなら 0 個（タイル欄を出さない）", () => {
+  it("計器（TapeGauge）が今の値を出しているセンサーも、タイルにしない。全部そうなら 0 個（タイル欄を出さない）", () => {
     const tape = { ...widget("t", "TapeGauge", 1, 1), sensorId: "a" };
-    const trend = { ...widget("r", "TrendStack", 2, 1), config: { sensorIds: ["b", "c"] } };
+    const trend = { ...widget("r", "TapeGauge", 2, 1), config: { sensorIds: ["b", "c"] } };
     expect(valueTiles([tape, trend, graph("g", ["a", "b", "c"], 5)], sensors)).toEqual([]);
     // 一部だけなら、残りのセンサーだけ
     expect(valueTiles([tape, graph("g", ["a", "b"], 5)], sensors).map((t) => t.sensorId)).toEqual(["b"]);

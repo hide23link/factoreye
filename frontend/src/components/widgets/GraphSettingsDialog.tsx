@@ -11,9 +11,12 @@
  * - ウィジェットの枠（グリッド）の中から呼ばれても画面全体に出るよう、document.body へ portal する。キーボードは ConfirmDialog と同じ
  *   （開いたら最初の入力にフォーカス、Esc でキャンセル、Tab は中で循環、閉じたら元の場所へフォーカスを戻す）
  *
+ * - 上部に、操作（全画面・表・CSV・リンク。actions）を並べる。onSave が無い（壁掛けの画面表示）ときは、操作だけを出す
+ *
  * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget（見出し帯の ⚙ から）。
  * 【引数（props）】widget = このウィジェット、sensors = センサー一覧（名前・単位）、
- * onSave = 保存する設定の差分を受ける（保存できたら成功。失敗したら例外にする）、onClose = 閉じる。
+ * onSave = 保存する設定の差分を受ける（保存できたら成功。失敗したら例外にする。無ければ設定の項目を出さない）、
+ * actions = 上部に出す操作、onClose = 閉じる。
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -131,11 +134,13 @@ export function GraphSettingsDialog({
   widget,
   sensors,
   onSave,
+  actions,
   onClose,
 }: {
   widget: Widget;
   sensors: ReadonlyArray<Pick<Sensor, "id" | "name" | "unit">> | undefined;
-  onSave: (patch: Partial<WidgetConfig>) => Promise<unknown> | void;
+  onSave?: (patch: Partial<WidgetConfig>) => Promise<unknown> | void;
+  actions?: ReactNode;
   onClose: () => void;
 }) {
   const uid = useId();
@@ -144,6 +149,7 @@ export function GraphSettingsDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropPressedRef = useRef(false);
   const firstFieldRef = useRef<HTMLInputElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const sensorList = useMemo(() => sensors ?? [], [sensors]);
   const base = useMemo(() => makeDraft(widget, sensorList), [widget, sensorList]);
   const sensorNames = useMemo(() => Object.fromEntries(sensorList.map((s) => [s.id, s.name])), [sensorList]);
@@ -164,7 +170,7 @@ export function GraphSettingsDialog({
   // 開いたら最初の入力へフォーカスし、閉じたら元の場所へ戻す
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    firstFieldRef.current?.focus();
+    (firstFieldRef.current ?? closeButtonRef.current)?.focus();
     return () => previous?.focus?.();
   }, []);
 
@@ -193,7 +199,7 @@ export function GraphSettingsDialog({
   };
 
   const save = async () => {
-    if (problem || saving) return;
+    if (!onSave || problem || saving) return;
     if (Object.keys(patch).length === 0) {
       onClose();
       return;
@@ -229,19 +235,24 @@ export function GraphSettingsDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        // 見出しなどを押してもフォーカスがダイアログの中に残るようにする（Esc が、後ろの全画面まで閉じないように）
+        tabIndex={-1}
         onKeyDown={handleKeyDown}
         className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
       >
         <div className="flex items-center border-b border-gray-200 bg-gray-50 px-4 py-3">
           <h2 id={titleId} className="flex-1 text-[17px] font-bold text-gray-900">
-            チャート設定
+            {onSave ? "チャート設定" : "グラフの操作"}
           </h2>
-          <button type="button" onClick={onClose} aria-label="閉じる（変更を捨てる）" className="h-9 w-9 rounded text-xl text-gray-600 hover:bg-gray-200">
+          <button ref={closeButtonRef} type="button" onClick={onClose} aria-label={onSave ? "閉じる（変更を捨てる）" : "閉じる"} className="h-9 w-9 rounded text-xl text-gray-600 hover:bg-gray-200">
             ×
           </button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {actions}
+          {onSave && (
+          <>
           <Group title="基本">
             <Row label="グラフ名" htmlFor={id("name")} help="見出し帯に出る名前です。空欄ならセンサーの名前を出します。">
               <input ref={firstFieldRef} id={id("name")} type="text" maxLength={40} value={draft.title} onChange={(e) => set("title", e.target.value)} className={`${INPUT} w-full`} />
@@ -490,8 +501,11 @@ export function GraphSettingsDialog({
               </Row>
             )}
           </Group>
+          </>
+          )}
         </div>
 
+        {onSave && (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 bg-white px-4 py-3">
           {(problem || saveError) && (
             <p role="alert" className="mr-auto text-sm text-red-600">
@@ -510,6 +524,7 @@ export function GraphSettingsDialog({
             設定を変更
           </button>
         </div>
+        )}
       </div>
     </div>,
     document.body,

@@ -144,19 +144,6 @@ export const useTimeRangeStore = create<TimeRangeState>()((set) => ({
   pushRange: (range) => applyRange(set, range, "push"),
 }));
 
-// ホイールを続けて回したときは、履歴を 1 つにまとめる（1 目盛りごとに積むと、「戻る」を何回も押すことになるため）
-const WHEEL_MERGE_MS = 800;
-let lastWheelAt = 0;
-
-/** Ctrl（⌘）＋ホイールでの拡大・縮小。回し始めだけ履歴を積み、続けて回している間は書き換える */
-export function setRangeByWheel(range: TimeRange) {
-  const now = Date.now();
-  const store = useTimeRangeStore.getState();
-  if (now - lastWheelAt > WHEEL_MERGE_MS) store.pushRange(range);
-  else store.setRange(range);
-  lastWheelAt = now;
-}
-
 /** URL の範囲を読む（無ければ、この端末で最後に見ていた直近の範囲、それも無ければ既定） */
 function rangeInUrl(): TimeRange {
   return fromSearchParams(window.location.search) ?? readStoredRange() ?? DEFAULT_RANGE;

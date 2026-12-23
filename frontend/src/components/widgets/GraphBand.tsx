@@ -1,23 +1,24 @@
 /**
  * ふつうのグラフ・複数のグラフの見出し帯（モック: Artifact「グラフ表示の新しい案」、2026-12-22 承認）。
- * 左にグラフ名、右に「◀ ［期間のプルダウン］ ▶ ⚙ ⤢」。
+ * 左にグラフ名、右に「◀ ［期間のプルダウン］ ▶ ⚙」。
  *
  * - 期間のプルダウン: 全体に合わせる・10分・1時間・3時間・6時間・12時間・24時間・2日・7日。ドラッグで指定した期間は「指定（2時間25分）」と出る
  * - ◀ ▶: 表示している期間の長さだけ過去・未来へ送る。いちばん新しい所では ▶ は押せない（そこは今に追従）
- * - ⚙: 設定のダイアログを開く（onOpenSettings がある、編集できるときだけ出す）
- * - ⤢: 全画面（枠が渡したときだけ出す。WidgetFrameContext）
+ * - ⚙: 設定のダイアログを開く（onOpenSettings があるときだけ出す。全画面・表・CSV・リンクも、この中）
  * 編集モード（locked）では、帯の場所だけ残して中身を隠す（枠の大きさ・中身の位置を、閲覧と編集で変えないため。タイトルの書き換えは枠が上に重ねる）。
  *
- * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget（リンクの画面・計器グラフには出さない）。
+ * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget（リンクの画面には出さない）。
  * 【引数】title = グラフ名、control = useGraphPeriod の戻り値、rangeFrom / rangeTo = いま表示している範囲（ミリ秒）。
  */
+import { useEffect, useRef } from "react";
+
 import { PERIOD_OPTIONS, describeDuration } from "../../lib/graph-period";
 import type { GraphPeriodControl } from "../../hooks/useGraphPeriod";
 import { formatRangeJst } from "../../lib/time";
 import { useWidgetFrame } from "./WidgetFrameContext";
 
 const BUTTON =
-  "inline-flex h-10 min-w-10 items-center justify-center rounded-md border px-2 text-sm hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-35";
+  "inline-flex h-8 min-w-9 items-center justify-center rounded-md border px-2 leading-none hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-35";
 
 export function GraphBand({
   title,
@@ -34,21 +35,26 @@ export function GraphBand({
   onOpenSettings?: () => void;
   locked?: boolean;
 }) {
-  const { onFullscreen } = useWidgetFrame();
+  const { takeSettingsFocus } = useWidgetFrame();
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (takeSettingsFocus?.()) settingsButton.current?.focus();
+    // 帯が出たときに 1 回だけ確かめる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const style = { borderColor: "var(--fe-line)", background: "var(--fe-panel)", color: "var(--fe-ink)" };
   const custom = control.choice === "custom";
   return (
     <div className={locked ? "invisible" : undefined} aria-hidden={locked || undefined}>
       <div
-        // 右上の ⋮ メニュー（枠が重ねる）に隠れないよう、右に空きを作る
-        className="mb-1 flex flex-nowrap items-center gap-2 rounded-t-md border-b px-2.5 py-1.5 pr-8"
+        className="mb-1 flex flex-nowrap items-center gap-2 rounded-t-md border-b px-2.5 py-0.5"
         style={{ borderColor: "var(--fe-line)", background: "var(--fe-band)", color: "var(--fe-ink)" }}
       >
         <span className="min-w-0 flex-1 truncate text-[15px] font-bold" title={title}>
           {title}
         </span>
         <span className="inline-flex shrink-0 items-center gap-1">
-          <button type="button" className={BUTTON} style={style} aria-label="前の期間へ送る"
+          <button type="button" className={`${BUTTON} text-xl`} style={style} aria-label="前の期間へ送る"
             title={control.atEarliest ? "これより前のデータはありません" : "いまの期間の長さだけ、過去へ送る"}
             disabled={control.atEarliest}
             onClick={() => control.shift(-1)}>
@@ -58,7 +64,7 @@ export function GraphBand({
             aria-label="表示する期間"
             value={control.choice}
             onChange={(event) => control.choose(event.target.value)}
-            className="h-10 rounded-md border px-2 text-sm"
+            className="h-8 rounded-md border px-2 text-sm"
             style={style}
           >
             <option value="global">全体に合わせる</option>
@@ -71,7 +77,7 @@ export function GraphBand({
           </select>
           <button
             type="button"
-            className={BUTTON}
+            className={`${BUTTON} text-xl`}
             style={style}
             aria-label="次の期間へ送る"
             title={control.atLatest ? "いちばん新しい期間です" : "いまの期間の長さだけ、未来へ送る"}
@@ -81,13 +87,8 @@ export function GraphBand({
             ▶
           </button>
           {onOpenSettings && (
-            <button type="button" className={BUTTON} style={style} aria-label="設定" title="このグラフの設定" onClick={onOpenSettings}>
+            <button ref={settingsButton} type="button" className={`${BUTTON} text-2xl`} style={style} aria-label="設定" title="このグラフの設定" onClick={onOpenSettings}>
               ⚙︎
-            </button>
-          )}
-          {onFullscreen && (
-            <button type="button" className={BUTTON} style={style} aria-label="全画面で見る" title="全画面で見る" onClick={onFullscreen}>
-              ⤢
             </button>
           )}
         </span>

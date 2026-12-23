@@ -204,8 +204,6 @@ export type WidgetType =
   | "ProductionPlan"
   // 達成ストリップ（一定の間隔ごとに、目標を満たしたかを緑・赤の帯で見せる。受信の確認と、生産の目標に使う）
   | "TargetStrip"
-  // 計器グラフ（1 センサー 1 行で縦に並べ、目盛りの数字・しきい値・最高・最低・今の値をきちんと読むグラフ）
-  | "TrendStack"
   // 状態の帯（1 センサー 1 行で、稼働・警報・停止・受信なしを色の帯で並べる）
   | "StateTimeline"
   // 計器（帯の目盛りと、今の値の印・しきい値）
@@ -286,9 +284,6 @@ export interface WidgetConfig {
   seriesNames?: Record<string, string>;
   // グラフ用: 非表示にしたセンサーの ID（設定ダイアログの「表示」を外したもの）。グラフ・凡例・今の値の札から外す。全部は隠せない（1 つは残す）
   hiddenSensorIds?: string[];
-  // 計器グラフ用: 行（センサー）ごとの縦軸の最小・最大。キーはセンサー ID。値を入れた行は、その範囲で描き、データがはみ出したら広げる（soft）。
-  // 入れていない行・片方だけ空の側は自動
-  rowAxisRanges?: Record<string, { min?: number; max?: number }>;
   // グラフ用（センサー2つ以上の面・棒）: 積み上げ。未指定は積み上げない
   stack?: "none" | "normal" | "percent";
   // しきい値の表示（線・色の帯・両方・なし）。未指定なら showThresholds に従う（true は「線」）

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { sendReading } from "./helpers";
 
 // セットアップガイドを実際にブラウザで最初から最後まで通し、センサー登録→データ受信→
-// 計器盤（計器と計器グラフ）の自動作成→グラフ表示までが壊れていないことを確認する。
+// 計器盤（計器とグラフ）の自動作成→グラフ表示までが壊れていないことを確認する。
 test("セットアップウィザードでセンサー登録からダッシュボード表示まで完了する", async ({
   page,
   request,
@@ -34,6 +34,6 @@ test("セットアップウィザードでセンサー登録からダッシュ�
   await page.getByRole("button", { name: "ダッシュボードを見る" }).click();
   // 同じ名前が、左のメニュー（スマホでは隠れる）・上のタブ・見出しに出るので、見えているものだけを数える
   await expect(page.getByText("はじめてのダッシュボード").locator("visible=true").first()).toBeVisible();
-  // 計器グラフ（TrendStack）が、センサーの推移を描画していること
-  await expect(page.getByRole("img", { name: /の推移/ })).toBeVisible();
+  // グラフが描画されていること
+  await expect(page.locator(".recharts-surface").first()).toBeVisible();
 });

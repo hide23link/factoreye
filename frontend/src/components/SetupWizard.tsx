@@ -1,7 +1,7 @@
 /**
  * セットアップガイド（約 5 分で、最初のグラフを出すまでの画面）。縦に 4 つの段階が並ぶ:
  * 1. センサーを登録する 2. テストデータを送る（機器の代わりに、コードを実行する）
- * 3. 計器盤を作る（届いた値を、計器と計器グラフにする） 4. 完了（本物の機器をつなぐ方法へ）
+ * 3. 計器盤を作る（届いた値を、計器とグラフにする） 4. 完了（本物の機器をつなぐ方法へ）
  * 2 は 3 秒ごとに受信を確かめ、値が届くと自動で 3 へ進む。
  * 途中でやめても、進み具合（段階・登録したセンサー）をこの端末に覚えておき、次に開いたとき続きから再開する。
  *
@@ -129,7 +129,7 @@ export function SetupWizard() {
     onError: (e: Error) => setErrorMessage(describeError(e)),
   });
 
-  // 段階 3: ダッシュボードを作り、そこへ、計器と計器グラフ（届いたセンサーの値）を置く
+  // 段階 3: ダッシュボードを作り、そこへ、計器とグラフ（届いたセンサーの値）を置く
   const createDashboardMutation = useMutation({
     mutationFn: async () => {
       if (!sensor) throw new Error("センサーが未登録です");
@@ -144,13 +144,14 @@ export function SetupWizard() {
         config: { decimals: 1 },
       });
       await addWidget(dashboard.id, {
-        type: "TrendStack",
+        type: "SensorGraph",
         sensorId: sensor.id,
         gridColumn: 1,
         gridRow: 5,
         gridWidth: 12,
-        gridHeight: 10,
-        config: { sensorIds: [sensor.id] },
+        gridHeight: 8,
+        // しきい値を後で設定したときに、線が出るようにしておく
+        config: { sensorIds: [sensor.id], thresholdMode: "line" },
       });
       return dashboard.id;
     },
@@ -260,7 +261,7 @@ export function SetupWizard() {
         <StepRow number={3} state={rowState(3, step)}>
           {step === 3 ? (
             <>
-              <StepTitle state="current" title="計器盤を作る" detail="届いた値を、目盛り付きのグラフにします。計器と計器グラフのダッシュボードを自動で作ります。" />
+              <StepTitle state="current" title="計器盤を作る" detail="届いた値を、目盛り付きのグラフにします。計器とグラフのダッシュボードを自動で作ります。" />
               {latest && sensor && (
                 <p className="mt-2 text-sm text-gray-500">
                   届いた値&emsp;<b className="font-num text-gray-900">{latest.value}</b> {sensor.unit}

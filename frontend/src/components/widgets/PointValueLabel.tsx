@@ -9,7 +9,7 @@
  *
  * 【誰が使うか】SensorGraphWidget・MultiSensorComparisonWidget（リンクの画面でも使う）。
  * 【引数】tracker = マウス位置、series = 線ごとの点（plotted = 線が描かれる高さの値、shown = 札に出す値）、
- * spanMs = 表示範囲の長さ（時刻を秒まで出すか決める）、notes = 時刻の下に添える文（警報の帯・昨日との差など）、
+ * spanMs = 表示範囲の長さ（時刻を秒まで出すか決める）、
  * bar = true（棒グラフ）なら、棒のどこに重ねても出す。
  */
 import { useSyncExternalStore } from "react";
@@ -44,13 +44,11 @@ export function PointValueLabel({
   tracker,
   series,
   spanMs,
-  notes,
   bar = false,
 }: {
   tracker: PointerTracker;
   series: ReadonlyArray<PointSeries>;
   spanMs: number;
-  notes?: (time: number) => string[];
   bar?: boolean;
 }) {
   const mouse = useSyncExternalStore(tracker.subscribe, tracker.getPosition);
@@ -92,7 +90,6 @@ export function PointValueLabel({
     ...(series.length > 1 ? [item.name] : []),
     formatTooltipValue(point.shown, item.unit),
     formatCursorTime(point.time, spanMs),
-    ...(notes?.(point.time) ?? []),
   ];
   const width = Math.max(...rows.map((row) => estimateTextWidth(row, FONT_PX))) + PADDING * 2;
   const height = rows.length * LINE_HEIGHT + PADDING;

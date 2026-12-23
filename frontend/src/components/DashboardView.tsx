@@ -21,7 +21,7 @@ import "react-resizable/css/styles.css";
 
 import { useDashboard, useDashboards } from "../hooks/queries";
 import { useWidgetActions } from "../hooks/useWidgetActions";
-import { GRID_MARGIN, GRID_ROW_HEIGHT, minGridRows } from "../lib/grid-placement";
+import { GRID_MARGIN, GRID_ROW_HEIGHT } from "../lib/grid-placement";
 import { choosePanelSlot, NARROW_VIEWPORT, type PanelSlot, type ViewRect } from "../lib/panel-placement";
 import { clampWindowSize, isWindowPositionInside, MIN_WINDOW_HEIGHT, WINDOW_WIDTH } from "../lib/window-position";
 import { lazyNamed } from "../lib/lazyWithRetry";
@@ -61,7 +61,6 @@ const BOTTOM_NAV_HEIGHT = 56;
 
 /**
  * ウィジェットを、格子のレイアウト項目に変換する（列・行は 0 始まりに直す）。最小サイズは 1 列・2 行。
- * 計器グラフは、センサーの数に必要な高さに満たないとき、その高さまで広げて出す（枠の中でスクロールしなくても全行が見えるように）。
  */
 function toLayoutItem(widget: Widget) {
   return {
@@ -69,7 +68,7 @@ function toLayoutItem(widget: Widget) {
     x: widget.gridColumn - 1,
     y: widget.gridRow - 1,
     w: widget.gridWidth,
-    h: Math.max(widget.gridHeight, minGridRows(widget)),
+    h: widget.gridHeight,
     minW: 1,
     minH: 2,
   };

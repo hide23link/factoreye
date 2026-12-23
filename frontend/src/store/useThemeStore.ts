@@ -3,7 +3,7 @@
  * 画面表示モード（壁掛けモニター）の間は kioskLock で常に暗くする（mode・saved は変えない。抜けたら選んだ明るさに戻る）。
  * 「端末に合わせる」を選んでいる間は、端末の設定が変わったときに色の組を追いかける（App が startThemeWatch を呼ぶ）。
  *
- * 【誰が使うか】App.tsx（起動時に startThemeWatch と、全員の初期値の反映）、DisplaySettingsPanel（選ぶ）、計器グラフなど（今の色の組を知りたいとき）。
+ * 【誰が使うか】App.tsx（起動時に startThemeWatch と、全員の初期値の反映）、DisplaySettingsPanel（選ぶ）、計器など（今の色の組を知りたいとき）。
  */
 import { create } from "zustand";
 

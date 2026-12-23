@@ -2,7 +2,8 @@
  * ダッシュボードに置かれた1つのウィジェットの枠。
  * 種類に応じた中身（WidgetBody）を選んで出す。
  *
- * グラフ系（センサーグラフ・計器グラフ・複数センサー比較）には、右上に「⋮ メニュー」（全画面・表・CSV・リンク）を出す（WidgetMenu）。
+ * グラフ系（センサーグラフ・複数センサー比較）には、見出し帯の ⚙ の中に出す操作（全画面・表・CSV・リンク。GraphActions）を渡し、
+ * 全画面の表示と、グラフの下の表を持つ。
  * 編集モードのときだけ、右上に（つかむ目印・設定・複製・削除）を重ねる。クリックで選択され、「設定」ボタンを押すと設定パネルに設定が出る。
  * 編集の前後で、枠の大きさ・中身の位置が変わらないようにする（見出しの帯などを足さない）。
  * 編集中は、中身へのマウス操作（グラフのドラッグ選択など）を止める。クリックを「選択」に使い、移動と競合させないため。
@@ -13,15 +14,18 @@
 import { Suspense, useCallback, useRef, useState } from "react";
 
 import { useWidgetActions } from "../hooks/useWidgetActions";
+import { takeSnapshot, type WidgetSnapshot } from "../hooks/useWidgetSeries";
 import { lazyNamed } from "../lib/lazyWithRetry";
 import { widgetLabel } from "../lib/widget-catalog";
 import { useEditorStore } from "../store/useEditorStore";
+import { useTimeRangeStore } from "../store/useTimeRangeStore";
 import { useUiStore } from "../store/useUiStore";
-import type { DashboardDetail, Widget } from "../types";
+import type { DashboardDetail, Widget, WidgetConfig } from "../types";
 import { ChunkErrorBoundary } from "./ChunkErrorBoundary";
 import { WidgetFullscreen } from "./WidgetFullscreen";
-import { WidgetFrameContext } from "./widgets/WidgetFrameContext";
-import { WidgetTools } from "./WidgetTools";
+import { WidgetFrameContext, type WidgetFrame } from "./widgets/WidgetFrameContext";
+import { GraphActions } from "./GraphActions";
+import { WidgetDataTable } from "./WidgetDataTable";
 import { AlarmAlertWidget } from "./widgets/AlarmAlertWidget";
 import { ProductionStatusWidget } from "./widgets/ProductionStatusWidget";
 
@@ -39,7 +43,6 @@ const FloorPlanWidget = lazyNamed(() => import("./widgets/FloorPlanWidget"), "Fl
 const DeviceTreeWidget = lazyNamed(() => import("./widgets/DeviceTreeWidget"), "DeviceTreeWidget");
 const TapeGaugeWidget = lazyNamed(() => import("./widgets/TapeGaugeWidget"), "TapeGaugeWidget");
 const StateTimelineWidget = lazyNamed(() => import("./widgets/StateTimelineWidget"), "StateTimelineWidget");
-const TrendStackWidget = lazyNamed(() => import("./widgets/TrendStackWidget"), "TrendStackWidget");
 
 /** ウィジェットの種類（type）に応じて、中身の部品を切り替える。未知の種類は注意文を出す。 */
 function WidgetBody({ widget }: { widget: Widget }) {
@@ -60,8 +63,6 @@ function WidgetBody({ widget }: { widget: Widget }) {
       return <ProductionPlanWidget widget={widget} />;
     case "TargetStrip":
       return <TargetStripWidget widget={widget} />;
-    case "TrendStack":
-      return <TrendStackWidget widget={widget} />;
     case "StateTimeline":
       return <StateTimelineWidget widget={widget} />;
     case "TapeGauge":
@@ -75,11 +76,8 @@ function WidgetBody({ widget }: { widget: Widget }) {
   }
 }
 
-/** ⋮ メニュー（全画面・表・CSV・リンク）を出すウィジェットの種類 */
-const MENU_TYPES: ReadonlySet<string> = new Set(["SensorGraph", "TrendStack", "MultiSensorComparison"]);
-
-/** 見出し帯（グラフ名・◀ 期間 ▶ ⚙ ⤢）を、中身が自分で出すウィジェットの種類。枠は、タイトルの行を出さない */
-const BAND_TYPES: ReadonlySet<string> = new Set(["SensorGraph", "MultiSensorComparison"]);
+/** グラフ系。見出し帯（グラフ名・◀ 期間 ▶ ⚙）を中身が自分で出し（枠はタイトルの行を出さない）、全画面・表・CSV・リンクを持つ */
+const GRAPH_TYPES: ReadonlySet<string> = new Set(["SensorGraph", "MultiSensorComparison"]);
 
 /** ウィジェットの枠（種類の中身。編集モードでは見出しと操作つき）。 */
 export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: DashboardDetail }) {
@@ -98,25 +96,52 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   // 編集モードでタイトルを書き換えるときの入力中の文字（null は書き換えていないとき）
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const titleCancelled = useRef(false);
-  // タイトルの行を、枠の中身の上に置くか（タイトルがあるとき。編集中の入力の場所は、タイトルがないときは重ねて出す）
-  const hasBand = BAND_TYPES.has(widget.type);
-  const showsTitleLine = title !== "" && !hasBand;
+  // グラフ系は、タイトルを見出し帯に出す（タイトルの行は、それ以外の種類だけ）
+  const isGraph = GRAPH_TYPES.has(widget.type);
+  const showsTitleLine = title !== "" && !isGraph;
 
-  // ⋮ メニュー（グラフ系だけ。取得・メニューの処理は WidgetTools の中。ここでは、枠の形に関わる「表を開いているか」「全画面か」だけ持つ）
-  const hasMenu = MENU_TYPES.has(widget.type);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [tableShown, setTableShown] = useState(false);
+  // グラフの全画面と表（操作は ⚙ の中の GraphActions。ここでは、枠の形に関わる状態だけ持つ）
+  const [tableSnapshot, setTableSnapshot] = useState<WidgetSnapshot | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const closeFullscreen = useCallback(() => setFullscreen(false), []);
-  // 閉じたあとにフォーカスを戻す先（このカードの ⋮ のボタン）
-  const menuButton = useCallback(() => cardRef.current?.querySelector<HTMLElement>("[data-widget-menu-button]") ?? null, []);
+  // 全画面を閉じたら ⚙ にフォーカスを戻す。閉じたあとグラフは作り直されるので、見出し帯が出たときに受け取る
+  const settingsFocusPending = useRef(false);
+  const closeFullscreen = useCallback(() => {
+    settingsFocusPending.current = true;
+    setFullscreen(false);
+  }, []);
+  const takeSettingsFocus = () => {
+    const pending = settingsFocusPending.current;
+    settingsFocusPending.current = false;
+    return pending;
+  };
+  const toggleTable = () => setTableSnapshot((shown) => (shown ? null : takeSnapshot(widget, useTimeRangeStore.getState().range)));
   // 表を開いているときも、タイトルの行と同じく、枠を縦に並べる（グラフの下に表を置く）
-  const stacked = showsTitleLine || (hasMenu && tableShown);
+  const stacked = showsTitleLine || tableSnapshot !== null;
+  const patchConfig = kiosk ? undefined : (change: Partial<WidgetConfig>) => actions.patchConfig(widget, change);
+  const cardFrame: WidgetFrame = isGraph
+    ? {
+        onPatchConfig: patchConfig,
+        renderActions: (close) => (
+          <GraphActions
+            widget={widget}
+            dashboard={dashboard}
+            onClose={close}
+            onFullscreen={() => setFullscreen(true)}
+            table={{ shown: tableSnapshot !== null, toggle: toggleTable }}
+          />
+        ),
+        takeSettingsFocus,
+      }
+    : {};
+  // 全画面の中の ⚙ には、「全画面で見る」「表」を出さない
+  const fullscreenFrame: WidgetFrame = {
+    onPatchConfig: patchConfig,
+    renderActions: (close) => <GraphActions widget={widget} dashboard={dashboard} onClose={close} />,
+  };
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 編集中のカード選択。キーボードは下の onKeyDown（Enter/Space）で対応済み
     <div
-      ref={cardRef}
       data-widget-id={widget.id}
       role="group"
       aria-label={label}
@@ -141,9 +166,6 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
         editing ? "widget-drag-handle cursor-grab touch-none active:cursor-grabbing" : ""
       } ${editing && selected ? "border-blue-600 outline outline-2 outline-blue-600" : "border-gray-200"} ${
         stacked ? "flex flex-col" : ""
-      } ${
-        // 計器グラフの見出しの行（凡例など）が、右上の ⋮ に隠れないよう、右に空きを作る（タイトルがあるときは、タイトルの行が避けている）
-        hasMenu && widget.type === "TrendStack" && !showsTitleLine ? "[&_.trend-stack>div:first-child]:pr-7" : ""
       }`}
     >
       {titleDraft !== null ? (
@@ -169,7 +191,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
             }
           }}
           className={`widget-no-drag rounded border border-blue-400 bg-white px-1 text-sm font-semibold text-gray-800 ${
-            hasBand ? "absolute left-4 top-4 z-10 max-w-[50%]" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10"
+            isGraph ? "absolute left-4 top-5 z-10 max-w-[50%]" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10"
           }`}
         />
       ) : editing ? (
@@ -182,15 +204,15 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
             setTitleDraft(title);
           }}
           className={`widget-no-drag block cursor-text truncate rounded px-1 text-left text-sm font-semibold text-gray-800 hover:bg-blue-50 ${
-            hasBand ? "absolute left-4 top-4 z-10 max-w-[50%] bg-white/90" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10 max-w-[60%] bg-white/90"
+            isGraph ? "absolute left-4 top-5 z-10 max-w-[50%] bg-white/90" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10 max-w-[60%] bg-white/90"
           }`}
         >
           {title || <span className="font-normal text-gray-500">タイトルを入力</span>}
         </button>
       ) : (
         title &&
-        !hasBand && (
-          <p className={`mb-1 shrink-0 truncate text-sm font-semibold text-gray-800 ${hasMenu ? "pr-7" : ""}`} title={title}>
+        !isGraph && (
+          <p className="mb-1 shrink-0 truncate text-sm font-semibold text-gray-800" title={title}>
             {title}
           </p>
         )
@@ -202,35 +224,19 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
             {fullscreen ? (
               <p className="text-sm text-gray-500">全画面で表示中</p>
             ) : (
-              // 見出し帯の ⤢（全画面）と ⚙（設定の保存）が、この枠の機能を使えるようにする
-              <WidgetFrameContext.Provider
-                value={{
-                  onFullscreen: hasMenu ? () => setFullscreen(true) : undefined,
-                  onPatchConfig: kiosk ? undefined : (change) => actions.patchConfig(widget, change),
-                }}
-              >
+              <WidgetFrameContext.Provider value={cardFrame}>
                 <WidgetBody widget={widget} />
               </WidgetFrameContext.Provider>
             )}
           </Suspense>
         </ChunkErrorBoundary>
       </div>
-      {hasMenu && (
-        <WidgetTools
-          widget={widget}
-          dashboard={dashboard}
-          editing={editing}
-          tableShown={tableShown}
-          onTableShownChange={setTableShown}
-          onFullscreen={() => setFullscreen(true)}
-        />
-      )}
-      {hasMenu && fullscreen && (
-        <WidgetFullscreen label={title || label} onClose={closeFullscreen} returnFocus={menuButton}>
+      {tableSnapshot && <WidgetDataTable widget={widget} snapshot={tableSnapshot} onClose={() => setTableSnapshot(null)} />}
+      {isGraph && fullscreen && (
+        <WidgetFullscreen label={title || label} onClose={closeFullscreen}>
           <ChunkErrorBoundary>
             <Suspense fallback={<p className="text-sm text-gray-500">読み込み中...</p>}>
-              {/* 全画面の中でも ⚙（設定）を出す。⤢ は出さない（onFullscreen を渡さない） */}
-              <WidgetFrameContext.Provider value={{ onPatchConfig: kiosk ? undefined : (change) => actions.patchConfig(widget, change) }}>
+              <WidgetFrameContext.Provider value={fullscreenFrame}>
                 <WidgetBody widget={widget} />
               </WidgetFrameContext.Provider>
             </Suspense>

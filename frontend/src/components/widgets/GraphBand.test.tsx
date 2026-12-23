@@ -77,8 +77,8 @@ describe("GraphBand（見出し帯）", () => {
 
   it("ボタンとプルダウンは 40px、グラフ名は 15px。帯は折り返さない（モックと同じ）", () => {
     const { container } = renderBand(control(), { onOpenSettings: vi.fn() });
-    expect(screen.getByRole("button", { name: "設定" }).className).toMatch(/\bh-10\b.*\bmin-w-10\b.*\brounded-md\b/);
-    expect(screen.getByRole("combobox", { name: "表示する期間" }).className).toMatch(/\bh-10\b/);
+    expect(screen.getByRole("button", { name: "設定" }).className).toMatch(/\bh-8\b.*\bmin-w-9\b.*\brounded-md\b/);
+    expect(screen.getByRole("combobox", { name: "表示する期間" }).className).toMatch(/\bh-8\b/);
     expect(screen.getByText("atom01-temp").className).toContain("text-[15px]");
     expect(container.querySelector(".flex-nowrap")).not.toBeNull();
   });
@@ -93,18 +93,16 @@ describe("GraphBand（見出し帯）", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("⤢（全画面）は、枠が入口を渡したときだけ出る。押すと呼ばれる", () => {
-    const { unmount } = renderBand(control());
-    expect(screen.queryByRole("button", { name: "全画面で見る" })).not.toBeInTheDocument();
+  it("全画面を閉じた直後（枠が知らせたとき）だけ、⚙ にフォーカスする", () => {
+    const { unmount } = renderBand(control(), { onOpenSettings: vi.fn() });
+    expect(screen.getByRole("button", { name: "設定" })).not.toHaveFocus();
     unmount();
-    const onFullscreen = vi.fn();
     render(
-      <WidgetFrameContext.Provider value={{ onFullscreen }}>
-        <GraphBand title="t" control={control()} rangeFrom={NOW - HOUR} rangeTo={NOW} />
+      <WidgetFrameContext.Provider value={{ takeSettingsFocus: () => true }}>
+        <GraphBand title="t" control={control()} rangeFrom={NOW - HOUR} rangeTo={NOW} onOpenSettings={vi.fn()} />
       </WidgetFrameContext.Provider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "全画面で見る" }));
-    expect(onFullscreen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "設定" })).toHaveFocus();
   });
 
   it("編集モード（locked）では、場所は残して中身を隠す（見えず、操作できない）", () => {

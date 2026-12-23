@@ -402,10 +402,10 @@ describe("DashboardLinkView の今の値タイル", () => {
     expect(within(group).queryByRole("button", { name: "センサー0 へ移る" })).not.toBeInTheDocument();
   });
 
-  it("今の値を出す部品（計器・計器グラフ）しか無いダッシュボード（はじめてのダッシュボード）では、タイル欄ごと出さない", async () => {
+  it("今の値を出す部品（計器）しか無いダッシュボード（はじめてのダッシュボード）では、タイル欄ごと出さない", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue(many);
     const tape = makeWidget("計器", { type: "TapeGauge", sensorId: "m0", gridRow: 1 });
-    const trend = makeWidget("計器グラフ", { type: "TrendStack", sensorId: "m1", gridRow: 5, config: { sensorIds: ["m1", "m2"] } });
+    const trend = makeWidget("計器2", { type: "TapeGauge", sensorId: "m1", gridRow: 5 });
     renderWithQueryClient(<DashboardLinkView dashboard={{ ...bigDashboard, widgets: [tape, trend] }} rangeMinutes={30} />);
     await screen.findAllByRole("region");
     expect(screen.queryByRole("group", { name: "今の値" })).not.toBeInTheDocument();

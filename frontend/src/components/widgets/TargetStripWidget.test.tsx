@@ -226,7 +226,7 @@ describe("TargetStripWidget", () => {
   };
   const mouseLeft = { pointerType: "mouse", button: 0, buttons: 1 };
 
-  describe("帯のドラッグで期間を決める（計器グラフと同じ。ダッシュボード全体の期間になる）", () => {
+  describe("帯のドラッグで期間を決める（ダッシュボード全体の期間になる）", () => {
     const setup = async (config: Widget["config"] = {}) => {
       vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [bucket(0, 1)] });
       renderWithQueryClient(<TargetStripWidget widget={widget(config)} />);

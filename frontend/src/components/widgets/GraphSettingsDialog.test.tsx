@@ -204,3 +204,19 @@ describe("GraphSettingsDialog（⚙ のチャート設定）", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("GraphSettingsDialog の上部の操作", () => {
+  it("操作（actions）は、設定の項目より上に出す", () => {
+    render(<GraphSettingsDialog widget={widget()} sensors={SENSORS} onSave={vi.fn()} actions={<button>操作の例</button>} onClose={vi.fn()} />);
+    const action = screen.getByRole("button", { name: "操作の例" });
+    expect(action.compareDocumentPosition(screen.getByLabelText("グラフ名")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("保存の入口が無い（壁掛けの画面表示）ときは、操作だけを出し、閉じるボタンにフォーカスする", () => {
+    render(<GraphSettingsDialog widget={widget()} sensors={SENSORS} actions={<button>操作の例</button>} onClose={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "グラフの操作" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("グラフ名")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "設定を変更" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "閉じる" })).toHaveFocus();
+  });
+});

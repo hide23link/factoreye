@@ -11,13 +11,11 @@ import { queryClient } from "../queryClient";
 import type { MeResponse, Widget } from "../types";
 import { useCursorTimeStore } from "./useCursorTimeStore";
 import { useEditorStore } from "./useEditorStore";
-import { useGraphViewStore } from "./useGraphViewStore";
 import { useAuthStore } from "./useAuthStore";
 import { useKioskStore } from "./useKioskStore";
 import { useRefreshStore } from "./useRefreshStore";
 import { useThemeStore } from "./useThemeStore";
 import { useTimeRangeStore } from "./useTimeRangeStore";
-import { useTrendCursorStore } from "./useTrendCursorStore";
 import { useUiStore } from "./useUiStore";
 
 function me(userId: string): MeResponse {
@@ -40,7 +38,6 @@ function fillAccountState() {
   useUiStore.getState().selectDashboard("d-test1", { edit: true });
   useEditorStore.setState({ editing: true, selectedWidgetId: "w1", history: [[{ id: "w1" } as Widget]] });
   useCursorTimeStore.getState().setTime(1_700_000_000_000, "w1");
-  useTrendCursorStore.getState().setCursor("w1", 1_700_000_000_000, 3_600_000);
   writeLastDashboardId("d-test1");
   saveSetupProgress({
     step: 2,
@@ -53,8 +50,6 @@ function fillAccountState() {
 function setDeviceSettings() {
   useThemeStore.setState({ mode: "light", applied: "light" });
   useKioskStore.getState().update({ cycleSeconds: 30, cycleExcluded: ["d-x"] });
-  useGraphViewStore.getState().setShowBands(false);
-  useGraphViewStore.getState().setCompare("week");
   useTimeRangeStore.setState({ range: { mode: "relative", durationMs: 6 * 3_600_000 } });
   useRefreshStore.getState().setChoice("30");
 }
@@ -71,7 +66,6 @@ afterEach(() => {
   useUiStore.setState({ view: "main", selectedDashboardId: null, openInEditMode: false, kiosk: false });
   useEditorStore.getState().reset();
   useCursorTimeStore.getState().reset();
-  useTrendCursorStore.getState().clearAll();
   vi.restoreAllMocks();
 });
 
@@ -93,7 +87,6 @@ describe("ログアウトで、前のアカウントのデータが消える", (
     expect(useEditorStore.getState().selectedWidgetId).toBeNull();
     expect(useEditorStore.getState().history).toEqual([]);
     expect(useCursorTimeStore.getState().time).toBeNull();
-    expect(useTrendCursorStore.getState().widgets).toEqual({});
     expect(readLastDashboardId()).toBeNull();
     // セットアップガイドの進み具合（センサーの Ingest Key を含む）も消える
     expect(loadSetupProgress().sensor).toBeNull();
@@ -122,7 +115,7 @@ describe("ログアウトで、前のアカウントのデータが消える", (
 });
 
 describe("端末の設定は残る", () => {
-  it("テーマ・キオスクの設定・グラフの見え方・表示時間・更新間隔は、ログアウトしても消えない", () => {
+  it("テーマ・キオスクの設定・表示時間・更新間隔は、ログアウトしても消えない", () => {
     useAuthStore.getState().setAuth("a1", "r1", me("test1"));
     setDeviceSettings();
     fillAccountState();
@@ -132,13 +125,10 @@ describe("端末の設定は残る", () => {
     expect(useThemeStore.getState().mode).toBe("light");
     expect(useKioskStore.getState().cycleSeconds).toBe(30);
     expect(useKioskStore.getState().cycleExcluded).toEqual(["d-x"]);
-    expect(useGraphViewStore.getState().showBands).toBe(false);
-    expect(useGraphViewStore.getState().compare).toBe("week");
     expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 6 * 3_600_000 });
     expect(useRefreshStore.getState().choice).toBe("30");
     // localStorage に書いた設定も残る
     expect(JSON.parse(localStorage.getItem("factoreye.kiosk") ?? "null")).toMatchObject({ cycleSeconds: 30 });
-    expect(JSON.parse(localStorage.getItem("factoreye.graphView") ?? "null")).toMatchObject({ compare: "week" });
   });
 });
 

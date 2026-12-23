@@ -63,7 +63,6 @@ import { StateTimelineWidget } from "../widgets/StateTimelineWidget";
 import { StatValueWidget } from "../widgets/StatValueWidget";
 import { TapeGaugeWidget } from "../widgets/TapeGaugeWidget";
 import { TargetStripWidget } from "../widgets/TargetStripWidget";
-import { TrendStackWidget } from "../widgets/TrendStackWidget";
 import { LinkScreen } from "./LinkScreen";
 import { LinkTimeSheet } from "./LinkTimeSheet";
 import { displayUnit } from "../../lib/units";
@@ -109,8 +108,6 @@ function ListWidgetBody({ widget, linkView }: { widget: Widget; linkView: LinkGr
     case "AlarmAlert":
       return <AlarmAlertWidget />;
     // 期間で動く 3 つは、LinkRangeContext（共通の期間）で動く。期間と関係ない 3 つは、そのまま出す
-    case "TrendStack":
-      return <TrendStackWidget widget={widget} />;
     case "StateTimeline":
       return <StateTimelineWidget widget={widget} />;
     case "TargetStrip":
@@ -274,7 +271,7 @@ export function DashboardLinkView({
   const fetchBounds = periodBounds(fetchPeriod, now);
   const fetchLive = fetchPeriod.endMs === null;
   const linkView: LinkGraphView = { bounds, fetchBounds, live: fetchLive, cursorTime, scrollY: true };
-  // 期間で動くウィジェット（計器グラフ・状態の帯・達成ストリップ）に渡す共通の期間。指を離して決まる取得の範囲（値が同じなら同じオブジェクト）
+  // 期間で動くウィジェット（状態の帯・達成ストリップ）に渡す共通の期間。指を離して決まる取得の範囲（値が同じなら同じオブジェクト）
   const linkRange = useMemo(() => ({ from: fetchBounds.from, to: fetchBounds.to }), [fetchBounds.from, fetchBounds.to]);
 
   // 全画面のときは、スクロールが 1 枚ずつ止まるようにする（html に付ける。近くまで来たら吸い付く proximity）

@@ -16,14 +16,13 @@ vi.mock("../lib/api", () => ({
   fetchAlarms: vi.fn(),
   updateWidget: vi.fn(),
 }));
-// グラフ本体は、この試験では要らない。枠が渡す全画面の入口（WidgetFrameContext）を、ボタンにして見せる
+// グラフ本体は、この試験では要らない。枠が渡す入口（WidgetFrameContext）を、ボタンにして見せる
 vi.mock("./widgets/SensorGraphWidget", () => ({
   SensorGraphWidget: () => {
-    const { onFullscreen, onPatchConfig } = useWidgetFrame();
+    const { onPatchConfig } = useWidgetFrame();
     return (
       <div>
         グラフ本体
-        {onFullscreen && <button onClick={onFullscreen}>帯の全画面</button>}
         {onPatchConfig && <button onClick={() => void onPatchConfig({ title: "新しい名前" })}>帯の設定の保存</button>}
       </div>
     );
@@ -78,15 +77,6 @@ describe("WidgetCard と見出し帯（ふつうのグラフ・複数のグラ�
     const button = await screen.findByTitle("クリックしてタイトルを変える");
     expect(button.className).toContain("absolute");
     expect(button).toHaveTextContent("居間の温度");
-  });
-
-  it("帯の ⤢ は、枠の全画面を開く。全画面の中の同じグラフには、⤢ を出さない", async () => {
-    const user = userEvent.setup();
-    renderWithQueryClient(<WidgetCard widget={makeWidget()} dashboard={dashboard} />);
-    await user.click(await screen.findByRole("button", { name: "帯の全画面" }));
-    // 開いたあとは、枠の本体の代わりに「全画面で表示中」と出て、全画面の中のグラフ（入口なし）だけが残る
-    await waitFor(() => expect(screen.getByText("全画面で表示中")).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "帯の全画面" })).not.toBeInTheDocument();
   });
 
   it("設定を保存する入口（⚙ の設定ダイアログが使う）を、中のグラフに渡す。壁掛けの画面表示のあいだは渡さない", async () => {

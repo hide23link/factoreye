@@ -21,18 +21,6 @@ export type Assignment =
 
 export function assignSensor(widget: Widget, sensor: Sensor, mode: AssignMode): Assignment {
   switch (widget.type) {
-    case "TrendStack": {
-      // 行を足す（すでにあれば何もしない。「入れ替え」はそのセンサーだけにする）
-      const ids = graphSensorIds(widget);
-      if (mode === "add" && ids.includes(sensor.id)) {
-        return { ok: false, message: `「${sensor.name}」はすでにこの計器グラフにあります` };
-      }
-      const next = mode === "add" ? [...ids, sensor.id] : [sensor.id];
-      // 追加は既存の線の色を保つ（設定で変えた色が既定に戻らないように）。入れ替えは新しい 1 行だけ
-      const keep = mode === "add" ? ids.map((_, i) => i) : [];
-      const patch = graphSensorPatch(widget, next, keep);
-      return { ok: true, ...patch, message: mode === "add" ? `「${sensor.name}」を計器グラフに追加しました` : `計器グラフを「${sensor.name}」に入れ替えました` };
-    }
     case "StateTimeline": {
       // 行を足す（すでにあれば何もしない。「入れ替え」はそのセンサーだけにする）。停止とみなす値は、残るセンサーの分だけ残す
       const ids = graphSensorIds(widget);

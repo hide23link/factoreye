@@ -97,7 +97,7 @@ describe("api client", () => {
   });
 
   it("ダッシュボードの ID は、パスに入れるときにエンコードする（リンクの URL から来る値で、別の API に届かないように）", async () => {
-    mockFetchOnce(200, {});
+    mockFetchOnce(200, { widgets: [] });
     await fetchDashboard("../sensors?x#y");
 
     const [url] = vi.mocked(fetch).mock.calls[0];
@@ -242,5 +242,16 @@ describe("グラフ用の間引きの取得（まとめ API）", () => {
     expect(url).toContain("/api/sensors/only/readings/downsampled?");
     expect(init?.method).toBeUndefined();
     vi.useRealTimers();
+  });
+});
+
+describe("廃止した計器グラフ（TrendStack）の読み替え", () => {
+  it("保存済みの計器グラフは、ふつうのグラフとして読み込む（設定はそのままで、しきい値の表示は「線」を補う）", async () => {
+    mockFetchOnce(200, { id: "d1", widgets: [{ id: "w1", type: "TrendStack", config: { sensorIds: ["a", "b"] } }, { id: "w2", type: "Gauge", config: {} }] });
+    const dashboard = await fetchDashboard("d1");
+    expect(dashboard.widgets).toEqual([
+      { id: "w1", type: "SensorGraph", config: { sensorIds: ["a", "b"], thresholdMode: "line" } },
+      { id: "w2", type: "Gauge", config: {} },
+    ]);
   });
 });

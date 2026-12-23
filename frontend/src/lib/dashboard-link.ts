@@ -2,11 +2,11 @@
  * 「ダッシュボード全体を 1 画面で開くリンク」の一覧に、何をどの順で出すかと、カードの高さの決まり。
  *
  * - 並び: ダッシュボードの置いた位置の順（上の段から、同じ段なら左から）。縦 1 列に並べる。
- * - 出すもの: ダッシュボードのすべての部品。期間で動く部品（計器グラフ・状態の帯・達成ストリップ）は、
+ * - 出すもの: ダッシュボードのすべての部品。期間で動く部品（状態の帯・達成ストリップ）は、
  *   リンクの共通期間で動かす（hooks/useWidgetRange.ts の LinkRangeContext で、期間を差し替える）。
  * - 小さい部品（数値・メーター・計器・稼働ステータス）は、縦向きの画面で 2 列に並べる。それ以外は 1 列を使い切る。
  * - 高さ: グラフ（センサーグラフ・複数センサー比較）は、画面の高さに合わせて「半分」（2 枚が縦に収まる）か「全画面」（帯を除く画面いっぱい）。
- *   中身で高さが決まる部品（計器グラフ・状態の帯・平面図など）は、narrowHeightPx の高さ。ただしグラフ以上の高さにする（計器グラフ）。
+ *   中身で高さが決まる部品（状態の帯・平面図など）は、narrowHeightPx の高さ。
  *
  * 画面（React）に依存しない関数だけを置く（テストしやすくするため）。
  *
@@ -48,7 +48,7 @@ export function graphHeightCss(size: GraphSize, headerVar: string): string {
 /**
  * 一覧の 1 つの部品の高さ（CSS の値）。preview = 見本（小さい固定の高さ）。
  * グラフは graphHeightCss、小さい部品は種類ごとの固定、
- * それ以外（警報の一覧を含む）は narrowHeightPx（スマホの縦 1 列と同じ高さ）。計器グラフはグラフ以上の高さにする。
+ * それ以外（警報の一覧を含む）は narrowHeightPx（スマホの縦 1 列と同じ高さ）。
  */
 export function listHeightCss(widget: Widget, size: GraphSize, headerVar: string, preview: boolean): string {
   if (isGraphWidget(widget)) return preview ? "220px" : graphHeightCss(size, headerVar);
@@ -57,8 +57,7 @@ export function listHeightCss(widget: Widget, size: GraphSize, headerVar: string
   if (isSmallListWidget(widget)) return "120px";
   // 達成ストリップ: 説明・目盛り・凡例で約 125px、1 センサー（名前の行と帯）で約 52px（既定の 320px だと、下が空白になる）
   if (widget.type === "TargetStrip") return `${125 + 52 * Math.max(1, graphSensorIds(widget).length)}px`;
-  const px = narrowHeightPx(widget);
-  return widget.type === "TrendStack" && !preview ? `max(${px}px, ${graphHeightCss(size, headerVar)})` : `${px}px`;
+  return `${narrowHeightPx(widget)}px`;
 }
 
 /** 「今の値」タイル 1 つ分 */
@@ -74,12 +73,12 @@ export interface ValueTile {
 /** 先頭に出すタイルの数。これを超えるぶんは「ほか N 個の値を見る」で開く */
 export const VALUE_TILE_LIMIT = 6;
 
-/** 今の値をすでに出している部品（数値・メーター・計器・計器グラフの今の値の札）。そのセンサーはタイルにしない */
-const VALUE_WIDGET_TYPES: ReadonlySet<string> = new Set(["StatValue", "Gauge", "TapeGauge", "TrendStack"]);
+/** 今の値をすでに出している部品（数値・メーター・計器）。そのセンサーはタイルにしない */
+const VALUE_WIDGET_TYPES: ReadonlySet<string> = new Set(["StatValue", "Gauge", "TapeGauge"]);
 
 /**
  * 一覧の先頭の「今の値」タイル。一覧にあるグラフ（センサーグラフ・複数センサー比較）のセンサーを、並び順に全部。
- * 同じセンサーは 1 つだけ。今の値を出す部品（数値・メーター・計器・計器グラフ）があるセンサーは出さない（重複させない）。
+ * 同じセンサーは 1 つだけ。今の値を出す部品（数値・メーター・計器）があるセンサーは出さない（重複させない）。
  * タイルは「今の値を出す部品が無いグラフ系のセンサー」だけ。0 個になれば、呼ぶ側はタイル欄ごと出さない。
  */
 export function valueTiles(widgets: readonly Widget[], sensors: readonly Sensor[] | undefined): ValueTile[] {

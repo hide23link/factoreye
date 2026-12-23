@@ -434,10 +434,25 @@ export const acknowledgeAlarm = (alarmId: string, acknowledgedBy: string) =>
 // ── Dashboards ────────────────────────────────────────────────
 // ダッシュボードの一覧・作成・更新・削除（削除は論理削除）
 
+/**
+ * 廃止した種類のウィジェットを、今の種類に読み替える。計器グラフ（TrendStack）は、ふつうのグラフにする（センサーの並びなどの設定はそのまま）。
+ * しきい値の表示を保存していなければ「線」にする（計器グラフはしきい値の線をいつも出していたため。線が出るのはセンサー 1 つのとき）。
+ * 読み込むたびに、ここで読み替える（種類はデータベースでは書き換えない）。
+ */
+function asCurrentWidget(widget: Widget): Widget {
+  if ((widget.type as string) !== "TrendStack") return widget;
+  const { thresholdMode, showThresholds } = widget.config;
+  const unset = thresholdMode === undefined && showThresholds === undefined;
+  return { ...widget, type: "SensorGraph", config: unset ? { ...widget.config, thresholdMode: "line" } : widget.config };
+}
+
 export const fetchDashboards = () => request<Dashboard[]>("/api/dashboards");
 
 // id はリンクの URL から来ることがあるので、パスに入れるときはエンコードする（形は lib/graph-link.ts でも確かめている）
-export const fetchDashboard = (id: string) => request<DashboardDetail>(`/api/dashboards/${encodeURIComponent(id)}`);
+export const fetchDashboard = async (id: string): Promise<DashboardDetail> => {
+  const dashboard = await request<DashboardDetail>(`/api/dashboards/${encodeURIComponent(id)}`);
+  return { ...dashboard, widgets: dashboard.widgets.map(asCurrentWidget) };
+};
 
 export const createDashboard = (data: { name: string; description?: string }) =>
   request<DashboardDetail>("/api/dashboards", { method: "POST", body: JSON.stringify(data) });
@@ -481,7 +496,7 @@ export const updateWidget = (
     gridHeight: number;
     config: WidgetConfig;
   }>,
-) => request<Widget>(`/api/widgets/${widgetId}`, { method: "PUT", body: JSON.stringify(data) });
+) => request<Widget>(`/api/widgets/${widgetId}`, { method: "PUT", body: JSON.stringify(data) }).then(asCurrentWidget);
 
 export const deleteWidget = (widgetId: string) =>
   request<void>(`/api/widgets/${widgetId}`, { method: "DELETE" });
