@@ -261,7 +261,7 @@ async def sum_and_count(
         if fast is not None:
             return fast
     # 生の行とまとめた行を、1 つの文で（同じ時点の状態で）読む。モジュールの冒頭を参照
-    raw_part = (
+    raw_part: Any = (
         sa_select(
             func.coalesce(func.sum(Reading.value), 0.0).label("total"),
             func.count(1).label("cnt"),
@@ -273,7 +273,7 @@ async def sum_and_count(
         )
         .subquery("raw_part")
     )
-    rolled_part = (
+    rolled_part: Any = (
         sa_select(
             func.coalesce(func.sum(ReadingRollup.sum), 0.0).label("total"),
             func.coalesce(func.sum(ReadingRollup.count), 0).label("cnt"),
@@ -362,7 +362,7 @@ async def downsample(
     # 生の行とまとめた行を、1 つの文で（同じ時点の状態で）読む（UNION ALL）。冒頭を参照。
     # 列はどちらも (種類・区間・最小・合計・最大・件数)。平均は 合計 ÷ 件数 で出す
     raw_index = index_of(Reading.recorded_at)
-    raw_part = (
+    raw_part: Any = (
         sa_select(
             literal("raw").label("kind"),
             raw_index.label("idx"),
@@ -379,7 +379,7 @@ async def downsample(
         .group_by(raw_index)
     )
     rolled_index = index_of(ReadingRollup.bucket_start)
-    rolled_part = (
+    rolled_part: Any = (
         sa_select(
             literal("rolled").label("kind"),
             rolled_index.label("idx"),
@@ -525,7 +525,7 @@ async def _legacy_bucket_rows_many(
         )
 
     raw_index = index_of(Reading.recorded_at)
-    raw_part = (
+    raw_part: Any = (
         sa_select(
             literal("raw").label("kind"),
             col(Reading.sensor_id).label("sensor_id"),
@@ -543,7 +543,7 @@ async def _legacy_bucket_rows_many(
         .group_by(col(Reading.sensor_id), raw_index)
     )
     rolled_index = index_of(ReadingRollup.bucket_start)
-    rolled_part = (
+    rolled_part: Any = (
         sa_select(
             literal("rolled").label("kind"),
             col(ReadingRollup.sensor_id).label("sensor_id"),
