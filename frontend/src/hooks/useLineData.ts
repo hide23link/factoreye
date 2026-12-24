@@ -65,8 +65,8 @@ export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
     })),
   });
 
-  // 期間より前に受信が止まった通過数（項目だけの号機は、項目）のセンサーは、最後の受信の直前も読む（まとめ API に入るので、回数は増えない）
-  const tailIds = new Set(stationsOf(line).flatMap((s) => (isMeasured(s) ? [s.countSensorId] : s.items.map((item) => item.sensorId))));
+  // 期間より前に受信が止まった通過数と項目のセンサーは、最後の受信の直前も読む（まとめ API に入るので、回数は増えない）
+  const tailIds = new Set(stationsOf(line).flatMap((s) => [s.countSensorId, ...s.items.map((item) => item.sensorId)]));
   const tails = [...tailIds].flatMap((sensorId) => {
     const last = latest?.readings.find((r) => r.sensorId === sensorId);
     const range = sensorId && last && chunks.length > 0 ? tailRange(new Date(last.recordedAt).getTime(), chunks[0].from, width) : null;

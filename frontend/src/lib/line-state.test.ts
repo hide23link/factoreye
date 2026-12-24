@@ -107,4 +107,17 @@ describe("項目（測定値・信号）", () => {
     expect(lost).toMatchObject({ state: "offline", stops: [] });
     expect(lost.items[0].text).toBe("—");
   });
+
+  it("号機が動いていても、別の機器の項目が黙れば、その値は「—」", () => {
+    const view = withItems(true, [source("value", samples(20, 100)), source("run", samples(1, 100))]);
+    expect(view.state).toBe("ok");
+    expect(view.items.map((v) => v.text)).toEqual(["—", "—"]);
+  });
+
+  it("変わったときだけ送る信号は、何度か切り替わった後に静かでも、値を保つ", () => {
+    const toggles = [1, 0, 1, 0].map((value, i) => ({ ...samples(value)[0], time: NOW - (600 - i * 5) * 1000 }));
+    const view = withItems(true, [source("run", toggles)]);
+    expect(view.items[0].text).toBe("停止");
+    expect(view.state).toBe("stop");
+  });
 });

@@ -1,8 +1,8 @@
 import userEvent from "@testing-library/user-event";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen } from "../test/test-utils";
+import { render, renderWithQueryClient, screen } from "../test/test-utils";
 import { useRefreshStore } from "../store/useRefreshStore";
 import { RefreshControls } from "./RefreshControls";
 
@@ -61,5 +61,23 @@ describe("RefreshControls", () => {
     expect(predicate({ queryKey: ["sensors"] })).toBe(false);
     expect(useRefreshStore.getState().manualAt).toBeGreaterThan(0);
     spy.mockRestore();
+  });
+
+  it("別の部品の描画中にキャッシュが増えても、描画中の setState にならない", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    function Adds() {
+      useQuery({ queryKey: ["readings", "added"], queryFn: () => 1, initialData: 1, staleTime: Number.POSITIVE_INFINITY });
+      return null;
+    }
+    const client = new QueryClient();
+    const screenOf = (adds: boolean) => (
+      <QueryClientProvider client={client}>
+        <RefreshControls />
+        {adds && <Adds />}
+      </QueryClientProvider>
+    );
+    render(screenOf(false)).rerender(screenOf(true));
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });

@@ -173,8 +173,14 @@ function reception(periodic: boolean, lastSeen: number | null, work: ShiftTime, 
 }
 
 function readItems(input: StationInput, lost: boolean, confirmedAt: number): ItemView[] {
-  const options = { from: input.work.start, until: lost ? confirmedAt : input.now, lost, width: input.width ?? 5 };
-  return (input.items ?? []).map((source) => readItem(source, options));
+  const { line, work, now } = input;
+  const options = { from: work.start, until: lost ? confirmedAt : now, lost, width: input.width ?? 5 };
+  return (input.items ?? []).map((source) => {
+    // 項目が別の機器なら、号機が生きていても、その項目だけ受信が止まる
+    const last = Math.max(source.samples.at(-1)?.time ?? 0, source.latest?.time ?? 0);
+    const silent = !lost && last > 0 && line.offlineSeconds > 0 && itemSendsSteadily(source, line.offlineSeconds) && workSeconds(last, now, work.off) > line.offlineSeconds;
+    return readItem(source, silent ? { ...options, until: last, lost: true } : options);
+  });
 }
 
 /** 運転信号が 0、または異常だった区間 */
@@ -194,6 +200,17 @@ function signalState(items: readonly ItemView[]): "alarm" | "stop" | null {
 const offlineStart = (state: PartState, lastSeen: number | null, now: number, off: readonly Range[]) =>
   state === "offline" && lastSeen !== null ? (workPart({ from: lastSeen, to: now }, off)?.from ?? lastSeen) : null;
 
+/**
+ * 定期的に送ってくる項目か。運転信号と異常コードは、同じ値を続けて送ったことがある分だけで見る
+ * （変わったときだけ送る信号が何度か切り替わっても、通信なしにしない）。
+ */
+function itemSendsSteadily({ item, samples }: ItemSource, offlineSeconds: number): boolean {
+  const same = (s: ItemSource["samples"][number], i: number) => i > 0 && s.min === s.max && samples[i - 1].min === s.min && samples[i - 1].max === s.max;
+  if (item.kind === "value") return sendsSteadily(samples.map((s) => s.time), offlineSeconds);
+  const repeats = samples.flatMap((s, i) => (same(s, i) ? [s.time - samples[i - 1].time] : []));
+  return repeats.length >= 2 && (median(repeats) ?? 0) <= (offlineSeconds * 1000 * 2) / 3;
+}
+
 /** 受信のいつもの間隔（中央値）が、通信なしとみなす秒数の 2/3 以下か。変わったときだけ送る信号を、通信なしにしない */
 function sendsSteadily(times: readonly number[], offlineSeconds: number): boolean {
   const gaps = times.slice(1).map((time, i) => time - times[i]);
@@ -206,7 +223,7 @@ function judgeItemStation(input: StationInput): StationView {
   const { off } = work;
   const { offlineSeconds } = line;
   const sources = input.items ?? [];
-  const periodic = offlineSeconds > 0 && sources.some((s) => sendsSteadily(s.samples.map((x) => x.time), offlineSeconds));
+  const periodic = offlineSeconds > 0 && sources.some((s) => itemSendsSteadily(s, offlineSeconds));
   const { lost, confirmedAt } = reception(periodic, lastSeen, work, now, offlineSeconds);
   const items = readItems(input, lost, confirmedAt);
   const receipts = [...new Set(sources.flatMap((s) => s.samples.map((x) => x.time)))].sort((a, b) => a - b);
