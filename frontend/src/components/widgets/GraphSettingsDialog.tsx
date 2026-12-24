@@ -27,11 +27,12 @@ import {
   buildSettingsPatch,
   draftProblem,
   makeDraft,
-  type GraphKind,
   type SettingsDraft,
 } from "../../lib/graph-settings";
 import { AXIS_NAME_MAX_LENGTH, graphAxisTitles } from "./graph-parts";
 import type { Sensor, Widget, WidgetConfig } from "../../types";
+import { graphPreview, type Preview } from "../../lib/widget-preview";
+import { PreviewTip } from "../editor/PreviewTip";
 
 const RANGE_CHOICES = [
   { value: 0, label: "全体に合わせる" },
@@ -103,28 +104,37 @@ function Choice<T extends string | number>({
 }: {
   name: string;
   value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
+  /** preview があると、マウスを合わせたときに見本の吹き出しを出す */
+  options: ReadonlyArray<{ value: T; label: string; preview?: Preview }>;
   onChange: (value: T) => void;
   label: string;
 }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
-      {options.map((option) => (
-        <label
-          key={String(option.value)}
-          className="relative inline-flex min-h-9 cursor-pointer items-center rounded border border-gray-300 px-3 text-sm text-gray-800 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-900 has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-orange-500"
-        >
-          <input
-            type="radio"
-            name={name}
-            value={String(option.value)}
-            checked={option.value === value}
-            onChange={() => onChange(option.value)}
-            className="absolute opacity-0"
-          />
-          {option.label}
-        </label>
-      ))}
+      {options.map((option) => {
+        const choice = (
+          <label
+            key={String(option.value)}
+            className={`relative inline-flex cursor-pointer items-center rounded border border-gray-300 ${option.preview ? "min-h-7 px-2 text-xs" : "min-h-9 px-3 text-sm"} text-gray-800 has-[:checked]:border-gray-900 has-[:checked]:bg-gray-900 has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-orange-500`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={String(option.value)}
+              checked={option.value === value}
+              onChange={() => onChange(option.value)}
+              className="absolute opacity-0"
+            />
+            {option.label}
+          </label>
+        );
+        if (!option.preview) return choice;
+        return (
+          <PreviewTip key={String(option.value)} preview={option.preview}>
+            {choice}
+          </PreviewTip>
+        );
+      })}
     </div>
   );
 }
@@ -267,14 +277,14 @@ export function GraphSettingsDialog({
             <Row label="グラフ名" htmlFor={id("name")} help="見出し帯に出る名前です。空欄ならセンサーの名前を出します。">
               <input ref={firstFieldRef} id={id("name")} type="text" maxLength={40} value={draft.title} onChange={(e) => set("title", e.target.value)} className={`${INPUT} w-full`} />
             </Row>
-            <Row label="グラフの種類" htmlFor={id("kind")} help="線の形（なめらか・直線・階段）と、積み上げも、ここで選びます。">
-              <select id={id("kind")} value={draft.kind} onChange={(e) => set("kind", e.target.value as GraphKind)} className={`${INPUT} w-full`}>
-                {kindChoices.map((kind) => (
-                  <option key={kind.value} value={kind.value}>
-                    {kind.label}
-                  </option>
-                ))}
-              </select>
+            <Row label="グラフの種類" help="線の形（なめらか・直線・階段）と、積み上げも、ここで選びます。">
+              <Choice
+                name={id("kind")}
+                label="グラフの種類"
+                value={draft.kind}
+                options={kindChoices.map((kind) => ({ value: kind.value, label: kind.label, preview: graphPreview(kind.value, kind.label) }))}
+                onChange={(v) => set("kind", v)}
+              />
             </Row>
             <Row label="表示期間の既定" htmlFor={id("range")} help={
               draft.independentTime

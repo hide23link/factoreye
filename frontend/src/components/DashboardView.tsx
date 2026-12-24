@@ -508,7 +508,8 @@ function LoadedDashboard({
                 <span className="hidden 2xl:inline">ウィジェット</span>
                 </button>
                 {partsOpen && (
-                  <div className={`absolute right-0 top-full z-40 mt-1 transition-opacity ${hiddenClass}`}>
+                  <div className={`absolute right-0 top-full z-40 mt-1 transition-opacity max-lg:fixed max-lg:inset-x-2 max-lg:top-auto max-lg:max-h-[55vh] max-lg:overflow-y-auto ${hiddenClass}`}>
+                    {/* 狭い画面は、ボタンの右端にそろえると左側が画面の外に出るので、画面の幅にそろえて縦に送る */}
                     <WidgetPalette dashboard={dashboard} />
                   </div>
                 )}
@@ -603,6 +604,7 @@ function LoadedDashboard({
               : { top: drawerTop, bottom: drawerBottom, left: 8 }
           }
           className={`${drawerBase} w-[272px] max-w-[calc(100vw-1rem)] ${hiddenClass}`}
+          data-preview-bound
         >
           <EditorShelf dashboard={dashboard} />
         </aside>

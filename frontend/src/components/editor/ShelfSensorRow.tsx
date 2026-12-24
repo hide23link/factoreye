@@ -16,6 +16,8 @@ import { useInView } from "../../hooks/useInView";
 import { useSensorSnapshot } from "../../hooks/useSensorSnapshot";
 import { SENSOR_KIND_LABEL } from "../../lib/sensor-kind";
 import { widgetChoicesFor, widgetLabel } from "../../lib/widget-catalog";
+import { widgetPreview } from "../../lib/widget-preview";
+import { PreviewTip } from "./PreviewTip";
 import { useEditorStore } from "../../store/useEditorStore";
 import type { Sensor, WidgetType } from "../../types";
 
@@ -90,19 +92,19 @@ export const SensorRow = memo(function SensorRow({ sensor, needle, selected, onT
       {/* 置き方を選んで置く（「＋」は、おすすめ=いちばん左で置く） */}
       <div className="flex flex-wrap gap-1 pl-5">
         {widgetChoicesFor(kind).map((type, index) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => onAddAs(sensor, type)}
-            aria-label={`${sensor.name}を${widgetLabel(type)}として追加`}
-            title={`${widgetLabel(type)}として置く${index === 0 ? "（おすすめ）" : ""}`}
-            className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] hover:border-blue-600 hover:bg-blue-600 hover:text-white ${
-              index === 0 ? "border-blue-300 bg-blue-50 text-blue-700" : "border-gray-200 bg-gray-50 text-gray-600"
-            }`}
-          >
-            <WidgetIcon type={type} size={12} />
-            {widgetLabel(type)}
-          </button>
+          <PreviewTip key={type} preview={index === 0 ? { ...widgetPreview(type), title: `${widgetLabel(type)}（おすすめ）` } : widgetPreview(type)} onConfirm={() => onAddAs(sensor, type)} confirmLabel="この置き方で追加" boundary="[data-preview-bound]">
+            <button
+              type="button"
+              onClick={() => onAddAs(sensor, type)}
+              aria-label={`${sensor.name}を${widgetLabel(type)}として追加`}
+              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] hover:border-blue-600 hover:bg-blue-600 hover:text-white ${
+                index === 0 ? "border-blue-300 bg-blue-50 text-blue-700" : "border-gray-200 bg-gray-50 text-gray-600"
+              }`}
+            >
+              <WidgetIcon type={type} size={12} />
+              {widgetLabel(type)}
+            </button>
+          </PreviewTip>
         ))}
       </div>
     </li>

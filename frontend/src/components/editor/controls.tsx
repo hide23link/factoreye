@@ -8,6 +8,8 @@
 import { useId, useState, type ReactNode } from "react";
 
 import { isImeComposing } from "../../lib/ime";
+import type { Preview } from "../../lib/widget-preview";
+import { PreviewTip } from "./PreviewTip";
 
 /**
  * 補足説明の ⓘ ボタン。押すと説明を開き、もう一度押すと閉じる（普段は文字を出さず、画面を広く使う）。
@@ -56,25 +58,34 @@ export function Segmented<T extends string | number>({
 }: {
   label: string;
   value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
+  /** preview があると、マウスを合わせたときに見本の吹き出しを出す */
+  options: ReadonlyArray<{ value: T; label: string; preview?: Preview }>;
   onChange: (value: T) => void;
 }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex w-full overflow-hidden rounded-md border border-gray-300 bg-white">
-      {options.map((option) => (
-        <button
-          key={String(option.value)}
-          type="button"
-          role="radio"
-          aria-checked={option.value === value}
-          onClick={() => onChange(option.value)}
-          className={`min-w-0 flex-1 whitespace-nowrap border-r border-gray-300 px-2 py-1 text-sm last:border-r-0 ${
-            option.value === value ? "bg-blue-50 font-semibold text-blue-700" : "text-gray-700 hover:bg-gray-50"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
+      {options.map((option) => {
+        const button = (
+          <button
+            key={String(option.value)}
+            type="button"
+            role="radio"
+            aria-checked={option.value === value}
+            onClick={() => onChange(option.value)}
+            className={`min-w-0 flex-1 whitespace-nowrap border-r border-gray-300 px-2 py-1 text-sm last:border-r-0 ${
+              option.value === value ? "bg-blue-50 font-semibold text-blue-700" : "text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+        if (!option.preview) return button;
+        return (
+          <PreviewTip key={String(option.value)} preview={option.preview} className="flex min-w-0 flex-1 border-r border-gray-300 last:border-r-0 [&>button]:border-r-0">
+            {button}
+          </PreviewTip>
+        );
+      })}
     </div>
   );
 }
