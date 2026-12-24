@@ -139,7 +139,10 @@ export function PreviewTip({ preview, children, onConfirm, confirmLabel = "追�
             style={{ left: position?.left ?? 0, top: position?.top ?? 0, visibility: position ? "visible" : "hidden" }}
             className={`fixed z-[60] w-[min(460px,calc(100vw-1rem))] rounded-lg border border-blue-500 bg-white p-2 text-left shadow-xl ${askFirst ? "" : "pointer-events-none"}`}
           >
+            {/* 見本の画像がない種類は、説明だけを出す */}
             <img
+              key={preview.image}
+              onError={(e) => (e.currentTarget.style.display = "none")}
               src={previewImageUrl(preview.image)}
               alt={`${preview.title}の見本`}
               className="block h-[min(270px,34vh)] w-full rounded border border-gray-200 object-contain"

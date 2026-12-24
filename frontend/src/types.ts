@@ -204,8 +204,9 @@ export type WidgetType =
   | "ProductionPlan"
   // 達成ストリップ（一定の間隔ごとに、目標を満たしたかを緑・赤の帯で見せる。受信の確認と、生産の目標に使う）
   | "TargetStrip"
-  // ラインモニター（物の間隔のグラフと、今の状態・遅れ）。新しくは置けない（下の 4 つを使う）
+  // ラインモニター（物の間隔のグラフと、今の状態・遅れ）。LineMonitorDetail は、地点ごとのグラフを出す詳細版
   | "LineMonitor"
+  | "LineMonitorDetail"
   // ラインの部品（ライン定義を見る）: 数値と状態・全体図・推移・履歴
   | "LineKpi"
   | "LineFlow"
