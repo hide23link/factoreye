@@ -43,8 +43,8 @@ export function AlarmsPage() {
       </div>
       <ErrorText>{error}</ErrorText>
       {query.isLoading && <Loading />}
-      {!query.data && query.isError && <ErrorNotice message="アラームを取得できませんでした。" onRetry={() => void query.refetch()} />}
-      {query.data && list.length === 0 && <Say>{tab === "active" ? "未確認のアラームはありません。" : "記録はありません。"}</Say>}
+      {query.isError && <ErrorNotice message="アラームを取得できませんでした。" onRetry={() => void query.refetch()} />}
+      {query.data && !query.isError && list.length === 0 && <Say>{tab === "active" ? "未確認のアラームはありません。" : "記録はありません。"}</Say>}
       {tab === "active" && list.length > 0 && <Say>内容を見たら「確認した」を押してください。</Say>}
       {tab === "resolved" && <Say>値が戻ると、自動でここへ移ります。</Say>}
       <Stack>

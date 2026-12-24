@@ -1,12 +1,12 @@
 /**
  * 部品の並び替え。⠿ を指で持って上下に動かすか、↑ ↓ を押す。
- * 順番は、PC の格子の位置（gridRow・gridColumn）に保存する（lib/narrow-layout.ts の reorderedLayout）。
+ * 順番は、ダッシュボードの layoutConfig.phoneOrder に保存する（PC の配置は変えない）。
  *
  * 【誰が使うか】PageView。
  */
 import { useRef, useState, type PointerEvent } from "react";
 
-import { reorderedLayout, widgetsInReadingOrder } from "../../lib/narrow-layout";
+import { widgetsInPhoneOrder } from "../../lib/narrow-layout";
 import { useEditorStore } from "../../store/useEditorStore";
 import { home } from "./nav";
 import { Button, Loading, Say, Screen, Stack } from "./ui";
@@ -22,13 +22,14 @@ export function SortPage() {
   const listRef = useRef<HTMLUListElement>(null);
   // 指で持っている行: どこから、今どこへ、何 px 動かしたか
   const [drag, setDrag] = useState<{ from: number; to: number; dy: number; size: number; startY: number } | null>(null);
-  const widgets = widgetsInReadingOrder(dashboard?.widgets ?? []);
+  const widgets = widgetsInPhoneOrder(dashboard?.widgets ?? [], dashboard?.layoutConfig);
 
   const move = async (from: number, to: number) => {
     if (!dashboard || from === to || to < 0 || to >= widgets.length) return;
-    const ids = widgets.map((w) => w.id);
+    const before = widgets.map((w) => w.id);
+    const ids = [...before];
     ids.splice(to, 0, ...ids.splice(from, 1));
-    await actions.saveLayout(reorderedLayout(dashboard.widgets, ids));
+    if (!(await actions.savePhoneOrder(ids, before))) return;
     useEditorStore.getState().showToast("順番を変えました", { label: "元に戻す", run: () => void actions.undo() });
   };
 

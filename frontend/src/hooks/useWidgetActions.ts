@@ -15,10 +15,11 @@
  */
 import { useQueryClient } from "@tanstack/react-query";
 
-import { addWidget, deleteWidget, updateWidget } from "../lib/api";
+import { addWidget, deleteWidget, fetchDashboard, updateDashboard, updateWidget } from "../lib/api";
 import { describeActionError } from "../lib/errors";
 import { graphSensorPatch } from "../lib/graph-config";
 import { bottomRow, findFreeSpot } from "../lib/grid-placement";
+import { phoneOrderOf } from "../lib/narrow-layout";
 import { pendingSaves } from "../lib/pending-saves";
 import { guessSensorKind } from "../lib/sensor-kind";
 import { defaultWidgetFor, widgetKind, widgetLabel } from "../lib/widget-catalog";
@@ -123,6 +124,30 @@ export function useWidgetActions(dashboard: DashboardDetail) {
   };
   const forget = (snapshot: Widget[]) => useEditorStore.getState().discardHistory(snapshot);
 
+  // ---- スマホの並び順（dashboard.layoutConfig.phoneOrder。PC の配置は変えない）----
+
+  const currentOrder = () => phoneOrderOf(queryClient.getQueryData<DashboardDetail>(queryKey)?.layoutConfig ?? dashboard.layoutConfig);
+  const cacheOrder = (phoneOrder: string[]) =>
+    queryClient.setQueryData<DashboardDetail>(queryKey, (old) => (old ? { ...old, layoutConfig: { ...old.layoutConfig, phoneOrder } } : old));
+
+  /** 順番だけを書き換えて保存する。layoutConfig のほかの項目は、送る直前のサーバーの値を残す */
+  const putOrder = async (phoneOrder: string[]) => {
+    const fresh = await fetchDashboard(dashboard.id);
+    await updateDashboard(dashboard.id, { layoutConfig: { ...fresh.layoutConfig, phoneOrder } });
+    void queryClient.invalidateQueries({ queryKey: ["dashboards"] });
+  };
+
+  /** 部品を作り直す・増やすと ID が変わるので、並べ替えた順の中の ID も直す（並べ替えていなければ何もしない） */
+  const changeOrder = async (change: (order: string[]) => string[]) => {
+    const order = currentOrder();
+    if (!order) return;
+    const next = change(order);
+    if (next.join() === order.join()) return;
+    cacheOrder(next);
+    await attempt("並び順の保存", () => putOrder(next));
+  };
+  const renameInOrder = (from: string, to: string) => changeOrder((order) => order.map((id) => (id === from ? to : id)));
+
   // ---- 待ち行列の中で実行する本体（enqueue の中からだけ呼ぶ。中で enqueue すると、自分の完了を待って止まる）----
 
   const doUndo = async () => {
@@ -130,6 +155,12 @@ export function useWidgetActions(dashboard: DashboardDetail) {
     const snapshot = store.popHistory();
     if (!snapshot) {
       store.showToast("元に戻す操作はありません");
+      return;
+    }
+    if (!Array.isArray(snapshot)) {
+      cacheOrder(snapshot.phoneOrder);
+      const restored = await attempt("元に戻す操作", () => putOrder(snapshot.phoneOrder));
+      if (!restored) store.pushHistory(snapshot);
       return;
     }
     const current = currentWidgets();
@@ -174,6 +205,9 @@ export function useWidgetActions(dashboard: DashboardDetail) {
     }
     // 作り直したウィジェットは ID が新しくなる。次の操作が古い ID を使わないよう、キャッシュに反映する
     await writeCache(() => snapshot.map((w) => created.get(w.id) ?? w));
+    // 消した部品の ID か、作り替え（1 つ消して 1 つ作る）の新しい ID を、作り直した ID に替える
+    const swapped = plan.recreate.length === 1 && plan.deleteIds.length === 1 ? plan.deleteIds[0] : null;
+    await changeOrder((order) => order.map((id) => created.get(id)?.id ?? (id === swapped ? (created.get(plan.recreate[0].id)?.id ?? id) : id)));
     const selected = useEditorStore.getState().selectedWidgetId;
     if (selected && (created.has(selected) || !snapshot.some((w) => w.id === selected))) {
       useEditorStore.getState().select(null);
@@ -235,25 +269,26 @@ export function useWidgetActions(dashboard: DashboardDetail) {
     return ok;
   };
 
-  const doAssign = async (widgetId: string, sensor: Sensor, mode: AssignMode) => {
+  const doAssign = async (widgetId: string, sensor: Sensor, mode: AssignMode): Promise<boolean> => {
     const latest = currentWidgets().find((w) => w.id === widgetId);
-    if (!latest) return;
+    if (!latest) return false;
     const result = assignSensor(latest, sensor, mode);
     if (!result.ok) {
       useEditorStore.getState().showToast(result.message);
-      return;
+      return false;
     }
     const ok = await doPatch(widgetId, () => ({ sensorId: result.sensorId, config: result.config }));
-    if (!ok) return;
+    if (!ok) return false;
     useEditorStore.getState().select(widgetId);
     useEditorStore.getState().showToast(result.message);
+    return true;
   };
 
   /** 種類を変える。先に新しいウィジェットを作り、できてから古いものを消す（作れなかったときに、元のものが消えないように） */
-  const doChangeType = async (widgetId: string, type: WidgetType, keep?: WidgetConfig, resize = !keep) => {
+  const doChangeType = async (widgetId: string, type: WidgetType, keep?: WidgetConfig, resize = !keep): Promise<boolean> => {
     const kind = widgetKind(type);
     const old = currentWidgets().find((w) => w.id === widgetId);
-    if (!kind || !old) return;
+    if (!kind || !old) return false;
     // 形の切り替え（keep あり）は、同じ場所・同じ大きさで作り替える
     const spot = findFreeSpot(
       currentWidgets().filter((w) => w.id !== old.id),
@@ -278,14 +313,16 @@ export function useWidgetActions(dashboard: DashboardDetail) {
     const widget = made.widget;
     if (!added || !widget) {
       forget(snapshot);
-      return;
+      return false;
     }
     await writeCache((all) => [...all, widget]);
     useEditorStore.getState().select(widget.id);
+    await renameInOrder(old.id, widget.id);
     const removed = await attempt("元のウィジェットの削除", async () => {
       await deleteWidget(old.id);
     });
     if (removed) await writeCache((all) => all.filter((w) => w.id !== old.id));
+    return removed;
   };
 
   const doRemove = async (widgetId: string) => {
@@ -331,6 +368,7 @@ export function useWidgetActions(dashboard: DashboardDetail) {
       if (!restored) return;
       await writeCache((all) => [...all, restored]);
       useEditorStore.getState().select(restored.id);
+      await renameInOrder(widget.id, restored.id);
     });
 
   const undo = () => enqueue(doUndo);
@@ -442,10 +480,11 @@ export function useWidgetActions(dashboard: DashboardDetail) {
   /** 中身（センサー・設定）を決めて、いちばん下に置く。置いたものは選択状態になる */
   const create = (type: WidgetType, options: { sensorId?: string | null; config?: WidgetConfig }) => enqueue(() => doCreate(type, options));
 
-  /** 見せ方を変える（スマホ）。大きさは新しい種類の初期値にし、センサーや名前の設定は引き継ぐ */
+  /** 見せ方を変える（スマホ）。大きさは新しい種類の初期値にし、センサーや名前の設定は引き継ぐ。今と同じ種類なら何もしない */
   const changeKind = (widget: Widget, type: WidgetType) =>
     enqueue(() => {
       const latest = currentWidgets().find((w) => w.id === widget.id) ?? widget;
+      if (latest.type === type) return Promise.resolve(false);
       return doChangeType(widget.id, type, withoutUndefined(latest.config), true);
     });
 
@@ -469,13 +508,29 @@ export function useWidgetActions(dashboard: DashboardDetail) {
       const copy = made.widget;
       if (!copy) {
         forget(snapshot);
-        return;
+        return false;
       }
       await writeCache((all) => [...all, copy]);
       useEditorStore.getState().select(copy.id);
+      // 並べ替えた順があれば、元のすぐ下に置く
+      await changeOrder((order) => order.flatMap((id) => (id === latest.id ? [id, copy.id] : [id])));
+      return true;
     });
 
   const remove = (widget: Widget) => enqueue(() => doRemove(widget.id));
+
+  /** スマホの並び順を保存する。画面は先に書き換える（続けて押しても、前の順から数えるように） */
+  const savePhoneOrder = (phoneOrder: string[], before: string[]) => {
+    void queryClient.cancelQueries({ queryKey });
+    cacheOrder(phoneOrder);
+    const entry = { phoneOrder: before };
+    useEditorStore.getState().pushHistory(entry);
+    return enqueue(async () => {
+      const ok = await attempt("並び順の保存", () => putOrder(phoneOrder));
+      if (!ok) useEditorStore.getState().discardHistory(entry);
+      return ok;
+    });
+  };
 
   /** 移動・大きさの変更を保存する。変わったウィジェットだけを更新する */
   const saveLayout = (layout: readonly LayoutItem[]) =>
@@ -501,5 +556,5 @@ export function useWidgetActions(dashboard: DashboardDetail) {
       if (!ok) forget(snapshot);
     });
 
-  return { create, changeKind, addByType, addSensor, addSensors, assign, patch, patchConfig, patchFromLatest, duplicate, remove, saveLayout, undo, changeType, changeForm };
+  return { savePhoneOrder, create, changeKind, addByType, addSensor, addSensors, assign, patch, patchConfig, patchFromLatest, duplicate, remove, saveLayout, undo, changeType, changeForm };
 }

@@ -1,13 +1,25 @@
 import { useSyncExternalStore } from "react";
 
-// この幅以下は、スマホの画面（components/phone）を出す
-const QUERY = "(max-width: 575px)";
+// この幅・短い辺以下は、スマホの画面（components/phone）を出す
+const LIMIT = 575;
+const NARROW = `(max-width: ${LIMIT}px)`;
+const COARSE = "(pointer: coarse)";
 
-function subscribe(onChange: () => void) {
-  const query = window.matchMedia?.(QUERY);
-  query?.addEventListener("change", onChange);
-  return () => query?.removeEventListener("change", onChange);
+/** 幅が狭いか、指の端末で短い辺が狭いか。短い辺で見るので、端末を横に回しても画面は切り替わらない（入力中の内容が残る） */
+function isPhone(): boolean {
+  if (window.matchMedia?.(NARROW).matches === true) return true;
+  return window.matchMedia?.(COARSE).matches === true && Math.min(window.screen.width, window.screen.height) <= LIMIT;
 }
 
-/** 狭い画面（スマホ）か。部品の中でスクロールさせず、全部を縦に出すかの判断に使う */
-export const useNarrowScreen = () => useSyncExternalStore(subscribe, () => window.matchMedia?.(QUERY).matches === true);
+function subscribe(onChange: () => void) {
+  const queries = [NARROW, COARSE].map((query) => window.matchMedia?.(query));
+  queries.forEach((query) => query?.addEventListener("change", onChange));
+  window.addEventListener("resize", onChange);
+  return () => {
+    queries.forEach((query) => query?.removeEventListener("change", onChange));
+    window.removeEventListener("resize", onChange);
+  };
+}
+
+/** スマホの画面か。部品の中でスクロールさせず、全部を縦に出すかの判断にも使う */
+export const useNarrowScreen = () => useSyncExternalStore(subscribe, isPhone);

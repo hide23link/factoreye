@@ -1,6 +1,6 @@
 /**
  * スマホの「画面」（ダッシュボード）。上で画面を替え、部品を 2 列に並べる。部品を押すと、その部品の画面へ。
- * 並び順は、PC で置いた位置の読み順（上の段から、同じ段なら左から）。左右に払うと、隣の画面へ移る。
+ * 並び順は、スマホで並べ替えた順。並べ替えていなければ、PC で置いた位置の読み順（上の段から、同じ段なら左から）。左右に払うと、隣の画面へ移る。
  * 壁掛けのときは、帯とメニューを隠し、下に「前・終える・次」を出す。
  *
  * 【誰が使うか】PhoneApp（下のメニューの「画面」）。
@@ -10,7 +10,7 @@ import { useRef, type TouchEvent } from "react";
 import { useDashboard, useDashboards, useLineConfig, useSensors } from "../../hooks/queries";
 import { useDashboardStep } from "../../hooks/useDashboardStep";
 import { useKioskMode } from "../../hooks/useKioskMode";
-import { widgetsInReadingOrder } from "../../lib/narrow-layout";
+import { widgetsInPhoneOrder } from "../../lib/narrow-layout";
 import { nowRange } from "../../lib/timeRange";
 import { useEditorStore } from "../../store/useEditorStore";
 import { useTimeRangeStore } from "../../store/useTimeRangeStore";
@@ -147,7 +147,7 @@ function Tiles({ dashboard, covered }: { dashboard: DashboardDetail; covered: bo
   const newest = useEditorStore((s) => s.selectedWidgetId);
   return (
     <div className="grid grid-cols-2 gap-2">
-      {widgetsInReadingOrder(dashboard.widgets).map((widget) => (
+      {widgetsInPhoneOrder(dashboard.widgets, dashboard.layoutConfig).map((widget) => (
         <WidgetTile
           key={widget.id}
           widget={widget}
@@ -164,7 +164,7 @@ function Tiles({ dashboard, covered }: { dashboard: DashboardDetail; covered: bo
 /** 下のメニューの上の 2 つのボタン。通知（元に戻す）は、この上に出る（data-tray-dock） */
 function ActionBar() {
   return (
-    <div data-tray-dock className="fixed inset-x-0 bottom-14 z-30 flex gap-2 border-t border-gray-200 bg-white px-2.5 py-2">
+    <div data-tray-dock className="fixed inset-x-0 bottom-14 z-30 flex gap-2 border-t border-gray-200 bg-white px-2.5 py-2 [@media(max-height:575px)]:bottom-11 [@media(max-height:575px)]:py-1">
       <Button tone="primary" onClick={() => go({ name: "add" })} className="flex-[2]">
         ＋ 見たいものを足す
       </Button>

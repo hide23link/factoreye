@@ -43,8 +43,7 @@ export function PickSensorPage({ group, widgetId }: Extract<Page, { name: "pickS
   const pick = async (sensor: Sensor) => {
     if (!widget) return go({ name: "samples", group: group ?? "value", sensorId: sensor.id });
     back();
-    await actions.assign(widget, sensor, "replace");
-    notify(`${sensor.name} に替えました`, () => void actions.undo());
+    if (await actions.assign(widget, sensor, "replace")) notify(`${sensor.name} に替えました`, () => void actions.undo());
   };
   // 生産数・稼働を見るときは、それらしいセンサーを先に並べる
   const production = (group ?? (widget && GROUP_TYPES.production.includes(widget.type) ? "production" : "value")) === "production";
@@ -86,8 +85,7 @@ export function PickLinePage({ widgetId }: Extract<Page, { name: "pickLine" }>) 
   const pick = async (lineId: string, name: string) => {
     if (!widget) return go({ name: "samples", group: "line", lineId });
     back();
-    await actions.patchConfig(widget, { lineId, lineStationId: undefined, lineOverIds: undefined });
-    notify(`${name} に替えました`, () => void actions.undo());
+    if (await actions.patchConfig(widget, { lineId, lineStationId: undefined, lineOverIds: undefined })) notify(`${name} に替えました`, () => void actions.undo());
   };
   return (
     <Screen title="どのラインですか？">
@@ -128,8 +126,9 @@ export function SamplesPage({ group, sensorId, lineId, widgetId }: Extract<Page,
   const choose = async (type: WidgetType) => {
     home();
     if (widget) {
-      await actions.changeKind(widget, type);
-      return notify("見せ方を変えました", () => void actions.undo());
+      // 今と同じ見せ方を選んだとき（作り直さない）・失敗したときは、知らせない
+      if (await actions.changeKind(widget, type)) notify("見せ方を変えました", () => void actions.undo());
+      return;
     }
     const made = await actions.create(type, newContent(type, sensor, line));
     if (made) notify(`「${dashboard.name}」に置きました`, () => void actions.undo());

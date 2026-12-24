@@ -417,9 +417,12 @@ function SeriesRow({ widget, slot, sensorId, index }: { widget: Widget; slot: Sl
   const graph = isGraphType(widget.type);
   const hidden = widget.config.hiddenSensorIds?.includes(sensorId) === true;
   const side = graphAxisSides(widget.config, graphSensorIds(widget), (id) => sensors?.find((s) => s.id === id)?.unit).sides[sensorId];
-  const move = (to: number) => void actions.patchFromLatest(widget, (latest) => moveSensorPatch(latest, slot.name, index, to));
+  // 保存を待つ間に並びが変わるので、番号は保存の直前に、センサーから引く
+  const indexIn = (latest: Widget) => sensorSlots(latest).find((one) => one.name === slot.name)?.sensorIds.indexOf(sensorId) ?? -1;
+  const move = (step: -1 | 1) => void actions.patchFromLatest(widget, (latest) => moveSensorPatch(latest, slot.name, indexIn(latest), indexIn(latest) + step));
   const remove = async () => {
-    await actions.patchFromLatest(widget, (latest) => removeSensorPatch(latest, slot.name, index));
+    const removed = await actions.patchFromLatest(widget, (latest) => (indexIn(latest) < 0 ? null : removeSensorPatch(latest, slot.name, indexIn(latest))));
+    if (!removed) return;
     useEditorStore.getState().showToast(`「${name}」を外しました`, { label: "元に戻す", run: () => void actions.undo() });
   };
   const hide = () =>
@@ -438,10 +441,10 @@ function SeriesRow({ widget, slot, sensorId, index }: { widget: Widget; slot: Sl
         </span>
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button label={`${name}を前へ`} disabled={index === 0} onClick={() => move(index - 1)}>
+        <Button label={`${name}を前へ`} disabled={index === 0} onClick={() => move(-1)}>
           ↑
         </Button>
-        <Button label={`${name}を後ろへ`} disabled={index === slot.sensorIds.length - 1} onClick={() => move(index + 1)}>
+        <Button label={`${name}を後ろへ`} disabled={index === slot.sensorIds.length - 1} onClick={() => move(1)}>
           ↓
         </Button>
         {graph && slot.sensorIds.length > 1 && (
@@ -467,7 +470,7 @@ function SeriesRow({ widget, slot, sensorId, index }: { widget: Widget; slot: Sl
             <select
               aria-label={`${name}の線の色`}
               value={graphColor(widget, index)}
-              onChange={(event) => void actions.patchFromLatest(widget, (latest) => recolorPatch(latest, index, event.target.value))}
+              onChange={(event) => void actions.patchFromLatest(widget, (latest) => recolorPatch(latest, indexIn(latest), event.target.value))}
               className={INPUT}
             >
               {GRAPH_COLORS.map((color, i) => (

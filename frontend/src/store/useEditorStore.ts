@@ -27,6 +27,9 @@ export interface EditorToast {
   action?: { label: string; run: () => void };
 }
 
+/** 元に戻す 1 回分: 操作の前のウィジェット一覧か、スマホで並べ替える前の順番 */
+export type HistoryEntry = Widget[] | { phoneOrder: string[] };
+
 /** 元に戻せる回数の上限 */
 const HISTORY_LIMIT = 50;
 
@@ -41,7 +44,7 @@ interface EditorState {
   shelfSize: WindowSize | null;
   // 見出しのダッシュボード名の入力欄に、フォーカスを移す（新しく作った直後に、名前をすぐ付けられるように）
   focusName: boolean;
-  history: Widget[][];
+  history: HistoryEntry[];
   toast: EditorToast | null;
   startEditing: (options?: { focusName?: boolean }) => void;
   clearFocusName: () => void;
@@ -52,12 +55,12 @@ interface EditorState {
   /** 一覧の窓の位置を変える。persist=false は移動の途中（保存は、動かし終えたときに 1 回） */
   setShelfPos: (pos: WindowPosition | null, options?: { persist?: boolean }) => void;
   setShelfSize: (size: WindowSize | null, options?: { persist?: boolean }) => void;
-  /** 操作の直前のウィジェット一覧を記録する */
-  pushHistory: (snapshot: Widget[]) => void;
+  /** 操作の直前の状態を記録する */
+  pushHistory: (entry: HistoryEntry) => void;
   /** 一番新しい記録を取り出す（無ければ null） */
-  popHistory: () => Widget[] | null;
+  popHistory: () => HistoryEntry | null;
   /** 指定した記録だけを捨てる（失敗した操作の記録を消す。その間に別の記録が積まれていても、巻き込まない） */
-  discardHistory: (snapshot: Widget[]) => void;
+  discardHistory: (entry: HistoryEntry) => void;
   showToast: (message: string, action?: EditorToast["action"]) => void;
   clearToast: () => void;
   reset: () => void;

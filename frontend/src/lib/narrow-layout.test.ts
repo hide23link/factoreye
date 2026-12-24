@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Widget } from "../types";
-import { narrowHeightPx, reorderedLayout, widgetsInReadingOrder } from "./narrow-layout";
+import { narrowHeightPx, widgetsInPhoneOrder, widgetsInReadingOrder } from "./narrow-layout";
 
 describe("スマホの縦 1 列の並び", () => {
   const w = (id: string, row: number, column: number, type: Widget["type"] = "StatValue", config: Widget["config"] = {}): Widget => ({
@@ -34,31 +34,16 @@ describe("スマホの縦 1 列の並び", () => {
 
 });
 
-describe("reorderedLayout", () => {
-  const at = (id: string, gridColumn: number, gridRow: number, gridWidth: number, gridHeight: number) =>
-    ({ id, type: "StatValue", gridColumn, gridRow, gridWidth, gridHeight, config: {} }) as unknown as Widget;
-  const widgets = [at("a", 1, 1, 6, 4), at("b", 7, 1, 6, 4), at("c", 1, 5, 12, 6), at("d", 1, 11, 3, 3)];
-  const read = (boxes: { i: string; x: number; y: number }[]) => [...boxes].sort((p, q) => p.y - q.y || p.x - q.x).map((box) => box.i);
-  const overlaps = (boxes: { x: number; y: number; w: number; h: number }[]) =>
-    boxes.some((p, i) => boxes.slice(i + 1).some((q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h));
+describe("widgetsInPhoneOrder", () => {
+  const at = (id: string, gridColumn: number, gridRow: number) => ({ id, type: "StatValue", gridColumn, gridRow, gridWidth: 3, gridHeight: 3, config: {} }) as unknown as Widget;
+  const widgets = [at("b", 4, 1), at("a", 1, 1), at("c", 1, 4)];
+  const ids = (config?: Record<string, unknown>) => widgetsInPhoneOrder(widgets, config).map((w) => w.id);
 
-  it("順番を変えなければ、位置は変わらない", () => {
-    expect(reorderedLayout(widgets, ["a", "b", "c", "d"]).map((box) => [box.x, box.y])).toEqual([[0, 0], [6, 0], [0, 4], [0, 10]]);
-  });
-
-  it("同じ大きさの隣どうしは、位置がそのまま入れ替わる", () => {
-    const boxes = reorderedLayout(widgets, ["b", "a", "c", "d"]);
-    expect(boxes.map((box) => [box.i, box.x, box.y])).toEqual([["b", 0, 0], ["a", 6, 0], ["c", 0, 4], ["d", 0, 10]]);
-  });
-
-  it.each([["d", "c", "b", "a"], ["c", "a", "b", "d"], ["a", "d", "c", "b"]])("どの順でも、読み順がそのとおりで、重ならず、大きさは変わらない（%s %s %s %s）", (...ids) => {
-    const boxes = reorderedLayout(widgets, ids);
-    expect(read(boxes)).toEqual(ids);
-    expect(overlaps(boxes)).toBe(false);
-    for (const box of boxes) {
-      const widget = widgets.find((w) => w.id === box.i);
-      expect([box.w, box.h]).toEqual([widget?.gridWidth, widget?.gridHeight]);
-      expect(box.x + box.w).toBeLessThanOrEqual(12);
-    }
+  it("並べ替えていなければ読み順", () => expect(ids({ order: 1 })).toEqual(["a", "b", "c"]));
+  it("並べ替えた順に出し、消えた ID は無視する", () => expect(ids({ phoneOrder: ["c", "消えた", "a", "b"] })).toEqual(["c", "a", "b"]));
+  it("順番に無い部品は、読み順で後ろ", () => expect(ids({ phoneOrder: ["c"] })).toEqual(["c", "a", "b"]));
+  it("壊れた値（取り込みなどで ID が変わった・形が違う）でも落ちない", () => {
+    expect(ids({ phoneOrder: ["x", 1, null] })).toEqual(["a", "b", "c"]);
+    expect(ids({ phoneOrder: "abc" })).toEqual(["a", "b", "c"]);
   });
 });

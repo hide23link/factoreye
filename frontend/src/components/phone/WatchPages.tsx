@@ -58,7 +58,7 @@ function describeStrip(strip: Strip, now: number): string {
 export function WatchPage() {
   const { strips, sensors, now, isError, retry } = useStrips();
   const { widget: floorPlan } = useFloorPlanWidget();
-  const { critical, warning } = useActiveAlarmCounts();
+  const { critical, warning, loaded, isError: alarmError } = useActiveAlarmCounts();
   const sizes = countDevicesAndSensors(sensors ?? []);
   const header = (
     <>
@@ -69,7 +69,7 @@ export function WatchPage() {
   return (
     <Screen title="全体監視" header={header}>
       <AlarmBanner />
-      {critical + warning === 0 && <Say>出ているアラームはありません。</Say>}
+      {loaded && !alarmError && critical + warning === 0 && <Say>出ているアラームはありません。</Say>}
       {isError && <ErrorNotice message="機器の様子を取得できませんでした。" onRetry={retry} />}
       {!strips && !isError && <Loading />}
       {strips?.length === 0 && (

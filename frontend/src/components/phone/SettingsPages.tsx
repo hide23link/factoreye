@@ -24,6 +24,7 @@ import type { SettingsName } from "./pages";
 import { SensorSub } from "./SensorSub";
 import { Button, Choices, ErrorText, Field, Head, INPUT, Loading, Row, Say, Screen, Stack, Stepper } from "./ui";
 import { useAsk } from "./useAsk";
+import { useDraftGuard } from "./useDraftGuard";
 import { useSensorLives } from "./useSensorLives";
 
 const IS_MULTI_TENANT = import.meta.env.VITE_AUTH_MODE === "multi_tenant";
@@ -172,6 +173,13 @@ export function NotifyPage() {
 
 function NotifyForm({ data }: { data: NotificationSettings }) {
   const form = useNotificationForm(data);
+  const changed =
+    form.webhookUrlCritical !== data.discordWebhookUrlCritical ||
+    form.webhookUrlWarning !== data.discordWebhookUrlWarning ||
+    form.enabled !== data.enabled ||
+    form.repeatEnabled !== data.criticalRepeatEnabled ||
+    form.repeatIntervalMinutes !== data.criticalRepeatIntervalMinutes;
+  const { dialog } = useDraftGuard(changed);
   const url = (label: string, value: string, onChange: (value: string) => void) => (
     <Field label={label}>
       <input type="url" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Discord の Webhook URL" className={INPUT} />
@@ -210,6 +218,7 @@ function NotifyForm({ data }: { data: NotificationSettings }) {
           保存する
         </Button>
       </Stack>
+      {dialog}
     </>
   );
 }

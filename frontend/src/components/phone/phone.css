@@ -35,3 +35,19 @@ body.phone-ui code {
 body.phone-ui [role="status"] button {
   white-space: nowrap;
 }
+
+/* 長い通知でも「元に戻す」がはみ出さないように、文の方を折り返す */
+body.phone-ui [role="status"] span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body.phone-ui [role="status"] button {
+  flex: none;
+}
+
+/* 部品の中のボタン・選択欄（アラームの「確認」、配置図の「配置を編集」など）も、指で押せる大きさにする */
+body.phone-ui main :is(button, select, input:not([type="checkbox"]):not([type="radio"])) {
+  min-height: 44px;
+  min-width: 44px;
+}

@@ -7,8 +7,10 @@
  * 【誰が使うか】components/phone の各画面（go・back・home）と PhoneApp（今の画面の表示）。
  */
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { create } from "zustand";
 
+import { writeRangeToUrl } from "../../store/useTimeRangeStore";
 import type { Page } from "./pages";
 
 export const usePhoneNav = create<{ stack: Page[] }>(() => ({ stack: [] }));
@@ -43,12 +45,22 @@ export function home() {
   if (depth > 0) window.history.go(-depth);
 }
 
+/** 端末の「戻る」は入力欄の外に指が触れないので、先に欄を離れさせて、入力中の値を保存（下書きに反映）する */
+function commitActiveInput() {
+  if (document.activeElement instanceof HTMLInputElement) flushSync(() => (document.activeElement as HTMLInputElement).blur());
+}
+
 function onPopState() {
   const { stack } = usePhoneNav.getState();
   const depth = depthInUrl();
   if (depth < stack.length) {
+    commitActiveInput();
     if (leaveGuard?.()) window.history.pushState(window.history.state, "", urlOfDepth(stack.length));
-    else usePhoneNav.setState({ stack: stack.slice(0, depth) });
+    else {
+      usePhoneNav.setState({ stack: stack.slice(0, depth) });
+      // 戻った先の URL は前の期間のままなので、書き直す（再読み込みや画面の切り替えで、期間が戻らないように）
+      writeRangeToUrl();
+    }
     return;
   }
   // グラフの期間の履歴が間に挟まっていた・「進む」を押した: 画面は増やせないので、もう 1 つ戻る

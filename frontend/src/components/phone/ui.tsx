@@ -4,7 +4,7 @@
  *
  * 【誰が使うか】components/phone の各画面。
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { isImeComposing } from "../../lib/ime";
 import { back, usePhoneNav } from "./nav";
@@ -75,9 +75,10 @@ export const Stack = ({ children, className = "" }: { children: ReactNode; class
 export const Head = ({ children, className = "text-gray-500" }: { children: ReactNode; className?: string }) => <h2 className={`mx-0.5 mb-1.5 mt-4 text-[13px] font-bold ${className}`}>{children}</h2>;
 export const Say = ({ children }: { children: ReactNode }) => <p className="mx-0.5 mb-2.5 mt-0.5 text-sm">{children}</p>;
 export const Hint = ({ children }: { children: ReactNode }) => <p className="mx-0.5 mb-2 mt-0.5 text-xs text-gray-500">{children}</p>;
+const intoView = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
 export const ErrorText = ({ children }: { children: ReactNode }) =>
   children ? (
-    <p role="alert" className="mx-0.5 mb-2 text-sm text-red-600">
+    <p ref={intoView} role="alert" className="mx-0.5 mb-2 scroll-mt-16 text-sm text-red-600">
       {children}
     </p>
   ) : null;
@@ -205,7 +206,10 @@ export function TextInput({
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
-/** 数の入力（− ＋ と、直接の入力）。空欄は null（使わない・自動） */
+/**
+ * 数の入力（− ＋ と、直接の入力）。空欄は null（使わない・自動）。マイナスを使える欄は ± で正負を替える（iPhone の数字キーボードに無い）。
+ * 続けて押したとき、前の保存の値が遅れて届いても、入力欄を戻さない。
+ */
 export function Stepper({
   label,
   value,
@@ -231,21 +235,32 @@ export function Stepper({
   required?: boolean;
 }) {
   const [draft, setDraft] = useState(value === null ? "" : String(value));
-  useEffect(() => setDraft(value === null ? "" : String(value)), [value]);
+  // 送って、まだ value に届いていない値（古い順）
+  const sent = useRef<(number | null)[]>([]);
+  useEffect(() => {
+    const at = sent.current.indexOf(value);
+    if (at >= 0) sent.current = sent.current.slice(at + 1);
+    else sent.current = [];
+    // 自分が送った途中の値なら、入力欄はそのまま。ほかで変わった・保存に失敗して戻ったときは、合わせる
+    if (at < 0 || sent.current.length === 0) setDraft(value === null ? "" : String(value));
+  }, [value]);
+  const latest = () => (sent.current.length > 0 ? sent.current[sent.current.length - 1] : value);
   const clamp = (next: number) => round(Math.min(max, Math.max(min, next)));
   const commit = (text: string) => {
     const next = text.trim() === "" ? null : Number(text);
     if ((next === null && required) || (next !== null && !Number.isFinite(next))) return setDraft(value === null ? "" : String(value));
     const fixed = next === null ? null : clamp(next);
     setDraft(fixed === null ? "" : String(fixed));
-    if (fixed !== value) onChange(fixed);
+    if (fixed === latest()) return;
+    sent.current.push(fixed);
+    onChange(fixed);
   };
   const by = (direction: -1 | 1) => () => commit(String(draft === "" ? clamp(start) : clamp(Number(draft) + direction * step)));
   const title = unit ? `${label}（${unit}）` : label;
   return (
     <Field label={title}>
-      <div className="flex items-center gap-2">
-        <Button label={`${label}を減らす`} onClick={by(-1)} className="w-16 flex-none text-xl">
+      <div className="flex items-center gap-1.5">
+        <Button label={`${label}を減らす`} onClick={by(-1)} className="w-14 flex-none text-xl">
           −
         </Button>
         <input
@@ -259,9 +274,14 @@ export function Stepper({
           onKeyDown={(event) => event.key === "Enter" && commit(event.currentTarget.value)}
           className={`${INPUT} min-w-0 flex-1 text-center font-bold`}
         />
-        <Button label={`${label}を増やす`} onClick={by(1)} className="w-16 flex-none text-xl">
+        <Button label={`${label}を増やす`} onClick={by(1)} className="w-14 flex-none text-xl">
           ＋
         </Button>
+        {min < 0 && (
+          <Button label={`${label}の正負を替える`} disabled={!Number(draft)} onClick={() => commit(String(-Number(draft)))} className="flex-none text-lg">
+            ±
+          </Button>
+        )}
       </div>
     </Field>
   );

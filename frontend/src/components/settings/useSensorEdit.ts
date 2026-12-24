@@ -66,10 +66,15 @@ export function useSensorEdit(sensor: Sensor, onDeleted: (sensorId: string) => v
     onError: (e: Error) => setError(describeActionError(e, "センサーの削除")),
   });
 
-  const save = (change: SensorChange) => {
+  /** 保存できたら true（できなければ理由を error に出す） */
+  const save = (change: SensorChange): Promise<boolean> => {
     const problem = problemOf(sensor, change);
     setError(problem);
-    if (!problem) update.mutate(change);
+    if (problem) return Promise.resolve(false);
+    return update.mutateAsync(change).then(
+      () => true,
+      () => false,
+    );
   };
 
   return { save, remove: () => remove.mutate(), removing: remove.isPending, error };

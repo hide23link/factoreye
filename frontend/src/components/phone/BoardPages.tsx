@@ -18,11 +18,12 @@ import { KIOSK_CYCLES, useKioskStore } from "../../store/useKioskStore";
 import { useUiStore } from "../../store/useUiStore";
 import type { Dashboard, DashboardDetail } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { back, go, home } from "./nav";
+import { go, home } from "./nav";
 import { useActiveAlarmCounts } from "./useActiveAlarmCounts";
 import { useAsk } from "./useAsk";
 import { useBoard } from "./useBoard";
-import { Button, Choices, ErrorText, Hint, Loading, Row, Say, Screen, Stack, TextInput } from "./ui";
+import { useDraftGuard } from "./useDraftGuard";
+import { Button, Choices, ErrorText, Field, Hint, INPUT, Loading, Row, Screen, Stack } from "./ui";
 
 const GraphLinkDialog = lazyNamed(() => import("../link/GraphLinkDialog"), "GraphLinkDialog");
 
@@ -76,7 +77,7 @@ export function BoardMenuPage() {
   const { dashboard, actions } = useBoard();
   const tools = useDashboardTools(() => undefined);
   const canUndo = useEditorStore((s) => s.history.length > 0);
-  const { critical, warning } = useActiveAlarmCounts();
+  const alarms = useActiveAlarmCounts();
   const { cycleSeconds, update } = useKioskStore();
   const { data: dashboards } = useDashboards();
   const [linking, setLinking] = useState(false);
@@ -95,7 +96,7 @@ export function BoardMenuPage() {
         />
         <Row icon="✎" title="名前・説明を変える" sub={dashboard.name} onClick={() => go({ name: "boardEdit", dashboardId: dashboard.id })} />
         <Row icon="⟳" title="今すぐ更新" sub="最新の値を取り直す" onClick={() => tools.run("refresh")} />
-        <Row icon="✓" title="アラームをすべて確認" sub={`${critical + warning} 件`} onClick={() => tools.run("acknowledge")} />
+        <Row icon="✓" title="アラームをすべて確認" sub={alarms.isError || !alarms.loaded ? "件数を確認できません" : `${alarms.critical + alarms.warning} 件`} onClick={() => tools.run("acknowledge")} />
         <Row icon="🔗" title="この画面へのリンクを作る" sub="ほかのスマホで同じ画面を開く" onClick={() => setLinking(true)} />
         {canUndo && <Row icon="↶" title="ひとつ元に戻す" sub="直前の変更を取り消す" onClick={() => void actions.undo()} />}
         <DeleteBoardRow dashboard={dashboard} />
@@ -152,17 +153,49 @@ export function DeleteBoardRow({ dashboard }: { dashboard: Pick<DashboardDetail,
 
 export function BoardEditPage({ dashboardId }: { dashboardId: string }) {
   const { data: dashboard } = useDashboard(dashboardId);
+  if (!dashboard) {
+    return (
+      <Screen title="画面の名前と説明">
+        <Loading />
+      </Screen>
+    );
+  }
+  return <BoardEditBody dashboard={dashboard} />;
+}
+
+function BoardEditBody({ dashboard }: { dashboard: DashboardDetail }) {
+  const dashboardId = dashboard.id;
   const { data: dashboards } = useDashboards();
   const save = useSaveDashboard(dashboardId);
   const { renameTo, error } = useDashboardActions(dashboards ?? []);
   const { cycleExcluded, update } = useKioskStore();
-  if (!dashboard) return <Screen title="画面の名前と説明"><Loading /></Screen>;
+  const [name, setName] = useState(dashboard.name);
+  const [description, setDescription] = useState(dashboard.description ?? "");
+  const [base] = useState(() => ({ name: dashboard.name, description: dashboard.description ?? "" }));
+  const changed = name.trim() !== base.name || description !== base.description;
+  const { leave, dialog } = useDraftGuard(changed);
   const shown = !cycleExcluded.includes(dashboardId);
+  const submit = async () => {
+    if (!changed) return leave();
+    if (!(await renameTo(dashboard, name.trim()))) return;
+    if (description !== base.description) {
+      const saved = await save.mutateAsync({ description }).then(
+        () => true,
+        () => false,
+      );
+      if (!saved) return;
+    }
+    useEditorStore.getState().showToast("保存しました");
+    leave();
+  };
   return (
     <Screen title="画面の名前と説明">
-      <TextInput label="名前" value={dashboard.name} required onDone={(name) => renameTo(dashboard, name)} />
-      <TextInput label="説明" value={dashboard.description ?? ""} maxLength={500} placeholder="なくてもよい" onDone={(description) => save.mutate({ description })} />
-      <ErrorText>{error ?? (save.isError ? describeActionError(save.error, "説明の保存") : null)}</ErrorText>
+      <Field label="名前">
+        <input aria-label="名前" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} className={INPUT} />
+      </Field>
+      <Field label="説明">
+        <input aria-label="説明" value={description} maxLength={500} placeholder="なくてもよい" onChange={(event) => setDescription(event.target.value)} className={INPUT} />
+      </Field>
       <Choices
         label="壁掛けの自動切り替えに出す（このスマホだけ）"
         options={[
@@ -172,12 +205,13 @@ export function BoardEditPage({ dashboardId }: { dashboardId: string }) {
         value={shown}
         onChange={(next) => update({ cycleExcluded: next ? cycleExcluded.filter((id) => id !== dashboardId) : [...cycleExcluded, dashboardId] })}
       />
-      <Say>入力した内容は、欄を離れると保存します。</Say>
+      <ErrorText>{error ?? (save.isError ? describeActionError(save.error, "説明の保存") : null)}</ErrorText>
       <Stack>
-        <Button tone="primary" onClick={back}>
-          これでよい
+        <Button tone="primary" onClick={() => void submit()}>
+          保存する
         </Button>
       </Stack>
+      {dialog}
     </Screen>
   );
 }

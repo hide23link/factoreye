@@ -176,6 +176,11 @@ function clearUrl() {
   }
 }
 
+/** 今の範囲を、今の履歴の URL に書き直す（スマホの画面で、前の画面の履歴へ戻ったとき） */
+export function writeRangeToUrl() {
+  writeUrl(useTimeRangeStore.getState().range, "replace");
+}
+
 /** 範囲を画面の状態・URL・localStorage に書く（setRange と pushRange の共通） */
 function applyRange(
   set: (update: (state: TimeRangeState) => Partial<TimeRangeState>) => void,

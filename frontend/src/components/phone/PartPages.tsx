@@ -94,7 +94,7 @@ function EditRows({ widget }: { widget: Widget }) {
   const oneSensor = group !== null && widget.type !== "LineMonitor";
   const duplicate = async () => {
     home();
-    await actions.duplicate(widget);
+    if (!(await actions.duplicate(widget))) return;
     useEditorStore.getState().showToast("もう 1 つ増やしました", { label: "元に戻す", run: () => void actions.undo() });
   };
   const remove = () => {
@@ -128,6 +128,7 @@ export function BigPage({ id }: { id: string }) {
   const setRange = useTimeRangeStore((s) => s.setRange);
   if (!dashboard || !widget) return <Missing loading={!dashboard} />;
   const graph = isGraphWidget(widget);
+  const timed = graph || widget.type === "TargetStrip" || widget.type === "StateTimeline";
   const height = graph ? "60vh" : isHalfWidth(widget.type) ? 320 : tileHeight(widget);
   return (
     <Screen title={name}>
@@ -135,8 +136,8 @@ export function BigPage({ id }: { id: string }) {
         <WidgetTile widget={widget} dashboard={dashboard} name={name} wide height={height} />
       </div>
       {graph && <Say>グラフを指で押すと、その時の値が出ます</Say>}
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        {BIG_PERIODS.filter((durationMs) => durationMs <= maxRangeForBuild()).map((durationMs) => {
+      <div className={`mt-2 grid grid-cols-3 gap-2 ${timed ? "" : "hidden"}`}>
+        {timed && BIG_PERIODS.filter((durationMs) => durationMs <= maxRangeForBuild()).map((durationMs) => {
           const on = range.mode === "relative" && range.durationMs === durationMs;
           return (
             <Button key={durationMs} tone={on ? "on" : "plain"} pressed={on} onClick={() => setRange(nowRange({ mode: "relative", durationMs }, Date.now()))}>

@@ -35,7 +35,10 @@ function useBoardLifecycle() {
   const dashboardId = useUiStore((s) => s.selectedDashboardId);
   useEffect(() => {
     if (!dashboardId) return;
+    // 「元に戻す」は前の画面の操作なので捨てる。知らせるだけの通知（「○○の画面です」）は残す
+    const { toast } = useEditorStore.getState();
     useEditorStore.getState().reset();
+    if (toast && !toast.action) useEditorStore.setState({ toast });
     useCursorTimeStore.getState().reset();
     initTimeRangeFromUrl(dashboardId);
   }, [dashboardId]);
@@ -103,9 +106,10 @@ function BottomTabs({ view }: { view: AppView }) {
           // setView を使わない（PC 用の履歴を積まないため）
           onClick={() => useUiStore.setState({ view: tab.view, kiosk: false, linkNotFound: false })}
           aria-current={view === tab.view ? "page" : undefined}
-          className={`min-h-14 flex-1 py-1 text-xs ${view === tab.view ? "font-bold text-blue-700" : "text-gray-500"}`}
+          className={`min-h-14 flex-1 py-1 text-xs [@media(max-height:575px)]:min-h-11 ${view === tab.view ? "font-bold text-blue-700" : "text-gray-500"}`}
         >
-          <span aria-hidden="true" className="block text-lg leading-tight">
+          {/* 横向き（背が低い画面）は、絵を省いて中身を広く見せる */}
+          <span aria-hidden="true" className="block text-lg leading-tight [@media(max-height:575px)]:hidden">
             {tab.icon}
           </span>
           {tab.label}

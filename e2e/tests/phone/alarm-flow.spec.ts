@@ -23,7 +23,7 @@ test("スマホ: 閾値超過でアラームが発生し、確認できる", asy
   const critical = page.getByRole("spinbutton", { name: /重故障の上限/ });
   await critical.fill("50");
   await critical.press("Enter");
-  await page.getByRole("button", { name: "これでよい" }).tap();
+  await page.getByRole("button", { name: "保存する" }).tap();
   await expect(page.getByRole("button", { name: /アラームを出す値.*危険（上） 50/ })).toBeVisible();
 
   await sendReading(request, ingestKey, 55);

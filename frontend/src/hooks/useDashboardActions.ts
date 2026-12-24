@@ -7,7 +7,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { deleteDashboard, updateDashboard } from "../lib/api";
+import { deleteDashboard, fetchDashboards, updateDashboard } from "../lib/api";
 import { moveDashboard } from "../lib/dashboard-order";
 import { describeActionError } from "../lib/errors";
 import { useUiStore } from "../store/useUiStore";
@@ -29,8 +29,18 @@ export function useDashboardActions(dashboards: Dashboard[]) {
     onError: failed("名前の変更"),
   });
   const reorder = useMutation({
+    scope: { id: "dashboard-order" },
     mutationFn: async (updates: Pick<Dashboard, "id" | "layoutConfig">[]) => {
-      for (const update of updates) await updateDashboard(update.id, { layoutConfig: update.layoutConfig });
+      const fresh = await fetchDashboards();
+      for (const update of updates) {
+        const layoutConfig = { ...fresh.find((d) => d.id === update.id)?.layoutConfig, order: update.layoutConfig.order };
+        await updateDashboard(update.id, { layoutConfig });
+      }
+    },
+    onMutate: (updates) => {
+      queryClient.setQueryData<Dashboard[]>(["dashboards"], (list) =>
+        list?.map((d) => ({ ...d, layoutConfig: updates.find((u) => u.id === d.id)?.layoutConfig ?? d.layoutConfig })),
+      );
     },
     onSuccess: () => setError(null),
     onError: failed("並べ替え"),
@@ -51,10 +61,17 @@ export function useDashboardActions(dashboards: Dashboard[]) {
   return {
     error,
     remove,
-    renameTo: (dashboard: Dashboard, name: string) => {
-      if (!name || name === dashboard.name) return;
-      if (dashboards.some((other) => other.name === name)) setError("同じ名前のダッシュボードがあります。別の名前にしてください。");
-      else rename.mutate({ id: dashboard.id, name });
+    /** 保存できた（変える必要が無かった）ら true */
+    renameTo: (dashboard: Dashboard, name: string): Promise<boolean> => {
+      if (!name || name === dashboard.name) return Promise.resolve(true);
+      if (dashboards.some((other) => other.name === name)) {
+        setError("同じ名前のダッシュボードがあります。別の名前にしてください。");
+        return Promise.resolve(false);
+      }
+      return rename.mutateAsync({ id: dashboard.id, name }).then(
+        () => true,
+        () => false,
+      );
     },
     moveTo: (id: string, index: number) => {
       const updates = moveDashboard(dashboards, id, index);

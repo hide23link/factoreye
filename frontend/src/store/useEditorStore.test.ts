@@ -32,15 +32,15 @@ describe("useEditorStore", () => {
     const s = useEditorStore.getState();
     s.pushHistory(snapshot("a"));
     s.pushHistory(snapshot("b"));
-    expect(useEditorStore.getState().popHistory()?.[0].id).toBe("b");
-    expect(useEditorStore.getState().popHistory()?.[0].id).toBe("a");
+    expect((useEditorStore.getState().popHistory() as Widget[] | null)?.[0].id).toBe("b");
+    expect((useEditorStore.getState().popHistory() as Widget[] | null)?.[0].id).toBe("a");
     expect(useEditorStore.getState().popHistory()).toBeNull();
   });
 
   it("履歴は 50 件まで", () => {
     for (let i = 0; i < 60; i += 1) useEditorStore.getState().pushHistory(snapshot(String(i)));
     expect(useEditorStore.getState().history).toHaveLength(50);
-    expect(useEditorStore.getState().history[0][0].id).toBe("10");
+    expect((useEditorStore.getState().history[0] as Widget[])[0].id).toBe("10");
   });
 
   it("編集を終えると、履歴・通知・一覧の窓を捨てる", () => {

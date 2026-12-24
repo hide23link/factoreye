@@ -4,7 +4,7 @@
  *
  * 【誰が使うか】PageView。
  */
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 
 import { useLineConfig, useSensors } from "../../hooks/queries";
 import { useLineDraft } from "../../hooks/useLineDraft";
@@ -28,12 +28,12 @@ import { MAX_BREAKS, MAX_SHIFTS, freeShift, shiftProblem } from "../../lib/shift
 import { useEditorStore } from "../../store/useEditorStore";
 import type { LineDialogTarget } from "../../store/useLineDialogStore";
 import type { Line, LineConfig, LineItem, LineStage, LineStation, Sensor, Shift } from "../../types";
-import { ConfirmDialog } from "../ConfirmDialog";
 import { ErrorNotice } from "../ErrorNotice";
 import { removeStage, replaceStage, withKind } from "../line/line-edit";
-import { back, go, useLeaveGuard } from "./nav";
+import { go } from "./nav";
 import { Button, Choices, ErrorText, Field, Head, INPUT, Loading, Row, Say, Screen, Stack, Stepper, TextInput } from "./ui";
 import { useAsk } from "./useAsk";
+import { useDraftGuard } from "./useDraftGuard";
 
 export function LinesPage() {
   const { data: config, isError, refetch } = useLineConfig();
@@ -75,27 +75,15 @@ export function LineEditPage({ lineId, create }: LineDialogTarget) {
 const STEPS = ["名前と工程", "機械とセンサー", "速さと目標", "勤務の時間（直）"];
 
 function Wizard({ config, target, seeds }: { config: LineConfig; target: LineDialogTarget; seeds: Line[] }) {
-  // 保存できた・捨てると決めた後は、「戻る」を止めない
-  const leaving = useRef(false);
-  const leave = () => {
-    leaving.current = true;
-    back();
-  };
+  // 下書きの変更の有無は、下の useLineDraft から渡す（保存できたら、確かめずに戻る）
+  const [changed, setChanged] = useState(false);
+  const guard = useDraftGuard(changed);
   const draft = useLineDraft(config, target, seeds, () => {
     useEditorStore.getState().showToast("保存しました");
-    leave();
+    guard.leave();
   });
+  if (changed !== draft.changed) setChanged(draft.changed);
   const [step, setStep] = useState(0);
-  const [discarding, setDiscarding] = useState(false);
-  const changed = useRef(false);
-  changed.current = draft.changed;
-  useLeaveGuard(
-    useCallback(() => {
-      if (leaving.current || !changed.current) return false;
-      setDiscarding(true);
-      return true;
-    }, []),
-  );
   const { ask, dialog } = useAsk();
   const { lines, setLines, shifts, setShifts, selectedId } = draft;
   const line = lines.find((l) => l.id === selectedId);
@@ -173,7 +161,7 @@ function Wizard({ config, target, seeds }: { config: LineConfig; target: LineDia
         </>
       )}
       {dialog}
-      {discarding && <ConfirmDialog title="変更を破棄しますか" message="保存していない変更があります。" confirmLabel="破棄する" onConfirm={leave} onCancel={() => setDiscarding(false)} />}
+      {guard.dialog}
     </Screen>
   );
 }

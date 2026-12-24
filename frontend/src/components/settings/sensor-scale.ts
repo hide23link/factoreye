@@ -58,3 +58,18 @@ export function addLimits(sensor: Sensor, side: Side, { min, max, step }: Scale)
   }
   return Object.fromEntries(pairs.filter(([key]) => sensor[key] === null).map(([key]) => [key, next[key]]));
 }
+
+/**
+ * 空のしきい値に − ＋ を押したときの初めの値。addLimits と同じ位置にし、今の値が分かれば、そこから離す
+ * （置いた値を保存した瞬間にアラームにならないように）。
+ */
+export function startLimit(sensor: Sensor, key: LimitKey, value: number | null): number {
+  const scale = sensorScale(sensor, value);
+  const upper = key.startsWith("thresholdMax");
+  const critical = key.endsWith("Critical");
+  const placed = addLimits({ ...sensor, [key]: null }, upper ? "upper" : "lower", scale)?.[key] ?? 0;
+  if (value === null) return placed;
+  const margin = (scale.max - scale.min) * (critical ? 0.2 : 0.1);
+  const away = snap(upper ? value + margin : value - margin, scale.step);
+  return upper ? Math.max(placed, away) : Math.min(placed, away);
+}

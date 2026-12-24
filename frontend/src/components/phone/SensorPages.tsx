@@ -15,13 +15,16 @@ import type { Sensor } from "../../types";
 import { SensorAddForm } from "../settings/SensorAddForm";
 import { ConnectSnippets, SensorConnectGuide } from "../settings/SensorConnectGuide";
 import { DetailChart } from "../settings/SensorDetailPane";
-import { useSensorEdit, type SensorChange } from "../settings/useSensorEdit";
+import { startLimit } from "../settings/sensor-scale";
+import { useSensorEdit } from "../settings/useSensorEdit";
 import { UnitSelect } from "../UnitSelect";
 import { WidgetFrameContext } from "../widgets/WidgetFrameContext";
 import { back, go } from "./nav";
 import { SensorSub } from "./SensorSub";
-import { Button, ErrorText, Field, Loading, Row, Say, Screen, Stack, Stepper, TextInput } from "./ui";
+import { valueText } from "./sensor-status";
+import { Button, ErrorText, Field, INPUT, Loading, Row, Say, Screen, Stack, Stepper } from "./ui";
 import { useAsk } from "./useAsk";
+import { useDraftGuard } from "./useDraftGuard";
 import { useSensorLives } from "./useSensorLives";
 
 /** id のセンサーがあれば children に渡す。無ければ、その旨 */
@@ -37,6 +40,14 @@ export const SensorPage = ({ id }: { id: string }) => (
     {(sensor) => <SensorBody sensor={sensor} />}
   </WithSensor>
 );
+
+const limitsOf = (sensor: Sensor) => ({
+  thresholdMaxCritical: sensor.thresholdMaxCritical,
+  thresholdMaxWarning: sensor.thresholdMaxWarning,
+  thresholdMinWarning: sensor.thresholdMinWarning,
+  thresholdMinCritical: sensor.thresholdMinCritical,
+  thresholdDeadBand: sensor.thresholdDeadBand,
+});
 
 function limitSummary(sensor: Sensor): string {
   const parts = [
@@ -100,21 +111,40 @@ const LIMITS = [
 ] as const;
 
 function LimitsBody({ sensor }: { sensor: Sensor }) {
+  const { liveOf } = useSensorLives();
+  const value = liveOf(sensor).latest?.value ?? null;
   const { save, error } = useSensorEdit(sensor, () => undefined);
+  // 「保存する」まで送らない（押した瞬間に、意図しないアラームを出さないため）
+  const [draft, setDraft] = useState(() => limitsOf(sensor));
+  const [saving, setSaving] = useState(false);
+  const changed = JSON.stringify(draft) !== JSON.stringify(limitsOf(sensor));
+  const { leave, dialog } = useDraftGuard(changed);
   const unit = displayUnit(sensor.unit) || undefined;
+  const set = (change: Partial<ReturnType<typeof limitsOf>>) => setDraft((current) => ({ ...current, ...change }));
+  const submit = async () => {
+    if (!changed) return leave();
+    setSaving(true);
+    const saved = await save(draft);
+    setSaving(false);
+    if (!saved) return;
+    useEditorStore.getState().showToast("保存しました");
+    leave();
+  };
   return (
     <Screen title="アラームを出す値">
-      <Say>この値をこえると知らせます。使わない所は空にします。直すと、すぐ保存します。</Say>
-      <ErrorText>{error}</ErrorText>
+      <Say>この値をこえると知らせます。使わない所は空にします。直したら「保存する」を押してください。</Say>
+      {value !== null && <Say>今の値：{valueText(sensor, liveOf(sensor))}</Say>}
       {LIMITS.map(([key, label]) => (
-        <Stepper key={key} label={label} unit={unit} value={sensor[key]} onChange={(value) => save({ [key]: value } as SensorChange)} />
+        <Stepper key={key} label={label} unit={unit} value={draft[key]} start={startLimit({ ...sensor, ...draft }, key, value)} onChange={(next) => set({ [key]: next })} />
       ))}
-      <Stepper label="アラームが消えるまでの余裕（不感帯）" unit={unit} value={sensor.thresholdDeadBand} min={0} required onChange={(value) => save({ thresholdDeadBand: value ?? 0 })} />
+      <Stepper label="アラームが消えるまでの余裕（不感帯）" unit={unit} value={draft.thresholdDeadBand} min={0} required onChange={(next) => set({ thresholdDeadBand: next ?? 0 })} />
+      <ErrorText>{error}</ErrorText>
       <Stack>
-        <Button tone="primary" onClick={back}>
-          これでよい
+        <Button tone="primary" disabled={saving} onClick={() => void submit()}>
+          保存する
         </Button>
       </Stack>
+      {dialog}
     </Screen>
   );
 }
@@ -127,11 +157,26 @@ export const SensorNamePage = ({ id }: { id: string }) => (
 
 function NameBody({ sensor }: { sensor: Sensor }) {
   const { save, error } = useSensorEdit(sensor, () => undefined);
-  // 単位は「その他」で 1 文字ずつ打つので、ボタンを押してから保存する
+  const [name, setName] = useState(sensor.name);
   const [unit, setUnit] = useState(sensor.unit);
+  const [saving, setSaving] = useState(false);
+  // 保存中は、先に画面の一覧が書き換わる（失敗すると戻る）ので、開いたときの値と比べる
+  const [base] = useState(() => ({ name: sensor.name, unit: sensor.unit }));
+  const { leave, dialog } = useDraftGuard(name !== base.name || unit !== base.unit);
+  const submit = async () => {
+    if (name === base.name && unit === base.unit) return leave();
+    setSaving(true);
+    const saved = await save({ name: name.trim(), unit });
+    setSaving(false);
+    if (!saved) return;
+    useEditorStore.getState().showToast("保存しました");
+    leave();
+  };
   return (
     <Screen title="名前と単位">
-      <TextInput label="名前" value={sensor.name} required onDone={(name) => save({ name })} />
+      <Field label="名前">
+        <input aria-label="名前" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} className={INPUT} />
+      </Field>
       <div className="phone-form">
         <Field label="単位">
           <UnitSelect value={unit} onChange={setUnit} className="flex w-full" />
@@ -139,16 +184,11 @@ function NameBody({ sensor }: { sensor: Sensor }) {
       </div>
       <ErrorText>{error}</ErrorText>
       <Stack>
-        <Button
-          tone="primary"
-          onClick={() => {
-            if (unit !== sensor.unit) save({ unit });
-            if (unit.trim()) back();
-          }}
-        >
-          これでよい
+        <Button tone="primary" disabled={saving} onClick={() => void submit()}>
+          保存する
         </Button>
       </Stack>
+      {dialog}
     </Screen>
   );
 }

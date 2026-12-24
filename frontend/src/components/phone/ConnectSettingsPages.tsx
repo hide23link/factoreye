@@ -5,12 +5,13 @@
  * 【誰が使うか】PageView。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { useDevices, useRuntimeSettings, useSensors, useWebhookSubscriptions } from "../../hooks/queries";
 import { useDeviceActions } from "../../hooks/useDeviceActions";
 import { isUnlockValid, useRuntimeEditor } from "../../hooks/useRuntimeEditor";
 import { useCreateWebhook, useWebhookActions } from "../../hooks/useWebhookActions";
+import { useEditorStore } from "../../store/useEditorStore";
 import { describeWebhookError } from "../../lib/errors";
 import { generateIngestKey, toForm, type RuntimeForm } from "../../lib/runtime-settings";
 import { formatLastReceived } from "../../lib/time";
@@ -18,9 +19,10 @@ import type { Device, DeviceCreated, RuntimeSettings, WebhookEventType, WebhookS
 import { ErrorNotice } from "../ErrorNotice";
 import { AddDeviceForm, KeyDialog } from "../settings/devices/DeviceForms";
 import { NoticeBox, PasswordChange, UnlockDialog } from "../settings/RuntimeSettingsPanel";
-import { back, go } from "./nav";
-import { Button, Choices, ErrorText, Field, Head, INPUT, Loading, Row, Say, Screen, Stack, Stepper, TextInput } from "./ui";
+import { back, go, useLeaveGuard } from "./nav";
+import { Button, Choices, ErrorText, Field, Head, INPUT, Loading, Row, Say, Screen, Stack, Stepper } from "./ui";
 import { useAsk } from "./useAsk";
+import { useDraftGuard } from "./useDraftGuard";
 
 export function DevicesPage() {
   const { data: devices, isError, refetch } = useDevices();
@@ -49,6 +51,10 @@ export function DevicesPage() {
 export function NewDevicePage() {
   const queryClient = useQueryClient();
   const [created, setCreated] = useState<DeviceCreated | null>(null);
+  // キーは 1 回しか出せないので、作っている間と小窓が出ている間は、端末の「戻る」を受け付けない
+  const shown = useRef(false);
+  shown.current = created !== null;
+  useLeaveGuard(useCallback(() => shown.current || queryClient.isMutating() > 0, [queryClient]));
   return (
     <Screen title="機器を追加">
       <div className="phone-form">
@@ -60,7 +66,15 @@ export function NewDevicePage() {
           }}
         />
         {/* キーは、この小窓でしか見られない。「控えました」にチェックするまで閉じられない */}
-        {created && <KeyDialog created={created} onClose={back} />}
+        {created && (
+          <KeyDialog
+            created={created}
+            onClose={() => {
+              shown.current = false;
+              back();
+            }}
+          />
+        )}
       </div>
     </Screen>
   );
@@ -348,12 +362,27 @@ export function WebhookPage({ id }: { id: string }) {
 function WebhookBody({ webhook }: { webhook: WebhookSubscription }) {
   const { toggle, remove, changeUrl, error } = useWebhookActions(webhook);
   const { ask, dialog } = useAsk();
+  const [url, setUrl] = useState(webhook.url);
+  const [base] = useState(webhook.url);
+  const guard = useDraftGuard(url.trim() !== base);
+  const submit = async () => {
+    if (url.trim() === base) return guard.leave();
+    const saved = await changeUrl.mutateAsync(url.trim()).then(
+      () => true,
+      () => false,
+    );
+    if (!saved) return;
+    useEditorStore.getState().showToast("保存しました");
+    guard.leave();
+  };
   const askDelete = () =>
-    ask({ title: "Webhookを削除", message: `このWebhook（${webhook.url}）を削除しますか？再登録にはURLの入力が必要です。`, yes: "削除する", run: () => remove.mutate(undefined, { onSuccess: back }) });
+    ask({ title: "Webhookを削除", message: `このWebhook（${webhook.url}）を削除しますか？再登録にはURLの入力が必要です。`, yes: "削除する", run: () => remove.mutate(undefined, { onSuccess: guard.leave }) });
   return (
     <Screen title="送り先">
       <Say>知らせる出来事：{eventLabel(webhook.eventType)}</Say>
-      <TextInput label="URL（https）" type="url" value={webhook.url} maxLength={2000} required onDone={(url) => changeUrl.mutate(url)} />
+      <Field label="URL（https）">
+        <input type="url" aria-label="URL（https）" value={url} maxLength={2000} onChange={(event) => setUrl(event.target.value)} className={INPUT} />
+      </Field>
       <Choices
         label="使う"
         options={[
@@ -365,14 +394,15 @@ function WebhookBody({ webhook }: { webhook: WebhookSubscription }) {
       />
       <ErrorText>{error}</ErrorText>
       <Stack>
-        <Button tone="primary" onClick={back}>
-          これでよい
+        <Button tone="primary" disabled={changeUrl.isPending} onClick={() => void submit()}>
+          保存する
         </Button>
         <Button tone="danger" onClick={askDelete}>
           削除する
         </Button>
       </Stack>
       {dialog}
+      {guard.dialog}
     </Screen>
   );
 }

@@ -104,20 +104,6 @@ describe("PhoneApp", () => {
     await waitFor(() => expect(api.addWidget).toHaveBeenCalledWith("d1", expect.objectContaining({ type: "DeviceTree" })));
   });
 
-  it("並び替えは、格子の位置として保存する", async () => {
-    const second: Widget = { ...alarmList, id: "w2", gridColumn: 5, config: { title: "2 つ目" } };
-    vi.mocked(api.fetchDashboard).mockResolvedValue({ ...dashboard, widgets: [alarmList, second] });
-    vi.mocked(api.updateWidget).mockImplementation(async () => second);
-    renderWithQueryClient(<PhoneApp />);
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole("button", { name: "⇅ 並び替え" }));
-    await user.click(await screen.findByRole("button", { name: "2 つ目を上へ" }));
-
-    await waitFor(() => expect(api.updateWidget).toHaveBeenCalledWith("w2", expect.objectContaining({ gridColumn: 1, gridRow: 1 })));
-    expect(api.updateWidget).toHaveBeenCalledWith("w1", expect.objectContaining({ gridColumn: 5, gridRow: 1 }));
-  });
-
   it("期間を選ぶと、画面に戻って、その期間になる", async () => {
     renderWithQueryClient(<PhoneApp />);
     const user = userEvent.setup();

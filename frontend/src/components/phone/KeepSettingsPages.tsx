@@ -6,8 +6,10 @@
 import { useMigrationStatus } from "../../hooks/queries";
 import { TABLE_LABELS, useWorkspaceExport, useWorkspaceImport } from "../../hooks/useMigration";
 import { formatDate, useKeptSessions, usePasskeys } from "../../hooks/usePasskeys";
+import { describeActionError } from "../../lib/errors";
 import { RECOVERY_URL } from "../../lib/recovery-url";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useEditorStore } from "../../store/useEditorStore";
 import { ErrorNotice } from "../ErrorNotice";
 import { back, go } from "./nav";
 import { Button, Choices, ErrorText, Field, Head, INPUT, Loading, Row, Say, Screen, Stack, TextInput } from "./ui";
@@ -181,7 +183,7 @@ export function PasskeyPage({ id }: { id: string }) {
     ask({ title: "端末を削除しますか？", message: `「${item.name}」のパスキーを削除します。その端末では、パスキーでログインできなくなります。`, yes: "削除する", run: () => remove.mutate(item.id, { onSuccess: back }) });
   return (
     <Screen title="端末">
-      <TextInput label="名前" value={item.name} maxLength={50} required onDone={(name) => rename.mutate({ id: item.id, name })} />
+      <TextInput label="名前" value={item.name} maxLength={50} required onDone={(name) => void rename.mutateAsync({ id: item.id, name }).catch((e: unknown) => useEditorStore.getState().showToast(describeActionError(e, "名前の変更")))} />
       <Stack>
         <Button tone="primary" onClick={back}>
           これでよい

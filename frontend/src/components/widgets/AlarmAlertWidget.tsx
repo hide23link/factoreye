@@ -3,7 +3,7 @@
  * 発生中（active）と、確認済み（acknowledged）を並べて出す。解決すると自然に一覧から消える。
  *
  * 上に見出し「警報・注意」と「すべて確認」ボタン（未確認のものをまとめて確認）。
- * 未確認の行は、横に払うか「確認」ボタンで確認する（行にフォーカスして左右の矢印キーでも）。
+ * 未確認の行は、横に払うか「確認」ボタンで確認する（行にフォーカスして左右の矢印キーでも）。スマホの画面は、ボタンだけ。
  *
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "AlarmAlert" のときに出す。引数（props）はない。
  */
@@ -11,6 +11,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { useAlarms, useSensors } from "../../hooks/queries";
+import { useNarrowScreen } from "../../hooks/useNarrowScreen";
 import { acknowledgeAlarm } from "../../lib/api";
 import { useSwipe } from "../../lib/grab/use-swipe";
 import { describeActionError } from "../../lib/errors";
@@ -24,16 +25,19 @@ const RESOLVED_LIMIT = 6;
 
 /** アラーム 1 件の行。onAck があれば、横に払うと確認する */
 function AlarmRow({ label, onAck, style, children }: { label: string; onAck?: () => void; style: CSSProperties; children: ReactNode }) {
-  const swipe = useSwipe({ onLeft: onAck, onRight: onAck, disabled: !onAck });
+  // スマホは、画面の切り替えやスクロールの指が当たって確認してしまうので、払えなくする（ボタンだけ）
+  const phone = useNarrowScreen();
+  const swipeable = Boolean(onAck) && !phone;
+  const swipe = useSwipe({ onLeft: onAck, onRight: onAck, disabled: !swipeable });
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 払う操作は近道で、同じことは行の中の「確認」ボタンでできる
     <div
       role="group"
       aria-label={label}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 左右の矢印キーで確認できるように、フォーカスできる
-      tabIndex={onAck ? 0 : undefined}
+      tabIndex={swipeable ? 0 : undefined}
       // 壁掛けの「横に払って次の画面」と重ならないように、行の払いはこの行のもの
-      data-swipe-own={onAck ? true : undefined}
+      data-swipe-own={swipeable ? true : undefined}
       onPointerDown={swipe.onPointerDown}
       onKeyDown={swipe.onKeyDown}
       className="flex items-start gap-2.5 border-b px-2.5 py-2"
