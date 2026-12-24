@@ -54,6 +54,8 @@ export function findTarget(elements: Element[], payload: Payload): Hit {
       if (typeof verdict === "string") refused ??= { type: "refused", id, reason: verdict };
     }
     if (element.closest("[data-grab-tray]")) return refused ?? { type: "tray" };
+    // 小窓（data-grab-floor）の後ろの画面には置かない
+    if (element.closest("[data-grab-floor]")) return refused ?? { type: "none" };
   }
   return refused ?? { type: "none" };
 }

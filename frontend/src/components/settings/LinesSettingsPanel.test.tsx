@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { act } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 
 import { renderWithQueryClient, screen } from "../../test/test-utils";
 import { resetAccountScopedState } from "../../lib/account-reset";
@@ -27,6 +27,9 @@ function setup() {
   );
 }
 
+// jsdom の click は detail=0 のとき「キーボードから」。右へ引く帯は、これで実行する
+const pull = async (label: string) => fireEvent.click(await screen.findByRole("button", { name: label }));
+
 afterEach(() => {
   useLineDialogStore.getState().close();
   vi.restoreAllMocks();
@@ -37,8 +40,10 @@ describe("設定 › ライン", () => {
     setup();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "ラインを作る" }));
-    await user.click(await screen.findByRole("button", { name: "＋ 工程を追加" }));
-    await user.click(screen.getByRole("button", { name: "保存" }));
+    // 札を押して選び、置く所を押す
+    await user.click(await screen.findByRole("button", { name: "新しい工程" }));
+    await user.click(screen.getByRole("group", { name: "工程の並び" }));
+    await pull("右へ引いて保存する");
     expect(api.saveLineConfig).toHaveBeenCalledWith(expect.objectContaining({ revision: 0 }));
     expect(await screen.findByText(/工程 2・号機 2/)).toBeInTheDocument();
   });
@@ -58,21 +63,20 @@ describe("設定 › ライン", () => {
     vi.mocked(api.saveLineConfig).mockRejectedValue(new ApiError(409, "conflict"));
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "ラインを作る" }));
-    await user.click(await screen.findByRole("button", { name: "保存" }));
+    await pull("右へ引いて保存する");
     expect(await screen.findByRole("alert")).toHaveTextContent("ほかの画面で先に保存された");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("休憩の欄が読めないままなら、保存しない", async () => {
+  it("読めない時刻は入れず、前の休憩のままにする", async () => {
     setup();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "ラインを作る" }));
-    const breaks = await screen.findByRole("textbox", { name: "直1の休憩" });
-    await user.clear(breaks);
-    await user.type(breaks, "12時から");
-    await user.click(screen.getByRole("button", { name: "保存" }));
-    expect(api.saveLineConfig).not.toHaveBeenCalled();
-    expect(breaks).toHaveValue("12時から");
-    expect(screen.getByText("休憩の入力を直してください")).toBeInTheDocument();
+    const start = await screen.findByRole("spinbutton", { name: "休憩1の開始" });
+    await user.click(start);
+    const input = screen.getByRole("textbox", { name: "休憩1の開始" });
+    await user.clear(input);
+    await user.type(input, "12時ごろ{Enter}");
+    expect(start).toHaveAttribute("aria-valuetext", "12:00");
   });
 });

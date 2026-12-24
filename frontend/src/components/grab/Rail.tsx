@@ -26,6 +26,14 @@ export interface RailKnob {
   min?: number;
   max?: number;
   tone?: RailTone;
+  /** つまみの上の文字（省くと「名前 値」） */
+  caption?: string;
+  /** 上の文字を寄せる向き（近いつまみの文字が重ならないように） */
+  align?: "left" | "right";
+  /** 数字の入力欄の読み方（時刻など）。省くと数字 */
+  parse?: (text: string) => number | null | undefined;
+  /** 数字の入力欄に、初めに入れる文字 */
+  toInput?: (value: number) => string;
 }
 
 export interface RailBar {
@@ -86,12 +94,12 @@ function Knob({ knob, rail, track, format, ask }: PartProps & { knob: RailKnob; 
   const type = (point: Point) =>
     ask({
       label: knob.label,
-      value: String(knob.value),
+      value: knob.toInput ? knob.toInput(knob.value) : String(knob.value),
       point,
-      inputMode: "decimal",
+      inputMode: knob.parse ? "text" : "decimal",
       // 手で打った値は、帯の目盛りの外でもよい（隣のつまみは越えない）
       onDone: (text) => {
-        const typed = parseNumber(text);
+        const typed = (knob.parse ?? parseNumber)(text);
         if (typeof typed === "number") commit(clamp(typed, knob.min, knob.max));
       },
     });
@@ -113,10 +121,11 @@ function Knob({ knob, rail, track, format, ask }: PartProps & { knob: RailKnob; 
     event.preventDefault();
   };
   const left = `${percent(shown, rail.min, rail.max)}%`;
+  const captionShift = knob.align === "left" ? "-translate-x-[82%]" : knob.align === "right" ? "-translate-x-[18%]" : "-translate-x-1/2";
   return (
     <>
-      <span aria-hidden="true" className="absolute -top-1 -translate-x-1/2 whitespace-nowrap text-sm font-bold" style={{ left }}>
-        {knob.label} {format(shown)}
+      <span aria-hidden="true" className={`absolute -top-1 whitespace-nowrap text-sm font-bold ${captionShift}`} style={{ left }}>
+        {knob.caption ?? `${knob.label} ${format(shown)}`}
       </span>
       <div
         {...drag}

@@ -97,6 +97,9 @@ export interface DialProps {
   startValue?: number;
   disabled?: boolean;
   inStrip?: boolean;
+  /** 値の見せ方と、数字の入力欄の読み方（時刻など）。省くと数字 */
+  format?: (value: number) => string;
+  parse?: (text: string) => number | null | undefined;
 }
 
 export function Dial(props: DialProps) {
@@ -120,11 +123,11 @@ export function Dial(props: DialProps) {
     const box = event.currentTarget.getBoundingClientRect();
     ask({
       label: unit ? `${label}（${unit}）` : label,
-      value: value === null ? "" : String(value),
+      value: value === null ? "" : props.format ? props.format(value) : String(value),
       point: { x: box.left + box.width / 2, y: box.top },
-      inputMode: "decimal",
+      inputMode: props.parse ? "text" : "decimal",
       onDone: (text) => {
-        const typed = parseNumber(text);
+        const typed = (props.parse ?? parseNumber)(text);
         if (typed === null && allowEmpty) commit(null);
         // 手で打った値は、刻みにそろえない（細かい値を入れられるように）
         else if (typeof typed === "number") commit(clamp(typed, min, max));
@@ -145,7 +148,7 @@ export function Dial(props: DialProps) {
   return (
     <DialShell
       label={label}
-      text={shown === null ? emptyText : `${shown}${unit}`}
+      text={shown === null ? emptyText : props.format ? props.format(shown) : `${shown}${unit}`}
       now={shown ?? undefined}
       min={min}
       max={max}
