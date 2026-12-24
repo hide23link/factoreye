@@ -23,7 +23,7 @@ export interface WidgetKind {
   defaultConfig: WidgetConfig;
 }
 
-/** 棚に並べる順。MultiSensorComparison はグラフで足りるようになったため棚には出さない */
+/** 棚に並べる順。MultiSensorComparison はグラフで、LineMonitorDetail は LineMonitor で足りるため棚には出さない */
 export const WIDGET_KINDS: readonly WidgetKind[] = [
   {
     type: "SensorGraph",
@@ -126,15 +126,6 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     defaultConfig: {},
   },
   {
-    type: "LineMonitorDetail",
-    label: "ラインモニター（詳細）",
-    description: "2 地点の間隔グラフ、遅れの記録、通過数の差、間隔の分布を見る。置いたあと、設定でセンサーを選ぶ",
-    width: 12,
-    height: 16,
-    suitedSensor: null,
-    defaultConfig: {},
-  },
-  {
     type: "LineKpi",
     label: "ライン: 数値と状態",
     description: "ラインの状態、生産数と目標、ライン速度、今の間隔、停止・遅れを大きく出す",
@@ -212,8 +203,8 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   },
 ];
 
-/** 旧「複数センサー比較」は棚に無いが、既存のウィジェットとして表示・編集できる */
-const LEGACY_LABEL: Partial<Record<WidgetType, string>> = { MultiSensorComparison: "複数センサー比較" };
+/** 旧「複数センサー比較」「ラインモニター（詳細）」は棚に無いが、既存のウィジェットとして表示・編集できる */
+const LEGACY_LABEL: Partial<Record<WidgetType, string>> = { MultiSensorComparison: "複数センサー比較", LineMonitorDetail: "ラインモニター（詳細）" };
 
 export function widgetKind(type: WidgetType): WidgetKind | undefined {
   return WIDGET_KINDS.find((k) => k.type === type);
