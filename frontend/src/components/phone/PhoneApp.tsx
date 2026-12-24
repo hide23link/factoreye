@@ -17,6 +17,7 @@ import { HomeScreen } from "./HomeScreen";
 import { usePhoneHistory, usePhoneNav } from "./nav";
 import { PageView } from "./PageView";
 import { Screen } from "./ui";
+import { WatchPage } from "./WatchPages";
 import "./phone.css";
 
 const TABS: { view: AppView; label: string; icon: string }[] = [
@@ -62,6 +63,7 @@ export function PhoneApp() {
 
 function RootView({ view }: { view: AppView }) {
   if (view === "main") return <HomeScreen />;
+  if (view === "overview") return <WatchPage />;
   return <Screen title={TABS.find((tab) => tab.view === view)?.label ?? ""}>準備中</Screen>;
 }
 

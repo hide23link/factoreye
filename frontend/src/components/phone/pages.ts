@@ -7,6 +7,8 @@ export type KindGroup = "value" | "production" | "line" | "other";
 
 export type Page =
   | { name: "boards" | "boardMenu" | "time" | "date" | "add" | "sort" | "alarms" | "newSensor" }
+  | { name: "place"; placeKey: string }
+  | { name: "sensor" | "limits" | "sensorName" | "connect"; id: string }
   /** ラインの登録。create なら新しいラインを足して開く */
   | { name: "lineEdit"; lineId?: string; create?: boolean }
   | { name: "boardEdit"; dashboardId: string }

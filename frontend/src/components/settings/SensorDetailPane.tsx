@@ -1,7 +1,7 @@
 /**
  * センサーの札の中の「詳しい表示」。24 時間のグラフ、しきい値の帯、受信キー、つなぎ方、削除。
  *
- * 【誰が使うか】SensorCard。
+ * 【誰が使うか】SensorCard。24 時間のグラフ（DetailChart）は、スマホのセンサーの画面も使う。
  * 【引数（props）】sensor = 選んだセンサー、ageMs = 最後の受信からの時間（未受信は null）、onDelete = 削除を頼む（確認は呼ぶ側）。
  */
 import { useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import { ConnectSnippets } from "./SensorConnectGuide";
 import { ThresholdBar } from "./ThresholdBar";
 
 /** 24 時間のグラフ。ダッシュボードと同じグラフの部品を、1 センサー・24 時間の設定で使う（枠が無いので ⚙ は出ない） */
-function DetailChart({ sensor }: { sensor: Sensor }) {
+export function DetailChart({ sensor }: { sensor: Sensor }) {
   const widget: Widget = {
     id: `detail-${sensor.id}`,
     dashboardId: "",

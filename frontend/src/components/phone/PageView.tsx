@@ -3,14 +3,17 @@
  *
  * 【誰が使うか】PhoneApp。
  */
+import { AlarmsPage } from "./AlarmsPage";
 import { AddPage, PickLinePage, PickSensorPage, SamplesPage } from "./AddPages";
 import { BoardEditPage, BoardMenuPage, BoardsPage } from "./BoardPages";
 import type { Page } from "./pages";
 import { BigPage, PartPage, TablePage } from "./PartPages";
 import { PartSettingsPage } from "./PartSettings";
+import { ConnectPage, LimitsPage, NewSensorPage, SensorNamePage, SensorPage } from "./SensorPages";
 import { SortPage } from "./SortPage";
 import { DatePage, TimePage } from "./TimePages";
 import { Screen } from "./ui";
+import { PlacePage } from "./WatchPages";
 
 export function PageView({ page }: { page: Page }) {
   switch (page.name) {
@@ -42,6 +45,20 @@ export function PageView({ page }: { page: Page }) {
       return <SamplesPage {...page} />;
     case "sort":
       return <SortPage />;
+    case "alarms":
+      return <AlarmsPage />;
+    case "place":
+      return <PlacePage placeKey={page.placeKey} />;
+    case "sensor":
+      return <SensorPage id={page.id} />;
+    case "limits":
+      return <LimitsPage id={page.id} />;
+    case "sensorName":
+      return <SensorNamePage id={page.id} />;
+    case "connect":
+      return <ConnectPage id={page.id} />;
+    case "newSensor":
+      return <NewSensorPage />;
     default:
       return <Screen title={page.name}>準備中</Screen>;
   }

@@ -6,16 +6,15 @@
  *
  * 【誰が使うか】App.tsx が、メニューで「全体監視」を選んだときに出す。引数（props）はない。
  */
-import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { useAlarms, useDashboards, useLatestReadings, useSensors } from "../hooks/queries";
+import { useAlarms, useLatestReadings, useSensors } from "../hooks/queries";
 import { useAcknowledgeAlarm } from "../hooks/useAcknowledgeAlarm";
-import { fetchDashboard } from "../lib/api";
+import { useFloorPlanWidget } from "../hooks/useFloorPlanWidget";
 import { useNow } from "../hooks/useNow";
 import { useSwipe } from "../lib/grab/use-swipe";
 import { buildStrips, countDevicesAndSensors, countStates, formatSensorValue, formatShortAge, type Strip, type StripState } from "../lib/overview";
-import type { Alarm, Sensor, Widget } from "../types";
+import type { Alarm, Sensor } from "../types";
 import { ErrorNotice } from "./ErrorNotice";
 import { FloorPlanWidget } from "./widgets/FloorPlanWidget";
 
@@ -31,30 +30,6 @@ const BAYS: { state: StripState; title: string; color: string }[] = [
   { state: "normal", title: "正常", color: "var(--fe-mut)" },
   { state: "never", title: "未受信", color: "var(--fe-mut)" },
 ];
-
-/**
- * 配置図のウィジェット（どれかのダッシュボードに置いたもの）。無ければ null。
- * 配置は、ウィジェットの設定として保存されているので、ここでは、その最初の 1 つを探して出す。
- * ダッシュボードの中身は、すでに開いて取っていれば、その取得を使う（キーが同じ）。ここでは取り直し続けない。
- */
-function useFloorPlanWidget(): { widget: Widget | null; loading: boolean } {
-  const { data: dashboards } = useDashboards();
-  const details = useQueries({
-    queries: (dashboards ?? []).map((dashboard) => ({
-      queryKey: ["dashboard", dashboard.id],
-      queryFn: () => fetchDashboard(dashboard.id),
-      staleTime: 60_000,
-    })),
-  });
-  // すべての詳細が取れるまで、配置図を選ばない（1 つずつ取れるので、先に取れた後ろの配置図が採用され、のちに入れ替わるのを防ぐ）
-  const loading = dashboards === undefined || details.some((detail) => detail.isLoading);
-  if (loading) return { widget: null, loading: true };
-  for (const detail of details) {
-    const found = detail.data?.widgets.find((widget) => widget.type === "FloorPlan");
-    if (found) return { widget: found, loading: false };
-  }
-  return { widget: null, loading: false };
-}
 
 /** 全体監視の画面の本体 */
 export function OverviewPage() {

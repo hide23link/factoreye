@@ -19,6 +19,8 @@ vi.mock("../../lib/api", () => ({
   addWidget: vi.fn(),
   updateWidget: vi.fn(),
   deleteWidget: vi.fn(),
+  acknowledgeAlarm: vi.fn(),
+  fetchLatestReadings: vi.fn(),
 }));
 
 import * as api from "../../lib/api";
@@ -121,6 +123,19 @@ describe("PhoneApp", () => {
     await user.click(screen.getByRole("button", { name: "6時間" }));
 
     expect(await screen.findByRole("button", { name: /今までの 6時間.*期間を替える/ })).toBeInTheDocument();
+  });
+
+  it("アラームの帯から記録を開き、「確認した」で確認する", async () => {
+    const alarm = { id: "a1", sensorId: "s1", triggeredAt: "2026-12-24T01:00:00Z", resolvedAt: null, acknowledgedAt: null, acknowledgedBy: null, value: 91, status: "active" as const, thresholdBreached: "max" as const, severity: "critical" as const };
+    vi.mocked(api.fetchAlarms).mockResolvedValue({ alarms: [alarm], total: 1 });
+    vi.mocked(api.acknowledgeAlarm).mockResolvedValue({ ...alarm, status: "acknowledged" });
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /危険 1 件.*見て確認/ }));
+    await user.click(await screen.findByRole("button", { name: "✓ 確認した" }));
+
+    await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin"));
   });
 
   it("下のメニューで画面を移る", async () => {
