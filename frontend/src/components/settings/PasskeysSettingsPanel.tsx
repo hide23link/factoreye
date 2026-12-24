@@ -1,7 +1,8 @@
 /**
  * 「ログイン端末」パネル（設定画面）。SaaS 版だけで出す。パスワードは使わず、端末のパスキーでログインする。
  *
- * - 登録した端末（パスキー）の一覧: 名前・登録日・最後に使った日。名前を変える・消す・この端末を足す。
+ * - 登録した端末（パスキー）の札: 名前・登録日・最後に使った日。名前を変える・消す（⠿ を下の片付けへ運ぶか「削除」）・
+ *   この端末を足す（「この端末を追加」の札を押すか、一覧へ置く）。
  *   最後の 1 台は消せない（ログインできなくなるため）。メールのログインリンクだけで入っているときは、
  *   端末の管理はできない（サーバーが 403 を返すので、ここでも案内だけを出す）。
  * - ログインしたままにする（キオスク用）: この端末のログインを期限なし（ずっと）にする。壁掛けの画面など、
@@ -24,10 +25,16 @@ import {
   renamePasskey,
 } from "../../lib/api";
 import { describeActionError } from "../../lib/errors";
+import { useDropTarget } from "../../lib/grab/use-drop-target";
+import { useGrabSource } from "../../lib/grab/use-grab-source";
 import { PasskeyCancelledError, createPasskey, defaultDeviceName } from "../../lib/passkey";
 import { getStoredRefreshToken, useAuthStore } from "../../store/useAuthStore";
 import type { KeptSession, PasskeyItem } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { Chip } from "../grab/Chip";
+
+const ADD_KIND = "addPasskey";
+const KEEP_KIND = "keepSignedIn";
 
 const PASSKEYS_KEY = ["passkeys"] as const;
 const KEPT_KEY = ["kept-sessions"] as const;
@@ -85,6 +92,43 @@ function RenameCell({ item, onSave }: { item: PasskeyItem; onSave: (name: string
   );
 }
 
+/** 端末（パスキー）1 台の札。最後の 1 台は消せない */
+function PasskeyCard({ item, isLast, onRename, onDelete }: { item: PasskeyItem; isLast: boolean; onRename: (name: string) => void; onDelete: () => void }) {
+  const grip = useGrabSource({
+    payload: { kind: "passkey", id: item.id, label: item.name },
+    onRemove: isLast ? undefined : onDelete,
+    disabled: isLast,
+  });
+  return (
+    <li className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div className="flex min-h-11 items-center gap-2 border-b border-gray-200 px-3 text-sm font-semibold text-gray-900">
+        <span {...grip.props} aria-label={`${item.name} をつかむ`} className={`flex min-h-10 min-w-8 items-center justify-center ${isLast ? "opacity-30" : "cursor-grab"}`}>
+          ⠿
+        </span>
+        <RenameCell item={item} onSave={onRename} />
+      </div>
+      <dl className="grid grid-cols-[7em_minmax(0,1fr)] gap-y-1 px-3 py-2 text-sm text-gray-600">
+        <dt>登録日</dt>
+        <dd>{formatDate(item.createdAt)}</dd>
+        <dt>最後に使った日</dt>
+        <dd>{formatDate(item.lastUsedAt)}</dd>
+      </dl>
+      <div className="flex justify-end px-3 pb-2">
+        <button
+          type="button"
+          disabled={isLast}
+          title={isLast ? "最後の 1 台は消せません" : undefined}
+          aria-label={`${item.name} を削除`}
+          onClick={onDelete}
+          className="min-h-10 rounded px-3 text-sm text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          削除
+        </button>
+      </div>
+    </li>
+  );
+}
+
 /** 端末（パスキー）の一覧と、追加・名前変更・削除。 */
 function PasskeyList() {
   const queryClient = useQueryClient();
@@ -133,47 +177,27 @@ function PasskeyList() {
   });
 
   const items = passkeys.data ?? [];
+  const addNow = () => {
+    if (!add.isPending) add.mutate();
+  };
+  const drop = useDropTarget({ accepts: (payload) => payload.kind === ADD_KIND, onDrop: addNow });
   return (
     <section aria-labelledby="passkeys-heading" className="space-y-3">
       <h3 id="passkeys-heading" className="text-sm font-bold text-gray-900">
         登録した端末（パスキー）
       </h3>
       {passkeys.isError && <p className="text-sm text-red-600">端末の一覧を取得できませんでした。</p>}
-      <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-gray-50 text-xs text-gray-500">
-            <tr>
-              <th className="px-3 py-2">名前</th>
-              <th className="px-3 py-2">登録日</th>
-              <th className="px-3 py-2">最後に使った日</th>
-              <th className="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id} className="border-t border-gray-100">
-                <td className="px-3 py-2 text-gray-900">
-                  <RenameCell item={item} onSave={(name) => rename.mutate({ id: item.id, name })} />
-                </td>
-                <td className="px-3 py-2 text-gray-600">{formatDate(item.createdAt)}</td>
-                <td className="px-3 py-2 text-gray-600">{formatDate(item.lastUsedAt)}</td>
-                <td className="px-3 py-2 text-right">
-                  <button
-                    type="button"
-                    disabled={items.length <= 1}
-                    title={items.length <= 1 ? "最後の 1 台は消せません" : undefined}
-                    aria-label={`${item.name} を削除`}
-                    onClick={() => setToDelete(item)}
-                    className="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    削除
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul {...drop.props} aria-label="登録した端末" className={`grid min-h-16 grid-cols-1 gap-3 rounded-xl sm:grid-cols-2 xl:grid-cols-3 ${drop.className}`}>
+        {items.map((item) => (
+          <PasskeyCard
+            key={item.id}
+            item={item}
+            isLast={items.length <= 1}
+            onRename={(name) => rename.mutate({ id: item.id, name })}
+            onDelete={() => setToDelete(item)}
+          />
+        ))}
+      </ul>
       {items.length === 1 && (
         <p className="text-xs text-gray-500">
           端末が 1 台だけです。もう 1 台登録しておくと、1 台を失くしても入れます。
@@ -192,14 +216,7 @@ function PasskeyList() {
             className="rounded border border-gray-300 px-2 py-1.5 text-sm"
           />
         </div>
-        <button
-          type="button"
-          disabled={add.isPending}
-          onClick={() => add.mutate()}
-          className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          ＋ この端末を追加
-        </button>
+        <Chip payload={{ kind: ADD_KIND, id: ADD_KIND, label: "＋ この端末を追加" }} onTap={addNow} disabled={add.isPending} touchAction="none" />
       </div>
       {error && (
         <p role="alert" className="text-sm text-red-600">
@@ -252,6 +269,7 @@ function KeptSessions() {
   });
 
   const items: KeptSession[] = kept.data ?? [];
+  const drop = useDropTarget({ accepts: (payload) => payload.kind === KEEP_KIND, onDrop: () => setConfirming(true) });
   return (
     <section aria-labelledby="kept-heading" className="space-y-3">
       <h3 id="kept-heading" className="text-sm font-bold text-gray-900">
@@ -278,13 +296,14 @@ function KeptSessions() {
             className="rounded border border-gray-300 px-2 py-1.5 text-sm"
           />
         </div>
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className="rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
-        >
-          この端末はログインしたままにする（キオスク用）
-        </button>
+        <Chip
+          payload={{ kind: KEEP_KIND, id: KEEP_KIND, label: "この端末はログインしたままにする（キオスク用）" }}
+          onTap={() => setConfirming(true)}
+          touchAction="none"
+        />
+        <div {...drop.props} className={`flex min-h-14 items-center rounded-xl border-2 border-dashed border-gray-300 px-3 text-sm text-gray-500 ${drop.className}`}>
+          この端末: 札をここへ置くか、札を押します
+        </div>
       </div>
       {error && (
         <p role="alert" className="text-sm text-red-600">

@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useSettingsTabStore } from "../store/useSettingsTabStore";
 import { renderWithQueryClient, screen } from "../test/test-utils";
 import { SettingsPage } from "./SettingsPage";
 
@@ -14,6 +15,10 @@ vi.mock("../lib/api", () => ({
 
 import * as api from "../lib/api";
 
+beforeEach(() => {
+  useSettingsTabStore.setState({ tab: "sensors" });
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -25,9 +30,9 @@ describe("SettingsPage", () => {
     renderWithQueryClient(<SettingsPage />);
 
     expect(screen.getByRole("button", { name: "センサー" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "アラームのしきい値" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "アラームの記録" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "通知" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Webhook連携" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "外部連携" })).toBeInTheDocument();
   });
 
   it("「ダッシュボード」タブで、新しいダッシュボードを作る欄が出る", async () => {
@@ -35,17 +40,17 @@ describe("SettingsPage", () => {
     vi.mocked(api.fetchDashboards).mockResolvedValue([]);
 
     renderWithQueryClient(<SettingsPage />);
-    await userEvent.click(screen.getByRole("button", { name: "ダッシュボード" }));
+    await userEvent.click(screen.getByRole("button", { name: "ダッシュボードの管理" }));
 
     expect(await screen.findByRole("button", { name: "作成" })).toBeInTheDocument();
   });
 
-  it("OSS 版には「API・取り込み」タブがある", () => {
+  it("OSS 版には「受信の設定」タブがある", () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([]);
 
     renderWithQueryClient(<SettingsPage />);
 
-    expect(screen.getByRole("button", { name: "API・取り込み" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "受信の設定" })).toBeInTheDocument();
   });
 
   it("アラームタブに切り替えられる", async () => {
@@ -55,9 +60,9 @@ describe("SettingsPage", () => {
 
     renderWithQueryClient(<SettingsPage />);
 
-    await user.click(screen.getByRole("button", { name: "アラームのしきい値" }));
+    await user.click(screen.getByRole("button", { name: "アラームの記録" }));
 
-    expect(await screen.findByText(/該当するアラームはありません/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "アラームの記録" })).toBeInTheDocument();
   });
 
   it("通知タブに切り替えられる", async () => {
@@ -79,16 +84,16 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("通知", { selector: "h2" })).toBeInTheDocument();
   });
 
-  it("Webhook連携タブに切り替えられる", async () => {
+  it("外部連携タブに切り替えられる", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([]);
     vi.mocked(api.fetchWebhookSubscriptions).mockResolvedValue([]);
 
     renderWithQueryClient(<SettingsPage />);
 
-    await user.click(screen.getByRole("button", { name: "Webhook連携" }));
+    await user.click(screen.getByRole("button", { name: "外部連携" }));
 
     // WebhookSettingsPanelが描画されていれば静的見出しが表示される
-    expect(await screen.findByText("Webhook連携", { selector: "h2" })).toBeInTheDocument();
+    expect(await screen.findByText("外部連携", { selector: "h2" })).toBeInTheDocument();
   });
 });

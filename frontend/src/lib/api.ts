@@ -458,7 +458,7 @@ export const fetchDashboard = async (id: string): Promise<DashboardDetail> => {
 export const createDashboard = (data: { name: string; description?: string }) =>
   request<DashboardDetail>("/api/dashboards", { method: "POST", body: JSON.stringify(data) });
 
-export const updateDashboard = (id: string, data: { name?: string; description?: string }) =>
+export const updateDashboard = (id: string, data: { name?: string; description?: string; layoutConfig?: Record<string, unknown> }) =>
   request<DashboardDetail>(`/api/dashboards/${id}`, {
     method: "PUT",
     body: JSON.stringify(data),
