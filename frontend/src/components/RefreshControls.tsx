@@ -9,7 +9,7 @@
  * 【誰が使うか】TimeRangeControls が、時間の操作の並びに置く（狭い画面では「操作」の中）。
  * 【引数（props）】なし。選択は useRefreshStore に直接読み書きする。
  */
-import { useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { availableRefreshChoices, formatUpdatedAt, isWidgetQueryKey, latestUpdatedAt, type RefreshChoice } from "../lib/refresh-interval";
@@ -35,7 +35,8 @@ export function RefreshControls() {
     // 実際に取得が成功した時刻（dataUpdatedAt）の最新。表示と実データを食い違わせない
     const refresh = () => setUpdatedAt(latestUpdatedAt(cache.findAll({ predicate: (q) => isWidgetQueryKey(q.queryKey) }).map((q) => q.state)));
     refresh();
-    return cache.subscribe(refresh);
+    // 別の部品の描画中にキャッシュが増えることがあるので、後でまとめて反映する（描画中の setState を避ける）
+    return cache.subscribe(notifyManager.batchCalls(refresh));
   }, [queryClient]);
 
   const choices = availableRefreshChoices(IS_MULTI_TENANT);

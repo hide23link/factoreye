@@ -9,12 +9,13 @@ import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { fetchSensorReadingsDownsampled, type DownsampledReadings } from "../lib/api";
-import { CHUNK_BUCKETS, TAIL_BUCKETS, bucketSeconds, chunksFor, tailRange, toSamples, toSignals, type Chunk, type Sample, type Signals } from "../lib/line-data";
-import { sensorIdsOf, stationsOf } from "../lib/line-definition";
+import { CHUNK_BUCKETS, TAIL_BUCKETS, bucketSeconds, chunksFor, tailRange, toSamples, toSignals, type Chunk, type Sample } from "../lib/line-data";
+import { hasItems, isMeasured, sensorIdsOf, stationsOf } from "../lib/line-definition";
+import type { ItemSource } from "../lib/line-items";
 import { historyRows, judgeStation, summarizeLine, type HistoryRow, type LineSummary, type StationView } from "../lib/line-state";
 import { shiftAt, shiftTime, type ShiftTime } from "../lib/shifts";
 import { useRefreshStore } from "../store/useRefreshStore";
-import type { Line, Sensor, Shift } from "../types";
+import type { Line, LineItem, Sensor, Shift } from "../types";
 import { useLatestReadings, useSensors } from "./queries";
 import { useNow } from "./useNow";
 
@@ -22,6 +23,8 @@ import { useNow } from "./useNow";
 const REFETCH_MS = 5_000;
 /** 区切りの終わりからこの時間が過ぎたら、もう取り直さない（遅れて届く分を待つ） */
 const SETTLE_MS = 60_000;
+/** 項目があるラインは、直の始まりでも測定値の線が引けるように、少なくともこの長さを読む */
+export const SPARK_MS = 30 * 60_000;
 
 export interface LineData {
   status: "loading" | "error" | "ready";
@@ -46,8 +49,9 @@ export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
     return sensorIdsOf(line).filter((id) => exists.has(id));
   }, [line, sensors]);
 
+  const readMs = hasItems(line) ? Math.max(spanMs, SPARK_MS) : spanMs;
   // 区切りの並びは、区切りをまたぐまで同じ
-  const chunks = chunksFor(Math.min(shiftAt(shifts, now).start, now - spanMs), now, width);
+  const chunks = chunksFor(Math.min(shiftAt(shifts, now).start, now - readMs), now, width);
   const requests = sensorIds.flatMap((sensorId) => chunks.map((chunk) => ({ sensorId, chunk })));
   const results = useQueries({
     queries: requests.map(({ sensorId, chunk }) => ({
@@ -61,8 +65,9 @@ export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
     })),
   });
 
-  // 期間より前に受信が止まった通過数のセンサーは、最後の受信の直前も読む（まとめ API に入るので、回数は増えない）
-  const tails = stationsOf(line).flatMap(({ countSensorId: sensorId }) => {
+  // 期間より前に受信が止まった通過数と項目のセンサーは、最後の受信の直前も読む（まとめ API に入るので、回数は増えない）
+  const tailIds = new Set(stationsOf(line).flatMap((s) => [s.countSensorId, ...s.items.map((item) => item.sensorId)]));
+  const tails = [...tailIds].flatMap((sensorId) => {
     const last = latest?.readings.find((r) => r.sensorId === sensorId);
     const range = sensorId && last && chunks.length > 0 ? tailRange(new Date(last.recordedAt).getTime(), chunks[0].from, width) : null;
     return sensorId && range && sensorIds.includes(sensorId) ? [{ sensorId, ...range }] : [];
@@ -74,7 +79,7 @@ export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
       staleTime: Number.POSITIVE_INFINITY,
     })),
   });
-  const olderCounts = new Map(tails.map(({ sensorId }, i) => [sensorId, toSignals(toSamples(tailResults[i].data?.buckets ?? [], width), null).counts]));
+  const older = new Map(tails.map(({ sensorId }, i) => [sensorId, toSamples(tailResults[i].data?.buckets ?? [], width)]));
 
   // 取り直していない間の経過は数えない（取得が古いだけで「停止」と出さないように）
   const live = results.filter((r, i) => r.data && !isSettled(requests[i].chunk, r.dataUpdatedAt));
@@ -82,7 +87,7 @@ export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
   const loading = !sensors || latestPending || [...results, ...tailResults].some((r) => !r.data && !r.isError);
   const failed = [...results, ...tailResults].some((r) => r.isError && !r.data);
   const work = shiftTime(shifts, judgeAt);
-  const views = loading || failed ? [] : buildViews(line, sensors, latest?.readings ?? [], requests, results, olderCounts, width, work, judgeAt);
+  const views = loading || failed ? [] : buildViews(line, sensors, latest?.readings ?? [], requests, results, older, width, work, judgeAt);
   return {
     status: failed ? "error" : loading ? "loading" : "ready",
     retry: () => [...results, ...tailResults].forEach((r) => void r.refetch()),
@@ -113,10 +118,10 @@ export const isSettled = (chunk: Chunk, fetchedAt: number) => fetchedAt > chunk.
 function buildViews(
   line: Line,
   sensors: readonly Sensor[],
-  latest: readonly { sensorId: string; recordedAt: string }[],
+  latest: readonly { sensorId: string; value: number; recordedAt: string }[],
   requests: readonly { sensorId: string }[],
   results: readonly UseQueryResult<DownsampledReadings>[],
-  olderCounts: ReadonlyMap<string, Signals["counts"]>,
+  older: ReadonlyMap<string, Sample[]>,
   width: number,
   work: ShiftTime,
   now: number,
@@ -127,30 +132,37 @@ function buildViews(
     list.push(...toSamples(results[i].data?.buckets ?? [], width));
     samples.set(sensorId, list);
   });
-  const latestAt = new Map(latest.map((r) => [r.sensorId, new Date(r.recordedAt).getTime()]));
+  const latestAt = new Map(latest.map((r) => [r.sensorId, { time: new Date(r.recordedAt).getTime(), value: r.value }]));
+  const itemSource = (item: LineItem): ItemSource => {
+    const id = item.sensorId ?? "";
+    return { item, sensor: sensors.find((s) => s.id === id), samples: [...(older.get(id) ?? []), ...(samples.get(id) ?? [])], latest: latestAt.get(id) };
+  };
 
   return line.stages.flatMap((stage) =>
     stage.stations.map((station) => {
-      const assigned = [station.countSensorId, station.cycleSensorId].filter((id): id is string => id !== null);
+      const counted = [station.countSensorId, station.cycleSensorId].filter((id): id is string => id !== null);
+      // 項目だけの号機は、項目のセンサーの受信で生死を見る
+      const assigned = isMeasured(station) ? counted : station.items.flatMap((item) => item.sensorId ?? []);
       const [count, cycle] = [station.countSensorId, station.cycleSensorId].map((id) => (id !== null ? (samples.get(id) ?? null) : null));
       const signals = toSignals(count, cycle);
       // 同じ機器のほかのセンサー（温度・ハートビートなど）が届いていれば、機器は生きている
       const devices = sensors.filter((s) => assigned.includes(s.id) && s.deviceId).map((s) => s.deviceId);
       const related = sensors.filter((s) => assigned.includes(s.id) || (s.deviceId && devices.includes(s.deviceId))).map((s) => s.id);
-      const seen = [...related.flatMap((id) => latestAt.get(id) ?? []), ...signals.receipts.slice(-1)];
+      const seen = [...related.flatMap((id) => latestAt.get(id)?.time ?? []), ...signals.receipts.slice(-1)];
       return judgeStation({
         line,
         station,
         stage,
         signals,
-        olderCounts: station.countSensorId ? olderCounts.get(station.countSensorId) : undefined,
+        items: station.items.map(itemSource),
+        width,
+        olderCounts: station.countSensorId ? toSignals(older.get(station.countSensorId) ?? [], null).counts : undefined,
         missing: assigned.length > 0 && !assigned.some((id) => sensors.some((s) => s.id === id)),
         lastSeen: seen.length > 0 ? Math.min(now, Math.max(...seen)) : null,
-        lastCycleAt: station.cycleSensorId ? (latestAt.get(station.cycleSensorId) ?? null) : null,
+        lastCycleAt: station.cycleSensorId ? (latestAt.get(station.cycleSensorId)?.time ?? null) : null,
         work,
         now,
       });
     }),
   );
 }
-
