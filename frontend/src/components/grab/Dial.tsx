@@ -86,7 +86,8 @@ function DialShell({ label, text, now, min, max, disabled, inStrip, onDrag, onDr
 export interface DialProps {
   label: string;
   value: number | null;
-  onChange: (value: number | null) => void;
+  /** 保存が順番待ちになる呼び出し側は、その Promise を返す */
+  onChange: (value: number | null) => unknown;
   onPreview?: (value: number | null) => void;
   min?: number;
   max?: number;
@@ -107,12 +108,22 @@ export function Dial(props: DialProps) {
   // 動かしている間の値（undefined=動かしていない）
   const [draft, setDraft] = useState<number | null | undefined>(undefined);
   const { ask, popup } = useTextPopup();
-  const shown = draft === undefined ? value : draft;
-  const start = value ?? props.startValue ?? min ?? 0;
+  // 保存を待っている値。onChange が Promise を返すとき（順番待ちの保存）だけ覚え、続けて押してもここから数える。
+  // 保存が終われば（失敗しても）捨てて、value に従う
+  const [sent, setSent] = useState<number | null | undefined>(undefined);
+  const latestSend = useRef(0);
+  const current = sent === undefined ? value : sent;
+  const shown = draft === undefined ? current : draft;
+  const start = current ?? props.startValue ?? min ?? 0;
 
   const stepped = (from: number, count: number) => clamp(snap(from + count * step, step), min, max);
   const commit = (next: number | null) => {
-    if (next !== value) onChange(next);
+    if (next === current) return;
+    const saving = onChange(next);
+    if (!(saving instanceof Promise)) return;
+    setSent(next);
+    const send = ++latestSend.current;
+    void saving.finally(() => send === latestSend.current && setSent(undefined));
   };
   const finish = () => {
     setDraft(undefined);
@@ -123,7 +134,7 @@ export function Dial(props: DialProps) {
     const box = event.currentTarget.getBoundingClientRect();
     ask({
       label: unit ? `${label}（${unit}）` : label,
-      value: value === null ? "" : props.format ? props.format(value) : String(value),
+      value: current === null ? "" : props.format ? props.format(current) : String(current),
       point: { x: box.left + box.width / 2, y: box.top },
       inputMode: props.parse ? "text" : "decimal",
       onDone: (text) => {
@@ -137,7 +148,7 @@ export function Dial(props: DialProps) {
 
   const onKey = (key: string): boolean => {
     const counts: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 };
-    if (key in counts) commit(value === null ? clamp(start, min, max) : stepped(value, counts[key]));
+    if (key in counts) commit(current === null ? clamp(start, min, max) : stepped(current, counts[key]));
     else if (key === "Home" && min !== undefined) commit(min);
     else if (key === "End" && max !== undefined) commit(max);
     else if (key === "Delete" && allowEmpty) commit(null);
@@ -162,7 +173,7 @@ export function Dial(props: DialProps) {
       onDrop={finish}
       onCancel={() => {
         setDraft(undefined);
-        onPreview?.(value);
+        onPreview?.(current);
       }}
       onPress={type}
       onKey={onKey}

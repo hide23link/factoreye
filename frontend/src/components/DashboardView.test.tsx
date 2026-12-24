@@ -627,6 +627,20 @@ describe("DashboardView", () => {
     });
 
 
+    it("棚の札にフォーカスがあっても Esc で選択を外せる。Delete では部品を消さない", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [makeWidget({ id: "w1" })] });
+      renderWithQueryClient(<DashboardView dashboardId="d1" />);
+      await startEditing(user);
+      await user.click(await screen.findByRole("group", { name: "アラーム一覧" }));
+
+      screen.getByRole("button", { name: "☰ 一覧" }).focus();
+      await user.keyboard("{Delete}");
+      expect(api.deleteWidget).not.toHaveBeenCalled();
+      await user.keyboard("{Escape}");
+      expect(useEditorStore.getState().selectedWidgetId).toBeNull();
+    });
+
     it("空の画面には、下の棚から引き上げる案内を出す", async () => {
       const user = userEvent.setup();
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
@@ -1145,6 +1159,8 @@ describe("DashboardView", () => {
         within(card).getByRole("button", { name: "点" }).focus();
         await user.keyboard("{Delete}");
         await waitFor(() => expect(vi.mocked(api.updateWidget).mock.calls.length).toBeGreaterThan(1));
+        // 札が消えたあとに続けて Delete を押しても、部品は消えない
+        await user.keyboard("{Delete}");
         expect(api.deleteWidget).not.toHaveBeenCalled();
       });
     });

@@ -554,8 +554,14 @@ describe("SensorSettingsPanel", () => {
     await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { thresholdMaxWarning: 10 }));
 
     within(card("圧力計A-1")).getByRole("button", { name: "重故障の上限 10" }).focus();
+    // 保存したあとの取り直しでは、外れた状態を返す
+    vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor, thresholdMaxCritical: null }]);
     await user.keyboard("{Delete}");
     await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { thresholdMaxCritical: null }));
+
+    // 外した札は、その場で戻せる
+    await user.click(within(card("圧力計A-1")).getByRole("button", { name: "元に戻す" }));
+    await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { thresholdMaxCritical: 10 }));
   });
 
   it("つまみは矢印キーで動き、隣のつまみを越えない", async () => {

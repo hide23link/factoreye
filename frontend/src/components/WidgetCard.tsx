@@ -249,6 +249,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
     <div
       data-widget-id={widget.id}
       data-grab-keep
+      data-grab-own
       data-drop-id={drop.props["data-drop-id"]}
       role="group"
       aria-label={label}
@@ -258,6 +259,8 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
       onClick={editing ? () => select(widget.id) : undefined}
       // 帯は移動（格子）に使うので、払う操作は帯の外だけ
       onPointerDown={(e) => {
+        // 形の切り替えは指とペンだけ（マウスの横ドラッグで、うっかり作り替えないように。マウスは下の棚の「形」の札）
+        if (e.pointerType === "mouse") return;
         if (!(e.target as HTMLElement).closest(".widget-drag-handle, .react-resizable-handle")) swipe.onPointerDown(e);
       }}
       onKeyDown={(e) => {

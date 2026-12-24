@@ -12,7 +12,7 @@ export function WorkHoursDials({ widget, actions }: SettingProps) {
   const save = saver({ widget, actions });
   // 開始を終了以降にしたときは、終了を開始の 1 時間後に直す（稼働時間が 0 にならないように）
   const changeStart = (hour: number) =>
-    void actions.patchFromLatest(widget, (latest) => ({
+    actions.patchFromLatest(widget, (latest) => ({
       config: { ...latest.config, workStartHour: hour, workEndHour: Math.max(scheduleFromConfig(latest.config).endHour, hour + 1) },
     }));
   return (

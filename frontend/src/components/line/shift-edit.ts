@@ -25,10 +25,10 @@ export function formatAxis(minutes: number): string {
   return minutes >= DAY_MINUTES ? `翌${clock}` : clock;
 }
 
-/** "8:30"・"翌1:00"・全角でも読む。読めなければ undefined */
+/** "8:30"・"翌1:00"・"830"・"8"・全角でも読む。読めなければ undefined */
 export function parseClock(text: string): number | undefined {
-  const found = /^翌?\s*([01]?\d|2[0-3])[:時]([0-5]\d)?分?$/.exec(text.normalize("NFKC").trim());
-  return found ? Number(found[1]) * 60 + Number(found[2] ?? 0) : undefined;
+  const found = /^翌?\s*([01]?\d|2[0-3])(?:[:時]([0-5]\d)?分?|([0-5]\d))?$/.exec(text.normalize("NFKC").trim());
+  return found ? Number(found[1]) * 60 + Number(found[2] ?? found[3] ?? 0) : undefined;
 }
 
 /** 時刻 minutes を、low から 24 時間の範囲の値にする（帯の上で隣のつまみを越えないように） */

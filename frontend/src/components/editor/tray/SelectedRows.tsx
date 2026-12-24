@@ -47,14 +47,14 @@ function PlacementDials({ widget, actions }: SettingProps) {
   const current = { column: widget.gridColumn, row: widget.gridRow, width: widget.gridWidth, height: widget.gridHeight };
   const apply = (change: Partial<typeof current>) => {
     const next = clampPlacement({ ...current, ...change });
-    void actions.saveLayout([{ i: widget.id, x: next.column - 1, y: next.row - 1, w: next.width, h: next.height }]);
+    return actions.saveLayout([{ i: widget.id, x: next.column - 1, y: next.row - 1, w: next.width, h: next.height }]);
   };
   return (
     <>
-      <Dial label="列" value={current.column} min={1} max={12} onChange={(v) => v !== null && apply({ column: v })} inStrip />
-      <Dial label="行" value={current.row} min={1} onChange={(v) => v !== null && apply({ row: v })} inStrip />
-      <Dial label="幅" value={current.width} min={1} max={12} onChange={(v) => v !== null && apply({ width: v })} inStrip />
-      <Dial label="高さ" value={current.height} min={1} max={40} onChange={(v) => v !== null && apply({ height: v })} inStrip />
+      <Dial label="列" value={current.column} min={1} max={12} onChange={(v) => (v === null ? undefined : apply({ column: v }))} inStrip />
+      <Dial label="行" value={current.row} min={1} onChange={(v) => (v === null ? undefined : apply({ row: v }))} inStrip />
+      <Dial label="幅" value={current.width} min={1} max={12} onChange={(v) => (v === null ? undefined : apply({ width: v }))} inStrip />
+      <Dial label="高さ" value={current.height} min={1} max={40} onChange={(v) => (v === null ? undefined : apply({ height: v }))} inStrip />
     </>
   );
 }

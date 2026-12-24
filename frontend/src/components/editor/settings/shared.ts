@@ -15,7 +15,7 @@ export interface SettingProps {
 export const saver =
   ({ widget, actions }: SettingProps) =>
   (change: Partial<WidgetConfig>) =>
-    void actions.patchConfig(widget, change);
+    actions.patchConfig(widget, change);
 
 export const BREAK_OPTIONS = [
   { value: 0, label: "なし" },

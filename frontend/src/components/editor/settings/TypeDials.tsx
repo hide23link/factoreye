@@ -18,7 +18,7 @@ function TimelineDials({ widget, actions }: SettingProps) {
   const { data: sensors } = useSensors();
   const stops = widget.config.stateStopValues ?? {};
   const changeStop = (sensorId: string, value: number | null) =>
-    void actions.patchFromLatest(widget, (latest) => {
+    actions.patchFromLatest(widget, (latest) => {
       const next = { ...(latest.config.stateStopValues ?? {}) };
       if (value === null) delete next[sensorId];
       else next[sensorId] = value;

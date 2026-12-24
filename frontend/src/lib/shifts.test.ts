@@ -1,3 +1,6 @@
+import { parseClock } from "../components/line/shift-edit";
+import { switchSlotPatch } from "./widget-sensor-slots";
+import type { Widget } from "../types";
 import { describe, expect, it } from "vitest";
 
 import type { Shift } from "../types";
@@ -110,5 +113,25 @@ describe("休憩・時間外と停止", () => {
   it("前の直の生産と停止は、この直に数えない", () => {
     const { summary } = read(DAY_SHIFT, passing(jst(23, "16:00"), jst(23, "16:10")), jst(24, "08:00") + 10_000);
     expect(summary).toMatchObject({ produced: 0, troubles: 0 });
+  });
+});
+
+describe("parseClock", () => {
+  it("区切りのない時刻と、時だけの入力も読む", () => {
+    expect(["800", "8", "1730", "130", "翌1:00"].map(parseClock)).toEqual([480, 480, 1050, 90, 60]);
+    expect(["2500", "8:7", "abc"].map(parseClock)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("switchSlotPatch", () => {
+  const monitor = (sensorIds: string[], countSensorIds: string[]) => ({ type: "LineMonitor", config: { sensorIds, countSensorIds } }) as unknown as Widget;
+
+  it("間隔と通過数の間で移し、代表のセンサーも直す", () => {
+    expect(switchSlotPatch(monitor(["a"], ["b"]), "a")).toEqual({ sensorId: null, config: { sensorIds: [], countSensorIds: ["b", "a"] } });
+    expect(switchSlotPatch(monitor([], ["b"]), "b")).toEqual({ sensorId: "b", config: { sensorIds: ["b"], countSensorIds: [] } });
+  });
+
+  it("移す先が 2 つ埋まっていれば移さない", () => {
+    expect(switchSlotPatch(monitor(["a"], ["b", "c"]), "a")).toBeNull();
   });
 });

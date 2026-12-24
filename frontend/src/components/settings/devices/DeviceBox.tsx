@@ -128,11 +128,13 @@ function DeviceConfirm({ device, actions }: { device: Device; actions: DeviceAct
 export function DeviceBox({ device }: { device: Device }) {
   const actions = useDeviceActions(device);
   const { error, setError, setConfirming, attach } = actions;
+  // 所属は画面から戻せないので、落としてすぐには確定しない
+  const [attaching, setAttaching] = useState<{ id: string; label: string } | null>(null);
   const active = device.revokedAt === null;
 
   const drop = useDropTarget({
     accepts: (payload) => (payload.kind !== SENSOR_KIND ? false : active || "鍵が失効した機器には、所属させられません"),
-    onDrop: (payload) => attach.mutate(payload.id),
+    onDrop: (payload) => setAttaching(payload),
   });
   const grab = useGrabSource({
     payload: { kind: "device", id: device.id, label: device.name },
@@ -174,6 +176,19 @@ export function DeviceBox({ device }: { device: Device }) {
         )}
       </div>
       <DeviceConfirm device={device} actions={actions} />
+      {attaching && (
+        <ConfirmDialog
+          title="機器に所属させますか"
+          message={`センサー「${attaching.label}」を機器 ${device.name} に所属させます。以後はこの機器のキーでしか送れなくなり、共通の API キーでの送信は止まります。画面からは外せません。`}
+          confirmLabel="所属させる"
+          confirmTone="primary"
+          onConfirm={() => {
+            setAttaching(null);
+            attach.mutate(attaching.id);
+          }}
+          onCancel={() => setAttaching(null)}
+        />
+      )}
     </li>
   );
 }

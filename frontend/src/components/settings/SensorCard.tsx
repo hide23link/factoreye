@@ -117,9 +117,16 @@ function LimitRail({ sensor, scale, needle, save }: LimitsProps) {
   return <Rail label="しきい値の帯" {...scale} knobs={knobs} segments={segments} needle={needle} marks={[{ value: scale.min }, { value: scale.max }]} />;
 }
 
+/** 外したままか（付け直されていれば、古い値に戻す操作は出さない） */
+const isUnset = (sensor: Sensor, key: keyof SensorChange) =>
+  key === "enabled" ? sensor.enabled : key === "thresholdDeadBand" ? sensor.thresholdDeadBand === 0 : sensor[key as LimitKey] === null;
+
 /** 付いている札。押すと数字を直し、外へ出す（Delete キー）と外れる */
 function Tags({ sensor, save }: LimitsProps) {
   const { ask, popup } = useTextPopup();
+  // 直前に外した札。指が少しはみ出して外れたときに、その場で戻せるようにする
+  const [removed, setRemoved] = useState<{ label: string; undo: SensorChange } | null>(null);
+  const forgetRemoved = (key: keyof SensorChange) => setRemoved((last) => (last && key in last.undo ? null : last));
   const edit = (label: string, value: number, key: LimitKey | "thresholdDeadBand") => ({
     onTap: (event: Parameters<typeof pointOf>[0]) =>
       ask({
@@ -129,25 +136,46 @@ function Tags({ sensor, save }: LimitsProps) {
         inputMode: "decimal",
         onDone: (text) => {
           const typed = parseNumber(text);
-          if (typeof typed === "number") save({ [key]: typed });
+          if (typeof typed !== "number") return;
+          forgetRemoved(key);
+          save({ [key]: typed });
         },
       }),
   });
-  const tag = (id: string, label: string, remove: () => void, rest: object = {}) => (
-    <Chip key={id} attached payload={{ kind: "sensor-limit", id: `${sensor.id}|${id}`, label }} onDragOut={remove} onRemove={remove} {...rest} />
-  );
+  const tag = (id: string, label: string, change: SensorChange, undo: SensorChange, rest: object = {}) => {
+    const remove = () => {
+      setRemoved({ label, undo });
+      save(change);
+    };
+    return <Chip key={id} attached payload={{ kind: "sensor-limit", id: `${sensor.id}|${id}`, label }} onDragOut={remove} onRemove={remove} {...rest} />;
+  };
   const limits = LIMIT_KEYS.flatMap((key) => {
     const value = sensor[key];
-    return value === null ? [] : [tag(key, `${LIMIT_LABEL[key]} ${value}`, () => save({ [key]: null }), edit(LIMIT_LABEL[key], value, key))];
+    return value === null ? [] : [tag(key, `${LIMIT_LABEL[key]} ${value}`, { [key]: null }, { [key]: value }, edit(LIMIT_LABEL[key], value, key))];
   });
   const dead = sensor.thresholdDeadBand;
   const empty = limits.length === 0 && dead === 0 && sensor.enabled;
   return (
-    <div data-grab-own className="flex min-h-12 flex-wrap items-center gap-2 border-t border-dashed border-gray-300 pt-2">
+    <div className="flex min-h-12 flex-wrap items-center gap-2 border-t border-dashed border-gray-300 pt-2">
       {limits}
-      {dead > 0 && tag("dead", `不感帯 ${dead}`, () => save({ thresholdDeadBand: 0 }), edit("不感帯", dead, "thresholdDeadBand"))}
-      {!sensor.enabled && tag("rest", "休み中（無効）", () => save({ enabled: true }))}
+      {dead > 0 && tag("dead", `不感帯 ${dead}`, { thresholdDeadBand: 0 }, { thresholdDeadBand: dead }, edit("不感帯", dead, "thresholdDeadBand"))}
+      {!sensor.enabled && tag("rest", "休み中（無効）", { enabled: true }, { enabled: false })}
       {empty && <span className="text-xs text-gray-500">しきい値なし。棚の札をここへ</span>}
+      {removed && Object.keys(removed.undo).every((key) => isUnset(sensor, key as keyof SensorChange)) && (
+        <p role="status" className="flex items-center gap-2 text-xs text-gray-500">
+          「{removed.label}」を外しました
+          <button
+            type="button"
+            onClick={() => {
+              save(removed.undo);
+              setRemoved(null);
+            }}
+            className="min-h-10 rounded border border-gray-300 px-3 text-sm"
+          >
+            元に戻す
+          </button>
+        </p>
+      )}
       {popup}
     </div>
   );
@@ -198,7 +226,7 @@ export function SensorCard({ sensor, live, now, selected, onToggle, onDeleted }:
   const drop = useTagDrop(sensor, scale, save, askUnit);
   const props = { sensor, scale, needle: value, save };
   return (
-    <article aria-label={sensor.name} {...drop.props} className={`flex min-w-0 flex-col gap-2 rounded-xl border bg-white p-3 ${selected ? "col-span-full border-blue-600" : "border-gray-200"} ${drop.className}`}>
+    <article data-grab-own aria-label={sensor.name} {...drop.props} className={`flex min-w-0 flex-col gap-2 rounded-xl border bg-white p-3 ${selected ? "col-span-full border-blue-600" : "border-gray-200"} ${drop.className}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Chip
           attached

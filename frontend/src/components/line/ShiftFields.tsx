@@ -75,7 +75,8 @@ function ShiftName({ number, shift, onChange, onRemove }: RowProps) {
 function ShiftRail({ shift, onChange }: RowProps) {
   const { from, to } = shiftSpan(shift);
   const min = from < MORNING ? 0 : MORNING;
-  const max = Math.max(min + DAY_MINUTES, Math.ceil(to / 60) * 60);
+  // 夜勤が右端で止まらないように、終わりの先を 6 時間あける
+  const max = Math.max(min + DAY_MINUTES, Math.ceil(to / 60) * 60 + 360);
   const edge = (label: string, value: number, low: number, commit: (clock: string) => void) => ({
     id: label,
     label,

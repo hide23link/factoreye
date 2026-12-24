@@ -70,6 +70,19 @@ export function moveSensorPatch(widget: Widget, name: SlotName, from: number, to
   return reorder(widget, name, order);
 }
 
+/** ラインモニターのセンサーを、「間隔」と「通過数」の間で移す。移す先が 2 つ埋まっていれば null */
+export function switchSlotPatch(widget: Widget, sensorId: string): WidgetPatch | null {
+  const cycle = widget.config.sensorIds ?? [];
+  const count = widget.config.countSensorIds ?? [];
+  const toCount = cycle.includes(sensorId);
+  const [from, to] = toCount ? [cycle, count] : [count, cycle];
+  if (!from.includes(sensorId) || (to.length >= 2 && !to.includes(sensorId))) return null;
+  const rest = from.filter((id) => id !== sensorId);
+  const next = to.includes(sensorId) ? to : [...to, sensorId];
+  const [sensorIds, countSensorIds] = toCount ? [rest, next] : [next, rest];
+  return { sensorId: sensorIds[0] ?? null, config: { ...widget.config, sensorIds, countSensorIds } };
+}
+
 export function recolorPatch(widget: Widget, index: number, color: string): WidgetPatch {
   const colors = graphSensorIds(widget).map((_, i) => graphColor(widget, i));
   colors[index] = color;

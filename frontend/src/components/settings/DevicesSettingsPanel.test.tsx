@@ -41,6 +41,13 @@ async function carrySensorToDevice() {
   drag(chip, { to: [10, 10], over: screen.getByRole("listitem", { name: "atom01" }) });
 }
 
+/** 所属は戻せないので、確認の小窓で確定する */
+async function confirmAttach() {
+  expect(screen.getByRole("dialog")).toHaveTextContent("画面からは外せません");
+  expect(api.attachDeviceSensors).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "所属させる" }));
+}
+
 function mockLists(devices: Device[], sensors: Sensor[] = []) {
   vi.mocked(api.fetchDevices).mockResolvedValue(devices);
   vi.mocked(api.fetchSensors).mockResolvedValue(sensors);
@@ -111,6 +118,7 @@ describe("DevicesSettingsPanel", () => {
     renderWithQueryClient(<DevicesSettingsPanel />);
 
     await carrySensorToDevice();
+    await confirmAttach();
     await waitFor(() => expect(api.attachDeviceSensors).toHaveBeenCalledWith(device.id, ["ld01-v"]));
   });
 
@@ -120,6 +128,7 @@ describe("DevicesSettingsPanel", () => {
     renderWithQueryClient(<DevicesSettingsPanel />);
 
     await carrySensorToDevice();
+    await confirmAttach();
     expect(await screen.findByRole("alert")).toHaveTextContent("見つからないセンサー");
   });
 
@@ -192,6 +201,7 @@ describe("DevicesSettingsPanel", () => {
     await user.keyboard(" ");
     screen.getByRole("listitem", { name: "atom01" }).focus();
     await user.keyboard("{Enter}");
+    await confirmAttach();
 
     await waitFor(() => expect(api.attachDeviceSensors).toHaveBeenCalledWith(device.id, ["ld01-v"]));
   });

@@ -432,12 +432,11 @@ export function useWidgetActions(dashboard: DashboardDetail) {
 
   const changeType = (widget: Widget, type: WidgetType) => enqueue(() => doChangeType(widget.id, type));
 
-  /** 今の値の形（数値・計器・ゲージ）の切り替え。名前・桁・目盛りの範囲・推移の期間は引き継ぐ */
+  /** 今の値の形（数値・計器・ゲージ）の切り替え。設定は全部引き継ぐ（元の形に戻したときに、失われないように） */
   const changeForm = (widget: Widget, type: WidgetType) =>
     enqueue(() => {
       const latest = currentWidgets().find((w) => w.id === widget.id) ?? widget;
-      const { title, decimals, gaugeMin, gaugeMax, timeRangeHours } = latest.config;
-      return doChangeType(widget.id, type, withoutUndefined({ title, decimals, gaugeMin, gaugeMax, timeRangeHours }));
+      return doChangeType(widget.id, type, withoutUndefined(latest.config));
     });
 
   const duplicate = (widget: Widget) =>

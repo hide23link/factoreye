@@ -35,6 +35,7 @@ import { initTimeRangeFromUrl, resetTimeRange } from "../store/useTimeRangeStore
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget } from "../types";
 import { groupNarrowWidgets, narrowStyleHeight, widgetsInReadingOrder } from "../lib/narrow-layout";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { DashboardNameInput, DashboardRow } from "./editor/DashboardNameFields";
 import { DropSurface } from "./editor/DropSurface";
 import { EditorShelf } from "./editor/EditorShelf";
@@ -254,7 +255,6 @@ function LoadedDashboard({
     const onKeyDown = (e: KeyboardEvent) => {
       // 札・つまみが使ったキー（Delete で札を外す、など）は、部品の操作にしない
       if (e.defaultPrevented || isTyping(e.target)) return;
-      if (e.target instanceof Element && e.target.closest("[data-grab-tray], [data-grab-source], [role=spinbutton], [role=slider]")) return;
       // 確認ダイアログの表示中は、キー操作を画面の裏のウィジェットに効かせない（Delete・Ctrl+Z）
       if (document.querySelector('[role="dialog"]')) return;
       const store = useEditorStore.getState();
@@ -262,6 +262,9 @@ function LoadedDashboard({
         e.preventDefault();
         void actions.undo();
       } else if (e.key === "Delete" && store.selectedWidgetId) {
+        // 棚・札・つまみの上の Delete は、部品の削除にしない（押しっぱなしの 2 回目以降も）
+        const own = "[data-grab-tray], [data-grab-source], [data-card-chips], [role=spinbutton], [role=slider]";
+        if (e.repeat || (e.target instanceof Element && e.target.closest(own))) return;
         const widget = dashboard.widgets.find((w) => w.id === store.selectedWidgetId);
         if (widget) {
           e.preventDefault();
@@ -379,9 +382,11 @@ function LoadedDashboard({
 
   return (
     <div
-      // アラームの行など、自分で横払いを使う所は、画面送りにしない
+      // 画面送りは指の横払いだけ（マウスの横ドラッグは、グラフの期間選択などに使う）。
+      // アラームの行やグラフの中など、自分で横の操作を使う所は、指でも画面送りにしない
       onPointerDown={(event) => {
-        if (!(event.target as Element).closest("[data-swipe-own]")) swipe.onPointerDown(event);
+        if (event.pointerType === "mouse") return;
+        if (!(event.target as Element).closest("[data-swipe-own], .recharts-wrapper")) swipe.onPointerDown(event);
       }}
       style={swipe.style}
       className={`flex min-h-[calc(100dvh-7rem)] flex-col px-2 pt-4 sm:px-4 ${kiosk ? "min-h-screen bg-gray-50" : ""}`}
@@ -435,13 +440,13 @@ function LoadedDashboard({
       {!editing && dashboard.widgets.length === 0 && (
         <p className="text-sm text-gray-500">まだウィジェットがありません。上のつまみを「直す」にして、下の棚から置いてみましょう。</p>
       )}
-      <DropSurface dashboard={dashboard} editing={editing} narrow={isNarrow} onTool={tools}>
+      <DropSurface dashboard={dashboard} editing={editing} narrow={isNarrow} onTool={tools.run}>
         {grid}
       </DropSurface>
 
       {!kiosk && (
         <div className="sticky bottom-14 z-30 -mx-2 mt-auto max-h-[45dvh] overflow-y-auto sm:bottom-0 sm:-mx-4">
-          <DashboardTray dashboard={dashboard} editing={editing} onTool={tools} footer={<DashboardRow key={dashboard.id} dashboard={dashboard} />} />
+          <DashboardTray dashboard={dashboard} editing={editing} onTool={tools.run} footer={<DashboardRow key={dashboard.id} dashboard={dashboard} />} />
         </div>
       )}
 
@@ -464,6 +469,16 @@ function LoadedDashboard({
       )}
 
       <EditorToast />
+      {tools.pending && (
+        <ConfirmDialog
+          title="すべて確認"
+          message={`発生中のアラーム ${tools.pending.length} 件を、全部「確認済み」にします。`}
+          confirmLabel={`${tools.pending.length} 件を確認する`}
+          confirmTone="primary"
+          onConfirm={() => void tools.confirm()}
+          onCancel={tools.cancel}
+        />
+      )}
       {linkDialogOpen && (
         <Suspense fallback={null}>
           <GraphLinkDialog dashboard={dashboard} onClose={() => setLinkDialogOpen(false)} />
