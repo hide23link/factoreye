@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { drag, resetGrab } from "../../test/grab";
 import { PasskeyCancelledError } from "../../lib/passkey";
 import { useAuthStore } from "../../store/useAuthStore";
 import { renderWithQueryClient as render, screen, waitFor, within } from "../../test/test-utils";
@@ -56,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetGrab();
   vi.resetAllMocks();
   useAuthStore.setState({ me: null });
   localStorage.clear();
@@ -149,6 +151,32 @@ describe("端末（パスキー）の一覧", () => {
     expect(api.fetchPasskeys).not.toHaveBeenCalled();
     // キオスク用の設定は、メールのログインでも選べる
     expect(screen.getByRole("button", { name: "この端末はログインしたままにする（キオスク用）" })).toBeInTheDocument();
+  });
+});
+
+describe("つかむ操作", () => {
+  it("端末の ⠿ を Delete しても、確認してから削除する", async () => {
+    const user = userEvent.setup();
+    render(<PasskeysSettingsPanel />);
+
+    (await screen.findByRole("button", { name: "iPhone をつかむ" })).focus();
+    await user.keyboard("{Delete}");
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("iPhone");
+    expect(api.deletePasskey).not.toHaveBeenCalled();
+  });
+
+  it("「ログインしたまま」の札を置くと、確認が出る", async () => {
+    render(<PasskeysSettingsPanel />);
+    await screen.findByText("Mac の Chrome");
+
+    drag(screen.getByRole("button", { name: "この端末はログインしたままにする（キオスク用）" }), {
+      to: [10, 10],
+      over: screen.getByText(/この端末: 札をここへ/),
+    });
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("この端末を盗まれると");
+    expect(api.keepSignedIn).not.toHaveBeenCalled();
   });
 });
 

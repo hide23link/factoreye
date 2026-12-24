@@ -3,7 +3,9 @@
  *
  * - SaaS 版: 書き出し（ログイン中のワークスペースを、gzip のファイルとして保存する）
  * - OSS 版: 書き出し（全データを保存する。他の OSS サーバーへの移行・バックアップ用）、
- *   取り込み（書き出しファイルを選び、確認（dry-run）→ 取り込む、の2段階）
+ *   取り込み（書き出しファイルを選び、確認（dry-run）→ 右へ引いて取り込む、の2段階）
+ *
+ * 書き出しは、「全データ」の札を「ファイル」の枠へ運ぶ（または札を押す・「書き出す」）。
  *
  * どちらが使えるかは、バックエンドの状態（/api/settings/migration/status）で決まる。
  * OSS → SaaS（ワークスペースを選んでの取り込み）は、このパネルではなく復旧ツール
@@ -17,6 +19,10 @@ import { useState } from "react";
 import { useMigrationStatus } from "../../hooks/queries";
 import { downloadWorkspaceExport, importWorkspaceFile } from "../../lib/api";
 import type { MigrationImportResult } from "../../types";
+import { useDropTarget } from "../../lib/grab/use-drop-target";
+import { Chip } from "../grab/Chip";
+import { PullConfirm } from "../grab/PullConfirm";
+import { SlideSwitch } from "../grab/SlideSwitch";
 
 // テーブル名を、画面に出す日本語の名前にする（一覧に出す件数の見出し）
 const TABLE_LABELS: Record<string, string> = {
@@ -29,6 +35,8 @@ const TABLE_LABELS: Record<string, string> = {
   webhook_subscriptions: "Webhook連携",
   notification_settings: "通知設定",
 };
+
+const EXPORT_KIND = "exportAll";
 
 // 書き出しのダウンロード時のファイル名
 const EXPORT_FILE_NAME = "factoreye-workspace.jsonl.gz";
@@ -46,7 +54,7 @@ function CountList({ counts }: { counts: Record<string, number> }) {
   );
 }
 
-/** 書き出しの節。押すと、ファイルをダウンロードさせる（SaaS はワークスペース、OSS は全データ）。 */
+/** 書き出しの節。札を「ファイル」の枠へ運ぶと、ファイルをダウンロードさせる（SaaS はワークスペース、OSS は全データ）。 */
 function ExportSection({ selfHosted }: { selfHosted: boolean }) {
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +73,10 @@ function ExportSection({ selfHosted }: { selfHosted: boolean }) {
     },
     onError: (e: Error) => setError(e.message),
   });
+  const exportNow = () => {
+    if (!exportMutation.isPending) exportMutation.mutate();
+  };
+  const drop = useDropTarget({ accepts: (payload) => payload.kind === EXPORT_KIND, onDrop: exportNow });
 
   return (
     <section className="space-y-2">
@@ -76,14 +88,22 @@ function ExportSection({ selfHosted }: { selfHosted: boolean }) {
           ? "このサーバーの全データ（センサー・測定値・アラーム・ダッシュボード・Webhook連携）を、別の OSS 版サーバーに移すためのファイルとして書き出します。移行先では「取り込み」から読み込んでください。"
           : "このワークスペースのセンサー・測定値・アラーム・ダッシュボード・Webhook連携を、OSS版に移すためのファイルとして書き出します。ユーザー情報とログイン情報は含みません。"}
       </p>
-      <button
-        type="button"
-        onClick={() => exportMutation.mutate()}
-        disabled={exportMutation.isPending}
-        className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-      >
-        {exportMutation.isPending ? "書き出し中..." : "書き出す"}
-      </button>
+      <div className="flex flex-wrap items-stretch gap-3">
+        <div data-grab-own className="flex items-center">
+          <Chip payload={{ kind: EXPORT_KIND, id: EXPORT_KIND, label: "📦 全データ" }} onTap={exportNow} touchAction="none" />
+        </div>
+        <div {...drop.props} className={`flex min-h-16 flex-1 flex-wrap items-center gap-2 rounded-xl border-2 border-dashed border-gray-300 p-2 ${drop.className}`}>
+          <span className="text-sm text-gray-500">ファイル: 「全データ」をここへ運ぶと書き出します</span>
+          <button
+            type="button"
+            onClick={exportNow}
+            disabled={exportMutation.isPending}
+            className="min-h-10 rounded bg-blue-600 px-4 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {exportMutation.isPending ? "書き出し中..." : "書き出す"}
+          </button>
+        </div>
+      </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </section>
   );
@@ -148,23 +168,21 @@ function ImportSection() {
         className="block text-sm"
       />
 
-      <label className="flex items-start gap-2 text-sm text-gray-700">
-        <input
-          type="checkbox"
-          checked={withNotifications}
-          onChange={(event) => {
-            setWithNotifications(event.target.checked);
+      <div className="flex flex-col items-start gap-1">
+        <SlideSwitch
+          label="通知設定"
+          value={withNotifications}
+          options={[
+            { value: false, label: "通知は移さない" },
+            { value: true, label: "通知も移す" },
+          ]}
+          onChange={(next) => {
+            setWithNotifications(next);
             setPreview(null);
           }}
-          className="mt-0.5"
         />
-        <span>
-          通知設定も移す
-          <span className="block text-xs text-gray-500">
-            移行先の Discord 通知設定（現在の値）を、ファイルの内容で上書きします。
-          </span>
-        </span>
-      </label>
+        <span className="text-xs text-gray-500">「通知も移す」は、移行先の Discord 通知設定（現在の値）を、ファイルの内容で上書きします。</span>
+      </div>
 
       <button
         type="button"
@@ -179,14 +197,13 @@ function ImportSection() {
         <div className="space-y-2 rounded border border-blue-200 bg-blue-50 p-3">
           <p className="text-sm font-medium text-gray-900">取り込める件数</p>
           <CountList counts={preview.counts} />
-          <button
-            type="button"
-            onClick={() => importMutation.mutate()}
-            disabled={busy}
-            className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {importMutation.isPending ? "取り込み中..." : "この内容で取り込む"}
-          </button>
+          <div className="max-w-md">
+            <PullConfirm
+              label={importMutation.isPending ? "取り込み中..." : "右へ引いて、この内容で取り込む"}
+              disabled={busy}
+              onConfirm={() => importMutation.mutate()}
+            />
+          </div>
         </div>
       )}
 
