@@ -79,7 +79,8 @@ export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
       staleTime: Number.POSITIVE_INFINITY,
     })),
   });
-  const older = new Map(tails.map(({ sensorId }, i) => [sensorId, toSamples(tailResults[i].data?.buckets ?? [], width)]));
+  // 読んだ区間と重なる分は除く（同じ受信を 2 回数えない）
+  const older = new Map(tails.map(({ sensorId }, i) => [sensorId, toSamples(tailResults[i].data?.buckets ?? [], width).filter((s) => s.time < chunks[0].from)]));
 
   // 取り直していない間の経過は数えない（取得が古いだけで「停止」と出さないように）
   const live = results.filter((r, i) => r.data && !isSettled(requests[i].chunk, r.dataUpdatedAt));

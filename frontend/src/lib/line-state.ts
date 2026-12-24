@@ -423,7 +423,7 @@ export interface HistoryRow {
   text: string;
   kind: "stop" | "slow" | "offline" | "alarm" | "range";
   ongoing: boolean;
-  /** 異常・範囲外: 正常な値が届いて終わった */
+  /** 停止・異常・範囲外: 正常に戻ったと分かって終わった */
   recovered?: boolean;
   /** 同じ号機の同じ時刻の行を見分ける（項目の ID） */
   itemId?: string;
@@ -447,13 +447,24 @@ function itemRows(view: StationView, common: Pick<HistoryRow, "stationId" | "pla
   });
 }
 
+/**
+ * 終わった停止が、復旧したと分かるか。停止の後に通過があり、その間に通信なしがないこと。
+ * 信号（運転・異常）の停止は、正常な値が届いて終わっていればよい。
+ */
+function stopRecovered({ signals, offlineRanges, items }: StationView, { to }: Range): boolean {
+  const near = (time: number) => Math.abs(time - to) < 1000;
+  if (items.some((v) => v.item.kind !== "value" && v.records.some((r) => r.recovered && near(r.to)))) return true;
+  const next = signals.passes.find((p) => p.time > to - 1000);
+  return next !== undefined && !offlineRanges.some((o) => o.from > to - 1000 && o.from < next.time);
+}
+
 /** 停止・遅れ・通信なし・異常・範囲外の記録（新しい順） */
 export function historyRows(views: readonly StationView[]): HistoryRow[] {
   const rows = views.flatMap((view) => {
     const common = { stationId: view.station.id, place: placeName(view.stage, view.station) };
     const lastStop = view.stops.at(-1);
     const list: HistoryRow[] = [
-      ...view.stops.map((r) => ({ ...common, time: r.from, kind: "stop" as const, text: `停止 ${formatDuration(r.seconds)}`, ongoing: isDown(view.state) && r === lastStop })),
+      ...view.stops.map((r) => ({ ...common, time: r.from, kind: "stop" as const, text: `停止 ${formatDuration(r.seconds)}`, ongoing: isDown(view.state) && r === lastStop, recovered: stopRecovered(view, r) })),
       ...view.slows.map((r) => ({ ...common, time: r.from, kind: "slow" as const, text: `遅れ（最大 ${formatSeconds(r.max)}、失った時間 ${formatDuration(r.lost)}）`, ongoing: false })),
       ...view.offlineRanges.map((r) => ({ ...common, time: r.from, kind: "offline" as const, text: `通信なし ${formatDuration(r.seconds)}`, ongoing: false })),
       ...itemRows(view, common),

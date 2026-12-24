@@ -107,10 +107,10 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
 const rowKey = (row: HistoryRow) => `${row.stationId}-${row.itemId ?? ""}-${row.kind}-${row.time}`;
 
 function stateWord(row: HistoryRow): string {
-  if (row.kind === "stop") return row.ongoing ? "停止中" : KIND.stop[0];
-  if (row.kind !== "alarm" && row.kind !== "range") return KIND[row.kind][0];
-  // 通信なしで途切れた異常・範囲外は、復旧したか分からない
-  return row.ongoing ? "発生中" : row.recovered ? "復旧" : "不明";
+  if (row.kind === "slow" || row.kind === "offline") return KIND[row.kind][0];
+  if (row.ongoing) return row.kind === "stop" ? "停止中" : "発生中";
+  // 通信なしで途切れた停止・異常・範囲外は、復旧したか分からない
+  return row.recovered ? "復旧" : "不明";
 }
 
 function Item({ row }: { row: HistoryRow }) {

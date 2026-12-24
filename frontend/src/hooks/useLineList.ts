@@ -6,11 +6,12 @@
  * 【引数】lines = 一覧に出すライン、shifts = 工場の直。
  */
 import { useQueries } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { fetchSensorReadingsDownsampled } from "../lib/api";
-import { TAIL_BUCKETS, bucketSeconds, tailRange, toSamples, type Sample } from "../lib/line-data";
+import { TAIL_BUCKETS, bucketSeconds, toSamples, type Sample } from "../lib/line-data";
 import { sensorIdsOf, stationsOf } from "../lib/line-definition";
-import { recentCount, recentRange, sendsDensely, signalsSince, totalRange, type Total } from "../lib/line-list";
+import { evidenceRange, recentCount, recentRange, sendsDensely, signalsSince, totalRange, type Total } from "../lib/line-list";
 import { summarizeLine, type LineSummary } from "../lib/line-state";
 import { shiftTime } from "../lib/shifts";
 import { useRefreshStore } from "../store/useRefreshStore";
@@ -40,6 +41,7 @@ export function useLineList(lines: Line[], shifts: Shift[]): { rows: LineRow[]; 
   const { data: latest, isPending: latestPending } = useLatestReadings();
   const off = useRefreshStore((s) => s.choice) === "off";
   const now = useNow(1000);
+  const [openedAt] = useState(() => Date.now());
   const work = shiftTime(shifts, now);
   const exists = new Set((sensors ?? []).map((s) => s.id));
 
@@ -70,7 +72,8 @@ export function useLineList(lines: Line[], shifts: Shift[]): { rows: LineRow[]; 
       queryFn: async (): Promise<{ to: number; totals: Total[] }> => {
         const range = totalRange(work.start, Date.now(), width);
         if (!range) return { to: work.start, totals: [] };
-        const data = await fetchSensorReadingsDownsampled(sensorId, new Date(range.from).toISOString(), new Date(range.to).toISOString(), range.buckets);
+        // API は終わりの時刻ちょうどの分も含む（まとめた 1 分も）。直近の区間と二重に数えないように、1 ミリ秒手前まで
+        const data = await fetchSensorReadingsDownsampled(sensorId, new Date(range.from).toISOString(), new Date(range.to - 1).toISOString(), range.buckets);
         const seconds = data.bucketSeconds;
         return { to: range.to, totals: data.buckets.map((b) => ({ time: new Date(b.start).getTime() + (seconds * 1000) / 2, seconds, n: b.count, sum: b.avg * b.count, min: b.min, max: b.max })) };
       },
@@ -80,12 +83,14 @@ export function useLineList(lines: Line[], shifts: Shift[]): { rows: LineRow[]; 
   const recentBy = new Map([...reads.keys()].map((key, i) => [key, recent[i]]));
   const totalBy = new Map([...totalReads.keys()].map((key, i) => [key, totals[i]]));
 
-  // 直より前に受信が止まったセンサーは、最後の受信の直前を読む（詳しい部品と同じ取得）
+  // 受信が止まったセンサーは、最後の受信の直前も細かく読む（粗いまとめだけでは、通信なしが「停止」になる）
   const tails = [...totalReads.values()].flatMap(({ sensorId, width }) => {
     const last = latest?.readings.find((r) => r.sensorId === sensorId);
-    const at = last ? new Date(last.recordedAt).getTime() : null;
-    const range = at !== null && at < work.start ? tailRange(at, work.start, width) : null;
-    return range ? [{ sensorId, width, ...range }] : [];
+    if (!last) return [];
+    const at = new Date(last.recordedAt).getTime();
+    const range = evidenceRange(at, work.start, now, width);
+    // 画面を開く前から止まっているものは、読めるまで状態を出さない（開いた後に止まったものは、行を「…」に戻さない）
+    return range ? [{ sensorId, width, waits: at < openedAt, ...range }] : [];
   });
   const tailResults = useQueries({
     queries: tails.map(({ sensorId, from, to, width }) => ({
@@ -94,7 +99,7 @@ export function useLineList(lines: Line[], shifts: Shift[]): { rows: LineRow[]; 
       staleTime: Number.POSITIVE_INFINITY,
     })),
   });
-  const tailBy = new Map(tails.map(({ sensorId, width }, i) => [`${sensorId}/${width}`, tailResults[i]]));
+  const tailBy = new Map(tails.map(({ sensorId, width, waits }, i) => [`${sensorId}/${width}`, { result: tailResults[i], waits }]));
 
   const rows = plans.map(({ line, width, count, sensorIds }): LineRow => {
     const mine = sensorIds.map((sensorId) => ({
@@ -103,7 +108,7 @@ export function useLineList(lines: Line[], shifts: Shift[]): { rows: LineRow[]; 
       total: totalBy.get(`${sensorId}/${width}`),
       tail: tailBy.get(`${sensorId}/${width}`),
     }));
-    const results = mine.flatMap((m) => [m.recent, m.total, m.tail].filter((r) => r !== undefined));
+    const results = mine.flatMap((m) => [m.recent, m.total, m.tail?.waits ? m.tail.result : undefined].filter((r) => r !== undefined));
     if (results.some((r) => r.isError && !r.data)) return { line, summary: null, failed: true };
     if (!sensors || latestPending || results.some((r) => !r.data)) return { line, summary: null, failed: false };
 
@@ -121,13 +126,15 @@ export function useLineList(lines: Line[], shifts: Shift[]): { rows: LineRow[]; 
       ]);
       const rows = total?.data?.totals ?? [];
       if (uses.some((kind) => sendsDensely(rows, line.offlineSeconds, kind))) steady.add(sensorId);
-      const before = toSamples(tail?.data?.buckets ?? [], width);
+      const windowStart = judgeAt - count * width * 1000;
+      // 直近の区間と重なる分は除く（同じ受信を 2 回数えない）
+      const before = toSamples(tail?.result.data?.buckets ?? [], width).filter((s) => s.time < recentRange(judgeAt, width, count).from);
       // 通過数は、直近に通過がなくても最後の通過が分かるように、粗い区間の通過を足す（直近の範囲より新しくはしない）
       if (uses.includes("count")) {
-        const windowStart = judgeAt - count * width * 1000;
         const latestPass = readings.find((r) => r.sensorId === sensorId && r.value > 0.5);
         const passes = [
-          ...rows.filter((t) => t.sum > 0.5).map((t) => ({ time: Math.min(t.time, windowStart), n: t.n, sum: t.sum })),
+          // 区間の中のいつかは分からないので、終わりに置く（中央だと、休憩の直後に「停止」になる）
+          ...rows.filter((t) => t.sum > 0.5).map((t) => ({ time: Math.min(t.time + t.seconds * 500, windowStart), n: t.n, sum: t.sum })),
           ...(latestPass && new Date(latestPass.recordedAt).getTime() < windowStart ? [{ time: new Date(latestPass.recordedAt).getTime(), n: 1, sum: latestPass.value }] : []),
         ].map((p) => ({ ...p, min: 0, avg: p.sum / p.n, max: p.sum }));
         before.push(...passes.sort((a, b) => a.time - b.time));

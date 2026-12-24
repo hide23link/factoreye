@@ -21,6 +21,8 @@ import { BOX, BUTTON, SHELL } from "./line-style";
 const WITH_TARGET = 560;
 /** この幅より狭いと、「間隔」の列も出さない（px） */
 const WITH_INTERVAL = 360;
+/** この幅より狭いと、状態を名前の下に重ねる（px）。列を並べると、名前の幅がなくなる */
+const STACKED = 280;
 /** 件数を出す順（悪いものから） */
 const ORDER: readonly PartState[] = ["alarm", "stop", "partial", "offline", "slow", "fast", "ok", "run", "meas", "waiting", "rest", "unset", "none"];
 
@@ -59,6 +61,7 @@ function List({ dashboardId, lines, shifts, onSettings }: { dashboardId: string;
   const selected = lines.find((l) => l.id === picked) ?? lines[0];
   const withTarget = width === 0 || width >= WITH_TARGET;
   const withInterval = width === 0 || width >= WITH_INTERVAL;
+  const stacked = width > 0 && width < STACKED;
   const counts = ORDER.map((state) => ({ state, count: rows.filter((r) => r.summary?.state === state).length })).filter((c) => c.count > 0);
 
   return (
@@ -80,15 +83,15 @@ function List({ dashboardId, lines, shifts, onSettings }: { dashboardId: string;
         <table className="w-full table-fixed text-xs tabular-nums">
           <colgroup>
             <col />
-            <col className="w-[7.5rem]" />
+            {!stacked && <col className="w-[7.5rem]" />}
             {withInterval && <col className="w-[4.5rem]" />}
-            <col className="w-[4.5rem]" />
+            <col className={stacked ? "w-[3.5rem]" : "w-[4.5rem]"} />
             {withTarget && <col className="w-[8.5rem]" />}
           </colgroup>
           <thead>
             <tr className="sticky top-0 bg-[#ddecfd] text-left">
               <th className="px-1.5 py-1">ライン</th>
-              <th className="px-1.5 py-1">状態</th>
+              {!stacked && <th className="px-1.5 py-1">状態</th>}
               {withInterval && <th className="px-1.5 py-1">間隔</th>}
               <th className="px-1.5 py-1">生産数</th>
               {withTarget && <th className="px-1.5 py-1">目標に対して</th>}
@@ -96,7 +99,7 @@ function List({ dashboardId, lines, shifts, onSettings }: { dashboardId: string;
           </thead>
           <tbody>
             {rows.map((row) => (
-              <Row key={row.line.id} row={row} selected={row.line === selected} withInterval={withInterval} withTarget={withTarget} onPick={() => pick(dashboardId, row.line.id)} />
+              <Row key={row.line.id} row={row} selected={row.line === selected} stacked={stacked} withInterval={withInterval} withTarget={withTarget} onPick={() => pick(dashboardId, row.line.id)} />
             ))}
           </tbody>
         </table>
@@ -105,11 +108,23 @@ function List({ dashboardId, lines, shifts, onSettings }: { dashboardId: string;
   );
 }
 
-function Row({ row, selected, withInterval, withTarget, onPick }: { row: LineRow; selected: boolean; withInterval: boolean; withTarget: boolean; onPick: () => void }) {
+function Row({ row, selected, stacked, withInterval, withTarget, onPick }: { row: LineRow; selected: boolean; stacked: boolean; withInterval: boolean; withTarget: boolean; onPick: () => void }) {
   const { line, summary, failed } = row;
   const produced = summary?.produced ?? null;
   const rate = line.shiftTarget && produced !== null ? Math.round((produced / line.shiftTarget) * 100) : null;
   const warns = summary?.warns ?? [];
+
+  const state = (
+    <>
+      {summary ? `${PART_MARK[summary.state]} ${PART_LABEL[summary.state]}` : failed ? "取得できません" : "…"}
+      {warns.length > 0 && (
+        <span className="ml-1 whitespace-nowrap text-[#c01d3b]" title={warns.join("、")}>
+          ⚠{warns.length}
+        </span>
+      )}
+    </>
+  );
+  const color = summary ? PART_COLOR[summary.state] : undefined;
 
   return (
     <tr className={`widget-no-drag cursor-pointer border-b border-[#cfe0f5] ${selected ? "bg-[#dcebff]" : ""}`} onClick={onPick}>
@@ -117,16 +132,18 @@ function Row({ row, selected, withInterval, withTarget, onPick }: { row: LineRow
         {/* キーボードでも選べるように、名前はボタンにする */}
         <button type="button" className="min-h-8 w-full text-left font-bold [overflow-wrap:anywhere] pointer-coarse:min-h-10" aria-pressed={selected} onClick={onPick}>
           {line.name}
+          {stacked && (
+            <span className="block" style={{ color }}>
+              {state}
+            </span>
+          )}
         </button>
       </td>
-      <td className="px-1.5 py-1 font-bold" style={{ color: summary ? PART_COLOR[summary.state] : undefined }}>
-        {summary ? `${PART_MARK[summary.state]} ${PART_LABEL[summary.state]}` : failed ? "取得できません" : "…"}
-        {warns.length > 0 && (
-          <span className="ml-1 whitespace-nowrap text-[#c01d3b]" title={warns.join("、")}>
-            ⚠{warns.length}
-          </span>
-        )}
-      </td>
+      {!stacked && (
+        <td className="px-1.5 py-1 font-bold" style={{ color }}>
+          {state}
+        </td>
+      )}
       {/* 停止中などは interval が null（出口の号機の今の間隔が無い） */}
       {withInterval && <td className="px-1.5 py-1">{formatSeconds(summary?.interval ?? null)}</td>}
       <td className="break-words px-1.5 py-1">{produced === null ? "—" : produced.toLocaleString("ja-JP")}</td>

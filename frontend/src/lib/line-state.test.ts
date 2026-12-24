@@ -93,6 +93,15 @@ describe("項目（測定値・信号）", () => {
     expect(historyRows([recovered]).filter((r) => r.kind === "alarm")).toMatchObject([{ text: "異常: コード2", ongoing: false, recovered: true }]);
   });
 
+  it("終わった停止は、通過が戻れば復旧、通信なしで途切れたら不明", () => {
+    const stopsOf = (count: Sample[]) => historyRows([judge(newLine("a"), count, null)]).filter((r) => r.kind === "stop" && !r.ongoing && r.time > 0);
+    // 0 を送りながら 100 秒停止 → 通過が戻る
+    expect(stopsOf([...samples(1, 300), ...samples(0, 200).slice(-19), ...samples(1).slice(-40)])).toMatchObject([{ recovered: true }]);
+    // 停止中に通信が切れ、戻ってから通過する
+    const cut = [...samples(1, 500), ...samples(0, 300).slice(-39), ...samples(1).slice(-10)];
+    expect(stopsOf(cut)).toMatchObject([{ recovered: false }]);
+  });
+
   it("測定値の範囲外は状態を変えず、注意に出す", () => {
     const view = withItems(true, [source("value", samples(90))]);
     expect(view.state).toBe("ok");

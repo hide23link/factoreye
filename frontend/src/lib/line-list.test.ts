@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { newLine } from "./line-definition";
-import { recentCount, recentRange, sendsDensely, signalsSince, totalRange, type Total } from "./line-list";
+import { evidenceRange, recentCount, recentRange, sendsDensely, signalsSince, totalRange, type Total } from "./line-list";
 
 const total = (change: Partial<Total>): Total => ({ time: 300_000, seconds: 600, n: 120, sum: 100, min: 0, max: 1, ...change });
 
@@ -18,6 +18,13 @@ describe("一覧が読む範囲", () => {
   it("まとめは 1 分ごとに終わりが進み、直の始まりの直後は読まない", () => {
     expect(totalRange(0, 50_000, 5)).toBeNull();
     expect(totalRange(0, 1_275_000, 5)).toEqual({ from: 0, to: 1_260_000, buckets: 3 });
+  });
+});
+
+describe("止まったセンサーの直前を読む範囲", () => {
+  it("直の中で 30 秒を超えて黙ったら、最後の受信の前 200 区間を読む。届いている間は読まない", () => {
+    expect(evidenceRange(2_000_000, 0, 2_020_000, 5)).toBeNull();
+    expect(evidenceRange(2_000_000, 0, 2_040_000, 5)).toEqual({ from: 1_000_000, to: 2_005_000 });
   });
 });
 

@@ -9,7 +9,7 @@
  * 【誰が使うか】hooks/useLineList.ts。
  */
 import type { Line } from "../types";
-import type { Sample } from "./line-data";
+import { TAIL_BUCKETS, tailRange, type Chunk, type Sample } from "./line-data";
 import { stationsOf, stopLimit } from "./line-definition";
 
 /** 粗い区間の幅（秒） */
@@ -24,6 +24,15 @@ export function recentCount(line: Line, width: number): number {
   const longest = Math.max(0, ...stationsOf(line).map((station) => stopLimit(line, station)));
   const seconds = Math.max(120, longest * 2, line.offlineSeconds * 4);
   return Math.min(1000, Math.max(STEP_BUCKETS * 2, Math.ceil(seconds / width)));
+}
+
+/** 受信が止まったとみなして、直前を読むまでの時間の下限（最新の受信の取り直しは 15 秒ごと） */
+const SILENT_MS = 30_000;
+
+/** 最後の受信の直前を読む範囲。直より前に止まったか、しばらく黙っているときだけ（詳しい部品と同じ取得になる） */
+export function evidenceRange(lastAt: number, shiftStart: number, now: number, width: number): Chunk | null {
+  if (lastAt < shiftStart) return tailRange(lastAt, shiftStart, width);
+  return now - lastAt > SILENT_MS ? { from: lastAt - TAIL_BUCKETS * width * 1000, to: lastAt + width * 1000 } : null;
 }
 
 /** 直近の範囲（ミリ秒）。区間の境目に合わせるので、同じ幅のラインは 1 回の集計にまとまる */
