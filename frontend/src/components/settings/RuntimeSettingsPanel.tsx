@@ -3,7 +3,7 @@
  *
  * サーバーの設定ファイル（config/.env）の、取り込みに関する項目を見て、変える。
  * - 見るだけなら、パスワードは要らない（ロック中）。
- * - 「変更する」→ 管理パスワードで解錠（30 分有効）→ 入力 →「保存して再起動」。
+ * - 「右へ引いて錠を開ける」→ 管理パスワードで解錠（30 分有効）→ 切り替え・つまみ・札で直す →「右へ引いて保存し、再起動する」。
  *   保存すると、サーバーが .env を書き換えて自分を再起動する。画面は、戻るのを待ってから表示を取り直す。
  * - .env を直接編集したときは、「ファイルの内容を反映」（パスワード不要）で、再起動して取り込む。
  *
@@ -23,8 +23,9 @@ import {
 } from "../../lib/api";
 import { describeActionError, errorDetails, errorStatus } from "../../lib/errors";
 import { buildChanges, generateIngestKey, toForm, type RuntimeForm } from "../../lib/runtime-settings";
-import type { RuntimeSettings } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
+import { PullConfirm } from "../grab/PullConfirm";
+import { SettingsForm } from "./runtime/SettingsForm";
 
 /** 許可証（解錠のしるし）。画面を閉じると消える（保存しない）。 */
 interface Unlock {
@@ -39,7 +40,7 @@ interface Notice {
   lines?: string[];
 }
 
-const inputClass = "mt-1 block w-full rounded border border-gray-300 px-2 py-1.5 text-sm disabled:bg-gray-100";
+const inputClass = "mt-1 block w-full rounded border border-gray-300 px-2 py-1.5 text-sm";
 
 function isUnlockValid(unlock: Unlock | null): unlock is Unlock {
   return unlock !== null && unlock.expiresAt > Date.now();
@@ -146,7 +147,7 @@ export function RuntimeSettingsPanel() {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg font-bold text-gray-900">API・取り込み</h2>
+        <h2 className="text-lg font-bold text-gray-900">受信の設定</h2>
         <span className="text-xs text-gray-500">{editing ? "🔓 変更できます" : "🔒 閲覧のみ"}</span>
       </div>
       <p className="mb-4 text-sm text-gray-500">
@@ -183,28 +184,28 @@ export function RuntimeSettingsPanel() {
         form={form}
         newKey={newKey}
         onChange={setForm}
-        onGenerateKey={() => setNewKey(generateIngestKey())}
+        onNewKey={() => setNewKey(generateIngestKey())}
+        onDropNewKey={() => setNewKey(null)}
       />
 
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex max-w-xl flex-col items-start gap-2">
         {editing ? (
           <>
-            <button type="button" onClick={() => void save()} className="rounded bg-blue-600 px-4 py-1.5 text-sm font-bold text-white hover:bg-blue-700">
-              保存して再起動
-            </button>
-            <button type="button" onClick={stopEditing} className="rounded border border-gray-300 bg-white px-4 py-1.5 text-sm">
+            <div className="w-full">
+              <PullConfirm label="右へ引いて保存し、再起動する" onConfirm={() => void save()} />
+            </div>
+            <button type="button" onClick={stopEditing} className="min-h-10 rounded border border-gray-300 bg-white px-4 text-sm">
               キャンセル
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            disabled={!data.passwordConfigured || restarting}
-            onClick={() => (isUnlockValid(unlock) ? startEditing() : setAskPassword(true))}
-            className="rounded bg-blue-600 px-4 py-1.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
-          >
-            変更する
-          </button>
+          <div className="w-full">
+            <PullConfirm
+              label="右へ引いて錠を開ける"
+              disabled={!data.passwordConfigured || restarting}
+              onConfirm={() => (isUnlockValid(unlock) ? startEditing() : setAskPassword(true))}
+            />
+          </div>
         )}
       </div>
 
@@ -261,136 +262,6 @@ function ReflectBox({ disabled, onReflect }: { disabled: boolean; onReflect: () 
           ファイルの内容を反映
         </button>
       </div>
-    </div>
-  );
-}
-
-/** 設定の入力欄。form が null の間は、サーバーの今の値を、入力できない状態で表示する。 */
-function SettingsForm({
-  current,
-  form,
-  newKey,
-  onChange,
-  onGenerateKey,
-}: {
-  current: RuntimeSettings;
-  form: RuntimeForm | null;
-  newKey: string | null;
-  onChange: (form: RuntimeForm) => void;
-  onGenerateKey: () => void;
-}) {
-  const editing = form !== null;
-  const values = form ?? toForm(current);
-  const update = (patch: Partial<RuntimeForm>) => onChange({ ...values, ...patch });
-
-  return (
-    <div className="max-w-2xl space-y-4">
-      <div className="rounded border border-gray-200 bg-white p-3">
-        <label htmlFor="runtime-ingest-key" className="block text-sm font-bold">
-          🔑 取り込みキー（INGEST_API_KEY）
-        </label>
-        <p className="mb-1 text-xs text-gray-500">機器が値を送るときの合言葉（X-API-Key ヘッダー）。長い乱数にしておきます。</p>
-        <div className="flex gap-2">
-          <input
-            id="runtime-ingest-key"
-            readOnly
-            value={newKey ?? (current.ingestApiKeyConfigured ? "••••••••••••••••••••••••（設定済み）" : "（未設定）")}
-            className="block w-full rounded border border-gray-300 bg-gray-100 px-2 py-1.5 font-mono text-sm text-gray-500"
-          />
-          {editing && (
-            <button type="button" onClick={onGenerateKey} className="rounded border border-gray-300 bg-white px-3 text-sm">
-              新しく作る
-            </button>
-          )}
-        </div>
-        {newKey && (
-          <p className="mt-1 text-xs text-amber-700">
-            保存すると、キーを入れている機器すべてを書き直すまで、取り込みが 401 になります。保存後はこのキーを表示できないので、先に控えてください。
-          </p>
-        )}
-      </div>
-
-      <fieldset disabled={!editing} className="rounded border border-gray-200 bg-white p-3">
-        <legend className="px-1 text-sm font-bold">取り込みの認証（INGEST_AUTH）</legend>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="radio" name="ingest-auth" checked={values.ingestAuth === "key"} onChange={() => update({ ingestAuth: "key" })} className="mt-1" />
-          <span>
-            <b>key</b>（既定）: 上のキーが必要
-          </span>
-        </label>
-        <label className="mt-1 flex items-start gap-2 text-sm">
-          <input type="radio" name="ingest-auth" checked={values.ingestAuth === "off"} onChange={() => update({ ingestAuth: "off" })} className="mt-1" />
-          <span>
-            <b>off</b>: キーなしで受け付ける。
-            <span className="text-amber-700">取り込みの口を LAN などに限定した運用だけで使ってください</span>
-          </span>
-        </label>
-      </fieldset>
-
-      <fieldset disabled={!editing} className="space-y-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm">
-        <div>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={values.ingestAutoCreate} onChange={(e) => update({ ingestAutoCreate: e.target.checked })} className="h-4 w-4" />
-            未登録のセンサー ID が来たら、自動でセンサーを作る（INGEST_AUTO_CREATE）
-          </label>
-          <div className="ml-6 mt-1 flex items-center gap-2 text-gray-600">
-            <label htmlFor="runtime-max-sensors">作る数の上限:</label>
-            <input
-              id="runtime-max-sensors"
-              type="number"
-              min={1}
-              value={values.ingestAutoCreateMaxSensors}
-              onChange={(e) => update({ ingestAutoCreateMaxSensors: e.target.value })}
-              className="w-24 rounded border border-gray-300 px-2 py-1 disabled:bg-gray-100"
-            />
-            <span>個</span>
-          </div>
-          <p className="ml-6 text-xs text-gray-500">打ち間違いの ID でもセンサーができます。機器の追加のたびに画面で登録しなくてよくなります。</p>
-        </div>
-        <div>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={values.ingestDeviceTime} onChange={(e) => update({ ingestDeviceTime: e.target.checked })} className="h-4 w-4" />
-            機器が付けた測定時刻を使う（INGEST_DEVICE_TIME）
-          </label>
-          <p className="ml-6 text-xs text-gray-500">機器の時計が NTP で合っているときだけ。オフなら受信した時刻で保存します。</p>
-        </div>
-        <div>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={values.webhookAllowPrivateNetworks}
-              onChange={(e) => update({ webhookAllowPrivateNetworks: e.target.checked })}
-              className="h-4 w-4"
-            />
-            Webhook の送信先に社内ネットワークを許可する（WEBHOOK_ALLOW_PRIVATE_NETWORKS）
-          </label>
-          <p className="ml-6 text-xs text-gray-500">社内 LAN の n8n などへ送るときだけオンにします（http・プライベート IP）。</p>
-        </div>
-      </fieldset>
-
-      <fieldset disabled={!editing} className="grid gap-3 rounded border border-gray-200 bg-white p-3 text-sm sm:grid-cols-2">
-        <label className="block">
-          取り込みの上限（INGEST_RATE_LIMIT）
-          <input value={values.ingestRateLimit} onChange={(e) => update({ ingestRateLimit: e.target.value })} className={inputClass} />
-          <span className="text-xs text-gray-500">同じ接続元から。例: 100/minute、off で解除</span>
-        </label>
-        <label className="block">
-          照合を覚えておく秒数（INGEST_CACHE_SECONDS）
-          <input type="number" min={0} value={values.ingestCacheSeconds} onChange={(e) => update({ ingestCacheSeconds: e.target.value })} className={inputClass} />
-          <span className="text-xs text-gray-500">0 で無効。多数の機器が 1 秒ごとに送るときに負荷が下がります</span>
-        </label>
-      </fieldset>
-
-      <fieldset disabled={!editing} className="rounded border border-gray-200 bg-white p-3 text-sm">
-        <label className="block font-bold">
-          画面のアドレス（FRONTEND_URL）
-          <input type="url" value={values.frontendUrl} onChange={(e) => update({ frontendUrl: e.target.value })} className={`${inputClass} font-normal`} />
-        </label>
-      </fieldset>
-
-      <p className="text-xs text-gray-500">
-        🔒 JWT_SECRET・データベースのパスワードは、安全のためこの画面には表示も変更もできません（<code>.env</code> を直接編集してください）。
-      </p>
     </div>
   );
 }
