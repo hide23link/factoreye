@@ -1,7 +1,8 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
+import { drag, resetGrab } from "../../test/grab";
+import { renderWithQueryClient, screen, waitFor, within } from "../../test/test-utils";
 import type { Alarm, Sensor } from "../../types";
 import { AlarmSettingsPanel } from "./AlarmSettingsPanel";
 
@@ -42,36 +43,31 @@ const activeAlarm: Alarm = {
 };
 
 afterEach(() => {
+  resetGrab();
   vi.restoreAllMocks();
 });
 
+/** 発生中の列にだけ 1 件ある */
+function onlyActive(total = 1) {
+  vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+  vi.mocked(api.fetchAlarms).mockImplementation(async (status) => (status === "active" ? { alarms: [activeAlarm], total } : { alarms: [], total: 0 }));
+  vi.mocked(api.acknowledgeAlarm).mockResolvedValue({ ...activeAlarm, status: "acknowledged" });
+  renderWithQueryClient(<AlarmSettingsPanel />);
+}
+
+const column = (name: string) => screen.getByRole("region", { name });
+
 describe("AlarmSettingsPanel", () => {
-  it("デフォルトは「発生中」タブでアラームを表示する", async () => {
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchAlarms).mockResolvedValue({ alarms: [activeAlarm], total: 1 });
-    renderWithQueryClient(<AlarmSettingsPanel />);
+  it("発生中・確認済み・解決済みの 3 列に分けて表示する", async () => {
+    onlyActive();
 
-    expect(await screen.findByText("圧力計A-1")).toBeInTheDocument();
-    expect(screen.getByText("上限超過")).toBeInTheDocument();
-    expect(api.fetchAlarms).toHaveBeenCalledWith("active", 100);
-  });
-
-  it("タブを切り替えると対応するstatusでfetchAlarmsを呼び直す", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchAlarms).mockResolvedValue({ alarms: [], total: 0 });
-    renderWithQueryClient(<AlarmSettingsPanel />);
-
-    await screen.findByText(/該当するアラームはありません/);
-    await user.click(screen.getByRole("button", { name: "すべて" }));
-
-    await waitFor(() => expect(api.fetchAlarms).toHaveBeenCalledWith(undefined, 100));
+    expect(await within(column("発生中")).findByRole("article", { name: "圧力計A-1" })).toHaveTextContent("上限超過");
+    expect(await within(column("確認済み")).findByText(/該当するアラームはありません/)).toBeInTheDocument();
+    for (const status of ["active", "acknowledged", "resolved"]) expect(api.fetchAlarms).toHaveBeenCalledWith(status, 100);
   });
 
   it("件数が上限を超えるとき、表示件数と全件数を案内する", async () => {
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchAlarms).mockResolvedValue({ alarms: [activeAlarm], total: 250 });
-    renderWithQueryClient(<AlarmSettingsPanel />);
+    onlyActive(250);
 
     expect(await screen.findByText(/新しい順に 1 件を表示/)).toBeInTheDocument();
     expect(screen.getByText(/全部で 250 件/)).toBeInTheDocument();
@@ -82,20 +78,46 @@ describe("AlarmSettingsPanel", () => {
     vi.mocked(api.fetchAlarms).mockRejectedValue(new Error("boom"));
     renderWithQueryClient(<AlarmSettingsPanel />);
 
-    expect(await screen.findByText("アラームを取得できませんでした。")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "再試行" })).toBeInTheDocument();
+    expect(await screen.findAllByText("アラームを取得できませんでした。")).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: "再試行" })).toHaveLength(3);
     expect(screen.queryByText("読み込み中...")).not.toBeInTheDocument();
   });
 
   it("確認ボタンでacknowledgeAlarmを呼ぶ", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchAlarms).mockResolvedValue({ alarms: [activeAlarm], total: 1 });
-    vi.mocked(api.acknowledgeAlarm).mockResolvedValue({ ...activeAlarm, status: "acknowledged" });
-    renderWithQueryClient(<AlarmSettingsPanel />);
+    onlyActive();
 
     await user.click(await screen.findByRole("button", { name: "確認" }));
 
     expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin");
+  });
+
+  it("札を「確認済み」の列へ運ぶと確認する。解決済みの列には置けない", async () => {
+    onlyActive();
+    const chip = await screen.findByRole("button", { name: "圧力計A-1" });
+
+    drag(chip, { to: [40, 40], over: column("解決済み") });
+    expect(api.acknowledgeAlarm).not.toHaveBeenCalled();
+    drag(chip, { to: [40, 40], over: column("確認済み") });
+
+    await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin"));
+  });
+
+  it("行を横に払うと確認する", async () => {
+    onlyActive();
+
+    drag(await screen.findByRole("article", { name: "圧力計A-1" }), { from: [200, 10], to: [80, 12] });
+
+    await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin"));
+  });
+
+  it("「すべて確認」で、発生中をまとめて確認する", async () => {
+    const user = userEvent.setup();
+    onlyActive();
+    await screen.findByRole("article", { name: "圧力計A-1" });
+
+    await user.click(screen.getByRole("button", { name: "✓ すべて確認" }));
+
+    await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin"));
   });
 });
