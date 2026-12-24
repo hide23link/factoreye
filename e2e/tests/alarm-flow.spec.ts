@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { sendReading } from "./helpers";
 
-// 設定画面でセンサーの閾値を設定 → 閾値超過データを送信 → アラームが発生し確認(ack)できる、
+// 設定画面でセンサーに「上限」の札を付けて閾値を設定 → 閾値超過データを送信 → アラームが発生し確認(ack)できる、
 // という一連の流れを確認する。
 test("閾値超過でアラームが発生し、設定画面から確認できる", async ({ page, request }) => {
   const sensorName = `E2Eセンサー-${Date.now()}`;
@@ -17,18 +17,21 @@ test("閾値超過でアラームが発生し、設定画面から確認でき�
   await page.getByLabel("Ingest Key").fill(ingestKey);
   await page.getByRole("button", { name: "追加", exact: true }).click();
 
-  // 一覧は一度に 50 件まで。ほかのテストで増えたセンサーに埋もれないよう、名前で絞り込む
+  // 札は一度に 50 件まで。ほかのテストで増えたセンサーに埋もれないよう、名前で絞り込む
   await page.getByRole("searchbox", { name: "センサーを絞り込む" }).fill(sensorName);
-  const row = page.locator("tr", { hasText: sensorName });
-  await expect(row).toBeVisible();
+  const card = page.getByRole("article", { name: sensorName });
+  await expect(card).toBeVisible();
 
-  // 名前を押すと右に詳細の欄が開く。重故障の上限を設定して保存する
-  await row.getByRole("button", { name: `${sensorName} の詳細` }).click();
-  const detail = page.getByRole("complementary", { name: `${sensorName} の詳細` });
-  await detail.getByRole("spinbutton", { name: "重故障の上限" }).fill("50");
-  await detail.getByRole("button", { name: "保存" }).click();
-  // 一覧の「しきい値」の列は、上限だけのとき「≤ 50」と出る
-  await expect(row).toContainText("≤ 50");
+  // 棚の「上限」の札を選び、センサーの札を押して付ける（軽故障・重故障の上限が付く）
+  await page.getByRole("region", { name: "センサーの棚" }).getByRole("button", { name: "上限", exact: true }).click();
+  await card.click({ position: { x: 5, y: 5 } });
+  // 軽故障の札を Delete で外し、重故障の札を押して数字を入れる
+  await card.getByRole("button", { name: /^軽故障の上限 \d+$/ }).press("Delete");
+  await expect(card.getByRole("button", { name: /^軽故障の上限 \d+$/ })).toHaveCount(0);
+  await card.getByRole("button", { name: /^重故障の上限 \d+$/ }).click();
+  await page.getByRole("textbox", { name: "重故障の上限" }).fill("50");
+  await page.keyboard.press("Enter");
+  await expect(card.getByRole("button", { name: "重故障の上限 50" })).toBeVisible();
 
   await sendReading(request, ingestKey, 55);
 
