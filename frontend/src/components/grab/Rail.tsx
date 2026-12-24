@@ -44,6 +44,8 @@ export interface RailBar {
   onChange: (from: number, to: number) => void;
   onRemove?: () => void;
   tone?: RailTone;
+  /** 文字を左に寄せる（上に別の帯が重なるとき） */
+  labelStart?: boolean;
 }
 
 export interface RailProps {
@@ -62,6 +64,20 @@ export interface RailProps {
 const FILL: Record<RailTone, string> = { normal: "bg-blue-600", ok: "bg-green-600", warn: "bg-amber-500", bad: "bg-red-600", off: "bg-gray-400" };
 const BORDER: Record<RailTone, string> = { normal: "border-blue-600", ok: "border-green-600", warn: "border-amber-500", bad: "border-red-600", off: "border-gray-400" };
 const REMOVE_DISTANCE = 60;
+/** この幅（帯に対する %）より近いつまみは、指でつかめないので下の段に置く */
+const NEAR_PERCENT = 14;
+
+/** 下の段に置くつまみ。左から見て、上の段の直前のつまみに近いもの */
+function loweredKnobs(rail: RailProps): Set<string> {
+  const lowered = new Set<string>();
+  let upper = -Infinity;
+  for (const knob of [...(rail.knobs ?? [])].sort((a, b) => a.value - b.value)) {
+    const at = percent(knob.value, rail.min, rail.max);
+    if (at - upper < NEAR_PERCENT) lowered.add(knob.id);
+    else upper = at;
+  }
+  return lowered;
+}
 
 /** 帯の上の位置（左端からの %） */
 function percent(value: number, min: number, max: number): number {
@@ -82,7 +98,7 @@ interface PartProps {
   format: (value: number) => string;
 }
 
-function Knob({ knob, rail, track, format, ask }: PartProps & { knob: RailKnob; ask: (question: TextQuestion) => void }) {
+function Knob({ knob, rail, track, format, ask, lowered }: PartProps & { knob: RailKnob; ask: (question: TextQuestion) => void; lowered: boolean }) {
   const [draft, setDraft] = useState<number | null>(null);
   const low = Math.max(rail.min, knob.min ?? -Infinity);
   const high = Math.min(rail.max, knob.max ?? Infinity);
@@ -126,7 +142,7 @@ function Knob({ knob, rail, track, format, ask }: PartProps & { knob: RailKnob; 
   return (
     <>
       {knob.caption !== null && (
-        <span aria-hidden="true" className={`absolute -top-1 whitespace-nowrap text-sm font-bold ${captionShift}`} style={{ left }}>
+        <span aria-hidden="true" className={`absolute whitespace-nowrap text-sm font-bold ${lowered ? "top-[5.75rem]" : "-top-1"} ${captionShift}`} style={{ left }}>
           {knob.caption ?? `${knob.label} ${format(shown)}`}
         </span>
       )}
@@ -140,7 +156,7 @@ function Knob({ knob, rail, track, format, ask }: PartProps & { knob: RailKnob; 
         aria-valuenow={shown}
         aria-valuetext={format(shown)}
         onKeyDown={onKeyDown}
-        className={`absolute top-4 -ml-[21px] h-[42px] w-[42px] cursor-grab touch-none select-none rounded-full border-4 bg-white shadow ${BORDER[knob.tone ?? "normal"]}`}
+        className={`absolute ${lowered ? "top-[3.25rem]" : "top-4"} -ml-[21px] h-[42px] w-[42px] cursor-grab touch-none select-none rounded-full border-4 bg-white shadow ${BORDER[knob.tone ?? "normal"]}`}
         style={{ left, WebkitTouchCallout: "none" }}
       />
     </>
@@ -191,7 +207,7 @@ function Bar({ bar, rail, track, format }: PartProps & { bar: RailBar }) {
         else return;
         event.preventDefault();
       }}
-      className={`absolute top-5 flex h-9 cursor-grab touch-none select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-lg text-xs font-bold text-white ${FILL[bar.tone ?? "normal"]}`}
+      className={`absolute top-5 flex h-9 cursor-grab touch-none select-none items-center ${bar.labelStart ? "justify-start pl-2" : "justify-center"} overflow-hidden whitespace-nowrap rounded-lg text-xs font-bold text-white ${FILL[bar.tone ?? "normal"]}`}
       style={{ left: `${percent(from, rail.min, rail.max)}%`, width: `${percent(from + width, rail.min, rail.max) - percent(from, rail.min, rail.max)}%` }}
     >
       {bar.label}
@@ -203,20 +219,21 @@ export function Rail(rail: RailProps) {
   const track = useRef<HTMLDivElement>(null);
   const format = rail.format ?? String;
   const { ask, popup } = useTextPopup();
+  const lowered = loweredKnobs(rail);
   const span = (from: number, to: number) => ({
     left: `${percent(from, rail.min, rail.max)}%`,
     width: `${Math.max(0, percent(to, rail.min, rail.max) - percent(from, rail.min, rail.max))}%`,
   });
   return (
     <div role="group" aria-label={rail.label} className="px-6">
-      <div ref={track} className="relative h-[4.625rem]">
+      <div ref={track} className={`relative ${lowered.size > 0 ? "h-[8.25rem]" : "h-[4.625rem]"}`}>
         <div className="absolute inset-x-0 top-8 h-3 rounded-full bg-gray-200" />
         {rail.segments?.map((segment, index) => (
           <div key={index} className={`absolute top-8 h-3 rounded-full ${FILL[segment.tone]}`} style={span(segment.from, segment.to)} />
         ))}
         {rail.needle != null && <div className="absolute top-[26px] h-6 w-[3px] -translate-x-1/2 bg-gray-900" style={{ left: `${percent(rail.needle, rail.min, rail.max)}%` }} />}
         {rail.bars?.map((bar) => <Bar key={bar.id} bar={bar} rail={rail} track={track} format={format} />)}
-        {rail.knobs?.map((knob) => <Knob key={knob.id} knob={knob} rail={rail} track={track} format={format} ask={ask} />)}
+        {rail.knobs?.map((knob) => <Knob key={knob.id} knob={knob} rail={rail} track={track} format={format} ask={ask} lowered={lowered.has(knob.id)} />)}
         {rail.marks?.map((mark) => (
           <span key={mark.value} className="absolute -bottom-1 -translate-x-1/2 whitespace-nowrap text-xs text-gray-500" style={{ left: `${percent(mark.value, rail.min, rail.max)}%` }}>
             {mark.text ?? mark.value}

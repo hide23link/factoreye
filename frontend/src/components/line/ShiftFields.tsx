@@ -112,7 +112,7 @@ function ShiftRail({ shift, onChange }: RowProps) {
       max={max}
       step={STEP}
       format={formatAxis}
-      bars={[{ id: "shift", label: shift.name, from, to, onChange: (next) => onChange(moveShift(shift, next - from)) }, ...restBars]}
+      bars={[{ id: "shift", label: shift.name, labelStart: true, from, to, onChange: (next) => onChange(moveShift(shift, next - from)) }, ...restBars]}
       knobs={[edge("開始", from, to - DAY_MINUTES, (start) => onChange({ ...shift, start })), edge("終了", to, from + 1, (end) => onChange({ ...shift, end }))]}
       marks={[0, 1, 2, 3, 4].map((n) => ({ value: min + n * 360, text: formatAxis(min + n * 360) }))}
     />

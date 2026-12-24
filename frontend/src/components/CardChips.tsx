@@ -188,7 +188,7 @@ export function CardChips({ widget, actions }: { widget: Widget; actions: Action
       tabIndex={-1}
       data-card-chips
       data-grab-keep
-      className="widget-no-drag pointer-events-auto absolute bottom-0 left-0 right-7 z-20 flex items-center gap-2 overflow-x-auto border-t border-blue-200 bg-white/95 px-2 py-1"
+      className="widget-no-drag pointer-events-auto absolute bottom-5 left-0 right-7 z-20 flex items-center gap-2 overflow-x-auto border-t border-blue-200 bg-white/95 px-2 py-1"
     >
       {forms && (
         <span className="shrink-0 text-xs text-gray-500">

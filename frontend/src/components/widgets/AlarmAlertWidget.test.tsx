@@ -157,6 +157,9 @@ describe("AlarmAlertWidget", () => {
     renderWithQueryClient(<AlarmAlertWidget />);
 
     await user.click(await screen.findByRole("button", { name: "すべて確認" }));
+    // 件数を出して確かめてから、実行する
+    expect(api.acknowledgeAlarm).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "2 件を確認する" }));
 
     await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledTimes(2));
     expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin");

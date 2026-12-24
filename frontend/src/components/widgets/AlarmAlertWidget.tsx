@@ -8,12 +8,13 @@
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "AlarmAlert" のときに出す。引数（props）はない。
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { useAlarms, useSensors } from "../../hooks/queries";
 import { acknowledgeAlarm } from "../../lib/api";
 import { useSwipe } from "../../lib/grab/use-swipe";
 import { describeActionError } from "../../lib/errors";
+import { ConfirmDialog } from "../ConfirmDialog";
 import { ErrorNotice } from "../ErrorNotice";
 
 /** 一覧に出す件数の上限（状態ごと）。新しい順に取る。全件は取らない（応答が大きくなり、サーバーの負荷になるため）。 */
@@ -79,6 +80,8 @@ export function AlarmAlertWidget() {
     },
   });
 
+  const [confirmingAll, setConfirmingAll] = useState(false);
+
   const ackError = ackMutation.isError
     ? describeActionError(ackMutation.error, "アラームの確認")
     : ackAllMutation.isError
@@ -114,13 +117,26 @@ export function AlarmAlertWidget() {
         <span className="flex-1 text-[11px] font-bold tracking-wider text-gray-500">警報・注意</span>
         <button
           type="button"
-          onClick={() => ackAllMutation.mutate(unacknowledgedIds)}
+          onClick={() => setConfirmingAll(true)}
           disabled={unacknowledgedIds.length === 0 || ackAllMutation.isPending}
           className="rounded border border-gray-300 px-2 py-0.5 text-xs font-bold disabled:opacity-40"
         >
           すべて確認
         </button>
       </div>
+      {confirmingAll && (
+        <ConfirmDialog
+          title="すべて確認"
+          message={`発生中のアラーム ${unacknowledgedIds.length} 件を、全部「確認済み」にします。`}
+          confirmLabel={`${unacknowledgedIds.length} 件を確認する`}
+          confirmTone="primary"
+          onConfirm={() => {
+            setConfirmingAll(false);
+            ackAllMutation.mutate(unacknowledgedIds);
+          }}
+          onCancel={() => setConfirmingAll(false)}
+        />
+      )}
       {ackError && (
         <p role="alert" className="px-2 py-1 text-xs text-red-600">
           {ackError}

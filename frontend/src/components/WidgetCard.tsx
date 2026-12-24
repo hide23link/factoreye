@@ -13,7 +13,7 @@
  * 【引数（props）】widget = このウィジェット、dashboard = 属するダッシュボード（どちらも DashboardView が渡す）。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { useWidgetActions } from "../hooks/useWidgetActions";
 import { takeSnapshot, type WidgetSnapshot } from "../hooks/useWidgetSeries";
@@ -215,6 +215,14 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   const drop = useDropTarget({ accepts: (payload) => acceptsPayload(widget, payload, editing), onDrop: receive });
   const carried = useGrabStore((s) => s.drag?.payload);
 
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!editing || !selected) return;
+    // 格子が部品を置き終えてから送る
+    const timer = setTimeout(() => cardRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 250);
+    return () => clearTimeout(timer);
+  }, [editing, selected]);
+
   const forms = editing ? widgetForms(widget) : null;
   const changeForm = (step: -1 | 1) => {
     if (forms) applyForm(actions, widget, forms.change(nextFormIndex(forms, step)));
@@ -247,6 +255,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 編集中のカード選択。キーボードは下の onKeyDown（Enter/Space・左右の矢印）で対応済み
     <div
+      ref={cardRef}
       data-widget-id={widget.id}
       data-grab-keep
       data-grab-own
@@ -274,7 +283,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
       }}
       style={forms ? swipe.style : undefined}
       // 直すモードでも、枠の大きさ・余白・中身の位置は見るモードと同じ（枠線は色だけ変え、選択の強調は outline）
-      className={`relative h-full overflow-hidden rounded-lg border bg-white p-3 shadow-sm ${
+      className={`relative h-full scroll-mb-[calc(45dvh+4rem)] overflow-hidden rounded-lg border bg-white p-3 shadow-sm ${
         editing && selected ? "border-blue-600 outline outline-2 outline-blue-600" : "border-gray-200"
       } ${stacked ? "flex flex-col" : ""} ${drop.className}`}
     >
@@ -284,7 +293,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
           role="img"
           aria-label="ドラッグして移動"
           title="帯をつかんで移動（下へ運ぶと片付け）"
-          className="widget-drag-handle absolute inset-x-0 top-0 flex h-6 cursor-grab touch-none justify-center text-xs text-gray-400 active:cursor-grabbing"
+          className="widget-drag-handle absolute inset-x-0 top-0 flex max-[575px]:hidden h-6 cursor-grab touch-none justify-center text-xs text-gray-400 active:cursor-grabbing"
         >
           ⋮⋮⋮
         </div>
@@ -338,7 +347,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
           </p>
         )
       )}
-      <div className={`${stacked ? "min-h-0 flex-1" : "h-full"} overflow-hidden ${editing ? "pointer-events-none" : ""}`}>
+      <div className={`${stacked ? "min-h-0 flex-1" : "h-full"} overflow-hidden ${editing ? "pointer-events-none" : ""} ${editing && selected ? "pb-16" : ""}`}>
         <ChunkErrorBoundary>
           <Suspense fallback={<p className="text-sm text-gray-500">読み込み中...</p>}>
             {/* 全画面のあいだは、カードの本体を描かない（同じ本体を 2 つ出すと、共有カーソルなどが書き合うため） */}

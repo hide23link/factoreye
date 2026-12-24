@@ -13,7 +13,7 @@ test("閾値超過でアラームが発生し、設定画面から確認でき�
 
   // 追加のフォームは「＋センサーを追加」で開く（センサーが 0 件のときは最初から開いている）
   await page.getByRole("button", { name: "＋センサーを追加" }).click();
-  await page.getByLabel("名前").fill(sensorName);
+  await page.getByLabel("名前", { exact: true }).fill(sensorName);
   await page.getByLabel("Ingest Key").fill(ingestKey);
   await page.getByRole("button", { name: "追加", exact: true }).click();
 

@@ -445,7 +445,7 @@ function LoadedDashboard({
       </DropSurface>
 
       {!kiosk && (
-        <div className="sticky bottom-14 z-30 -mx-2 mt-auto max-h-[45dvh] overflow-y-auto sm:bottom-0 sm:-mx-4">
+        <div data-tray-dock className="sticky bottom-14 z-30 -mx-2 mt-auto max-h-[45dvh] overflow-y-auto sm:bottom-0 sm:-mx-4">
           <DashboardTray dashboard={dashboard} editing={editing} onTool={tools.run} footer={<DashboardRow key={dashboard.id} dashboard={dashboard} />} />
         </div>
       )}

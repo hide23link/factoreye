@@ -96,6 +96,9 @@ describe("AlarmRecordsPanel", () => {
     await screen.findAllByText("圧力計A-1");
 
     await userEvent.click(screen.getByRole("button", { name: "すべて確認" }));
+    // 件数を出して確かめてから、実行する
+    expect(api.acknowledgeAlarm).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "2 件を確認する" }));
 
     await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledTimes(2));
   });

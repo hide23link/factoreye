@@ -6,12 +6,16 @@
  *
  * 【誰が使うか】SettingsPage.tsx が、選んだタブのときだけ出す。引数（props）はない。
  */
+
+import { useState } from "react";
+
 import { useAlarms, useSensors } from "../../hooks/queries";
 import { useAcknowledgeAlarm } from "../../hooks/useAcknowledgeAlarm";
 import { useDropTarget } from "../../lib/grab/use-drop-target";
 import { useGrabSource } from "../../lib/grab/use-grab-source";
 import { useSwipe } from "../../lib/grab/use-swipe";
 import type { Alarm, AlarmStatus, Sensor } from "../../types";
+import { ConfirmDialog } from "../ConfirmDialog";
 import { ErrorNotice } from "../ErrorNotice";
 
 // 列ごとに出す件数の上限（新しい順）。全件は取らない（長く動かした環境で応答が大きくなり、5 秒ごとの取得が重くなるため）
@@ -26,6 +30,7 @@ export function AlarmRecordsPanel() {
   const resolved = useAlarms("resolved", ALARM_LIST_LIMIT);
   const { acknowledge, pending, error } = useAcknowledgeAlarm();
   const activeAlarms = active.data?.alarms ?? [];
+  const [confirmingAll, setConfirmingAll] = useState(false);
   const columns: { status: AlarmStatus; title: string; query: typeof active }[] = [
     { status: "active", title: "発生中", query: active },
     { status: "acknowledged", title: "確認済み", query: acknowledged },
@@ -39,12 +44,25 @@ export function AlarmRecordsPanel() {
         <button
           type="button"
           disabled={activeAlarms.length === 0 || pending}
-          onClick={() => acknowledge(activeAlarms.map((alarm) => alarm.id))}
+          onClick={() => setConfirmingAll(true)}
           className="min-h-11 rounded-xl border border-gray-300 px-4 text-sm font-semibold hover:bg-gray-50 disabled:opacity-40"
         >
           すべて確認
         </button>
       </div>
+      {confirmingAll && (
+        <ConfirmDialog
+          title="すべて確認"
+          message={`発生中のアラーム ${activeAlarms.length} 件を、全部「確認済み」にします。`}
+          confirmLabel={`${activeAlarms.length} 件を確認する`}
+          confirmTone="primary"
+          onConfirm={() => {
+            setConfirmingAll(false);
+            acknowledge(activeAlarms.map((alarm) => alarm.id));
+          }}
+          onCancel={() => setConfirmingAll(false)}
+        />
+      )}
       <p className="text-sm text-gray-500">発生中の札は、横に払うか「確認済み」へ運ぶと確認できます。</p>
       {error && (
         <p role="alert" className="text-sm text-red-600">

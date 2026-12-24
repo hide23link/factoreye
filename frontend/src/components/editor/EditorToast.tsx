@@ -19,8 +19,12 @@ export function EditorToast() {
     return () => clearTimeout(timer);
   }, [toast, clear]);
 
+  // 下の棚があるときは、その上に出す（道具の行に重ねない）
+  const dock = toast ? document.querySelector("[data-tray-dock]") : null;
+  const bottom = dock ? Math.max(20, window.innerHeight - dock.getBoundingClientRect().top + 8) : 20;
+
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4">
+    <div role="status" aria-live="polite" style={{ bottom }} className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4">
       {toast && (
         <div className="pointer-events-auto flex max-w-full items-center gap-3 rounded-lg bg-gray-900 px-3.5 py-2 text-sm text-white shadow-lg">
           <span>{toast.message}</span>
