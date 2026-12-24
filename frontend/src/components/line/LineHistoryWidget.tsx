@@ -106,6 +106,12 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
 
 const rowKey = (row: HistoryRow) => `${row.stationId}-${row.itemId ?? ""}-${row.kind}-${row.time}`;
 
+/** 状態の文字の色。終わったもの（復旧・不明）は灰色にして、発生中と見分ける */
+function stateColor(row: HistoryRow): string {
+  const word = stateWord(row);
+  return word === "復旧" || word === "不明" ? KIND.offline[1] : KIND[row.kind][1];
+}
+
 function stateWord(row: HistoryRow): string {
   if (row.kind === "slow" || row.kind === "offline") return KIND[row.kind][0];
   if (row.ongoing) return row.kind === "stop" ? "停止中" : "発生中";
@@ -118,7 +124,7 @@ function Item({ row }: { row: HistoryRow }) {
     <li className="border-b border-[#cfe0f5] px-1.5 py-1 [overflow-wrap:anywhere]">
       <span className="flex flex-wrap justify-between gap-x-2 font-bold">
         <span>{formatChartTime(row.time, false)}</span>
-        <span style={{ color: KIND[row.kind][1] }}>{stateWord(row)}</span>
+        <span style={{ color: stateColor(row) }}>{stateWord(row)}</span>
       </span>
       <span className="block text-[11px] text-[#4a5d85]">{row.place}</span>
       {row.text}
@@ -127,7 +133,6 @@ function Item({ row }: { row: HistoryRow }) {
 }
 
 function Row({ row, withPlace }: { row: HistoryRow; withPlace: boolean }) {
-  const color = KIND[row.kind][1];
   return (
     <tr className="border-b border-[#cfe0f5] align-top">
       <td className="whitespace-nowrap px-1.5 py-1 font-bold">{formatChartTime(row.time, false)}</td>
@@ -136,7 +141,7 @@ function Row({ row, withPlace }: { row: HistoryRow; withPlace: boolean }) {
         {!withPlace && <span className="block text-[11px] text-[#4a5d85]">{row.place}</span>}
         {row.text}
       </td>
-      <td className="whitespace-nowrap px-1.5 py-1 font-bold" style={{ color }}>
+      <td className="whitespace-nowrap px-1.5 py-1 font-bold" style={{ color: stateColor(row) }}>
         {stateWord(row)}
       </td>
     </tr>
