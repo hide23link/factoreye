@@ -67,7 +67,8 @@ export interface Trouble extends Range {
 
 /** range のうち働く時間。始まりと終わりは働く時間まで詰める。働く時間が無ければ null */
 export function workPart(range: Range, off: readonly Range[]): Trouble | null {
-  const pieces = excludeRanges([range], off);
+  // 24 時間分の間隔を 1 秒ごとに測るので、重ならない範囲は先に省く
+  const pieces = excludeRanges([range], off.filter((o) => o.from < range.to && o.to > range.from));
   if (pieces.length === 0) return null;
   return { from: pieces[0].from, to: pieces[pieces.length - 1].to, seconds: pieces.reduce((sum, p) => sum + (p.to - p.from), 0) / 1000 };
 }

@@ -157,7 +157,7 @@ export function judgeStation(input: StationInput): StationView {
   const limit = stopLimit(line, station);
   const offlineSeconds = line.offlineSeconds;
   const periodic = offlineSeconds > 0 && [signals.counts, input.olderCounts ?? []].some((counts) => sendsWhileIdle(counts, offlineSeconds));
-  const lost = periodic && lastSeen !== null && now - lastSeen > offlineSeconds * 1000;
+  const lost = periodic && lastSeen !== null && workSeconds(lastSeen, now, off) > offlineSeconds;
   // 物が通らない間も送る機器は、最後の受信までは生きていたと分かる。その後は、停止か通信なしかまだ分からない
   const confirmedAt = periodic && lastSeen !== null ? Math.min(now, lastSeen) : now;
   const passTimes = signals.passes.map((p) => p.time);
@@ -173,7 +173,9 @@ export function judgeStation(input: StationInput): StationView {
     if (isOff(off, now)) return "rest";
     if (lost) return "offline";
     if (lastPass === null) return "waiting";
-    if (workSeconds(lastPass, confirmedAt, off) > limit) return "stop";
+    // 直の外をはさんだ直の始まりは、この直から数える（前の直の終わりの分で、始業と同時に「停止」にしない）
+    const since = isOff(off, work.start - 1) ? Math.max(lastPass, work.start) : lastPass;
+    if (workSeconds(since, confirmedAt, off) > limit) return "stop";
     return "ok";
   };
   let state = judge();

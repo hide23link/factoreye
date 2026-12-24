@@ -90,7 +90,9 @@ function Editor({ config, target, seeds }: { config: LineConfig; target: LineDia
   const leave = () => (changed ? setDiscarding(true) : close());
 
   const save = async () => {
-    const problem = lineProblem(lines) ?? shiftProblem(shifts);
+    // 読めない休憩の欄は下書きに入っていないので、画面の印で確かめる
+    const badBreak = document.querySelector('[aria-invalid="true"]') ? "休憩の入力を直してください" : null;
+    const problem = lineProblem(lines) ?? shiftProblem(shifts) ?? badBreak;
     if (problem) return setMessage(problem);
     setSaving(true);
     setMessage(null);

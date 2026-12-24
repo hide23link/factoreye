@@ -76,17 +76,19 @@ function BreaksField({ number, breaks, onChange }: { number: number; breaks: Shi
     const parsed = parseBreaks(value);
     if (parsed) onChange(parsed);
   };
+  // 読めない文字は残して知らせる（前の内容に黙って戻すと、そのまま保存してしまう）
+  const invalid = text !== null && parseBreaks(text) === null;
   const finish = () => {
-    if (text !== null) setWrong(parseBreaks(text) === null);
-    setText(null);
+    setWrong(invalid);
+    if (!invalid) setText(null);
   };
   return (
     <label className={LABEL}>
       休憩（複数はカンマ区切り）
-      <input aria-label={`直${number}の休憩`} className={INPUT} placeholder="12:00-13:00, 15:00-15:10" value={text ?? formatBreaks(breaks)} onChange={(e) => input(e.target.value)} onBlur={finish} />
+      <input aria-label={`直${number}の休憩`} aria-invalid={invalid} className={INPUT} placeholder="12:00-13:00, 15:00-15:10" value={text ?? formatBreaks(breaks)} onChange={(e) => input(e.target.value)} onBlur={finish} />
       {wrong && (
         <span role="alert" className="text-red-700">
-          休憩は 12:00-13:00 の形で入れてください（読めなかったので、前の内容に戻しました）
+          休憩は 12:00-13:00 の形で入れてください
         </span>
       )}
     </label>

@@ -89,6 +89,24 @@ describe("休憩・時間外と停止", () => {
     expect(summary.planned).toBe(Math.round((1000 * 120) / 405));
   });
 
+  it("始業の直後は、前の直の終わりの分で停止にしない", () => {
+    const { summary } = read(DAY_SHIFT, passing(jst(23, "16:00"), jst(23, "16:50")), jst(24, "08:00") + 10_000);
+    expect(summary).toMatchObject({ state: "ok", troubles: 0 });
+    expect(read(DAY_SHIFT, passing(jst(23, "16:00"), jst(23, "16:50")), jst(24, "08:05")).summary.state).toBe("stop");
+  });
+
+  it("続いている直では、切り替わりの直後も停止のまま", () => {
+    const shifts = [shift("昼", "08:00", "20:00"), shift("夜", "20:00", "08:00")];
+    expect(read(shifts, passing(jst(24, "19:00"), jst(24, "19:30")), jst(24, "20:00") + 10_000).summary.state).toBe("stop");
+  });
+
+  it("通信なしも、休憩と直の外の時間は数えない", () => {
+    // 通過がない間も 0 を 10 秒ごとに送る機器。12:00 に電源を切り、休憩明け
+    const sent = passing(jst(24, "11:00"), jst(24, "12:00")).map((s, i) => (i % 2 ? { ...s, sum: 0, avg: 0, max: 0 } : s));
+    expect(read(DAY_SHIFT, sent, jst(24, "13:00") + 10_000).summary.state).not.toBe("offline");
+    expect(read(DAY_SHIFT, sent, jst(24, "13:01")).summary.state).toBe("offline");
+  });
+
   it("前の直の生産と停止は、この直に数えない", () => {
     const { summary } = read(DAY_SHIFT, passing(jst(23, "16:00"), jst(23, "16:10")), jst(24, "08:00") + 10_000);
     expect(summary).toMatchObject({ produced: 0, troubles: 0 });
