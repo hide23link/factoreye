@@ -19,6 +19,8 @@ export interface ItemSource {
   samples: Sample[];
   /** いちばん新しい受信（読んだ期間より前のこともある） */
   latest: { time: number; value: number } | undefined;
+  /** 定期的に送ると分かっている（短い期間しか読まないライン一覧が渡す） */
+  steady?: boolean;
 }
 
 /** 範囲外・異常・停止信号だった区間 */

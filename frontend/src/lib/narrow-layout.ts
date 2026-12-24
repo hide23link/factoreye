@@ -29,7 +29,7 @@ export function narrowHeightPx(widget: Widget): number {
 }
 
 
-const AUTO_HEIGHT: ReadonlySet<string> = new Set(["LineMonitor", "LineKpi", "LineFlow", "LineHistory", "LineMeasure"]);
+const AUTO_HEIGHT: ReadonlySet<string> = new Set(["LineMonitor", "LineKpi", "LineFlow", "LineHistory", "LineMeasure", "LineList"]);
 
 /** 縦 1 列で実際に使う高さ。ラインの部品は中身の行数で高さが変わるので、固定せず中身に合わせる（部品の中でスクロールさせない） */
 export function narrowStyleHeight(widget: Widget): number | "auto" {

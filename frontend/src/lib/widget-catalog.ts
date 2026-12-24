@@ -172,6 +172,17 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     defaultConfig: {},
   },
   {
+    type: "LineList",
+    label: "ライン一覧",
+    description: "1ライン1行で状態と生産数を並べる。行を押すと、ほかのラインの部品がそのラインになる",
+    width: 12,
+    height: 8,
+    minWidth: 3,
+    minHeight: 4,
+    suitedSensor: null,
+    defaultConfig: {},
+  },
+  {
     type: "TargetStrip",
     label: "達成ストリップ",
     description: "一定の間隔ごとに、目標を満たしたかを緑・赤の帯で見る。受信の確認や、生産の目標に",
@@ -191,7 +202,7 @@ export function widgetKind(type: WidgetType): WidgetKind | undefined {
 }
 
 /** ライン定義を見る部品（センサーを直接は持たない） */
-export const isLinePart = (type: WidgetType) => type === "LineKpi" || type === "LineFlow" || type === "LineChart" || type === "LineHistory" || type === "LineMeasure";
+export const isLinePart = (type: WidgetType) => type === "LineKpi" || type === "LineFlow" || type === "LineChart" || type === "LineHistory" || type === "LineMeasure" || type === "LineList";
 
 export function widgetLabel(type: WidgetType): string {
   return widgetKind(type)?.label ?? LEGACY_LABEL[type] ?? type;

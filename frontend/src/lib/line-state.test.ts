@@ -93,6 +93,15 @@ describe("項目（測定値・信号）", () => {
     expect(historyRows([recovered]).filter((r) => r.kind === "alarm")).toMatchObject([{ text: "異常: コード2", ongoing: false, recovered: true }]);
   });
 
+  it("終わった停止は、通過が戻れば復旧、通信なしで途切れたら不明", () => {
+    const stopsOf = (count: Sample[]) => historyRows([judge(newLine("a"), count, null)]).filter((r) => r.kind === "stop" && !r.ongoing && r.time > 0);
+    // 0 を送りながら 100 秒停止 → 通過が戻る
+    expect(stopsOf([...samples(1, 300), ...samples(0, 200).slice(-19), ...samples(1).slice(-40)])).toMatchObject([{ recovered: true }]);
+    // 停止中に通信が切れ、戻ってから通過する
+    const cut = [...samples(1, 500), ...samples(0, 300).slice(-39), ...samples(1).slice(-10)];
+    expect(stopsOf(cut)).toMatchObject([{ recovered: false }]);
+  });
+
   it("測定値の範囲外は状態を変えず、注意に出す", () => {
     const view = withItems(true, [source("value", samples(90))]);
     expect(view.state).toBe("ok");
@@ -106,6 +115,19 @@ describe("項目（測定値・信号）", () => {
     const lost = withItems(false, [source("run", samples(1, 100))], 100);
     expect(lost).toMatchObject({ state: "offline", stops: [] });
     expect(lost.items[0].text).toBe("—");
+  });
+
+  it("項目だけのラインは、並列の出口と同じで、一部だけの通信なし・停止は「一部停止」", () => {
+    const running = withItems(false, [source("run", samples(1))]);
+    const lost = withItems(false, [source("run", samples(1, 100))], 100);
+    const stopped = withItems(false, [source("run", samples(0))]);
+    const line = newLine("a");
+    const state = (views: StationView[]) => summarizeLine({ ...line, stages: [running.stage] }, views.map((v) => ({ ...v, stage: running.stage })), WORK, NOW).state;
+    expect(state([running, lost])).toBe("partial");
+    expect(state([running, stopped])).toBe("partial");
+    expect(state([stopped, lost])).toBe("stop");
+    expect(state([lost, lost])).toBe("offline");
+    expect(state([running, running])).toBe("run");
   });
 
   it("号機が動いていても、別の機器の項目が黙れば、その値は「—」", () => {
