@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { drag, resetGrab } from "../../test/grab";
 import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
 import type { Device, DeviceCreated, Sensor } from "../../types";
 import { DevicesSettingsPanel } from "./DevicesSettingsPanel";
@@ -30,8 +31,15 @@ const device: Device = {
 const looseSensor = { id: "s1", name: "ld01-v", ingestKey: "ld01-v", deviceId: null } as Sensor;
 
 afterEach(() => {
+  resetGrab();
   vi.restoreAllMocks();
 });
+
+/** 「機器なし」のセンサーの札を、機器の箱へ運ぶ */
+async function carrySensorToDevice() {
+  const chip = await screen.findByRole("button", { name: "ld01-v" });
+  drag(chip, { to: [10, 10], over: screen.getByRole("listitem", { name: "atom01" }) });
+}
 
 function mockLists(devices: Device[], sensors: Sensor[] = []) {
   vi.mocked(api.fetchDevices).mockResolvedValue(devices);
@@ -39,11 +47,11 @@ function mockLists(devices: Device[], sensors: Sensor[] = []) {
 }
 
 describe("DevicesSettingsPanel", () => {
-  it("機器の一覧と、選んだ機器の詳細（日本時間の最後の受信・所属センサー）を出す", async () => {
+  it("機器の箱に、日本時間の最後の受信・所属センサー・キーの目印を出す", async () => {
     mockLists([device]);
     renderWithQueryClient(<DevicesSettingsPanel />);
 
-    expect(await screen.findByRole("option", { name: /atom01/ })).toBeInTheDocument();
+    expect(await screen.findByRole("listitem", { name: "atom01" })).toBeInTheDocument();
     expect(screen.getByText("atom01-temp")).toBeInTheDocument();
     expect(screen.getByText(/10:23/)).toBeInTheDocument();
     // キーは全体を出さず、先頭 6 文字の目印だけを出す
@@ -97,23 +105,21 @@ describe("DevicesSettingsPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("すでにある");
   });
 
-  it("未所属のセンサーを選んで所属させる", async () => {
-    const user = userEvent.setup();
+  it("未所属のセンサーの札を機器の箱へ運ぶと所属させる", async () => {
     mockLists([device], [looseSensor]);
     vi.mocked(api.attachDeviceSensors).mockResolvedValue({ missing: [] });
     renderWithQueryClient(<DevicesSettingsPanel />);
 
-    await user.click(await screen.findByRole("button", { name: "所属させる" }));
+    await carrySensorToDevice();
     await waitFor(() => expect(api.attachDeviceSensors).toHaveBeenCalledWith(device.id, ["ld01-v"]));
   });
 
   it("見つからないセンサーがあれば、成功とは見せずに知らせる", async () => {
-    const user = userEvent.setup();
     mockLists([device], [looseSensor]);
     vi.mocked(api.attachDeviceSensors).mockResolvedValue({ missing: ["ld01-v"] });
     renderWithQueryClient(<DevicesSettingsPanel />);
 
-    await user.click(await screen.findByRole("button", { name: "所属させる" }));
+    await carrySensorToDevice();
     expect(await screen.findByRole("alert")).toHaveTextContent("見つからないセンサー");
   });
 
@@ -166,12 +172,44 @@ describe("DevicesSettingsPanel", () => {
     expect(screen.queryByRole("button", { name: "この機器を削除" })).not.toBeInTheDocument();
   });
 
-  it("失効済みの機器には、失効ボタンも所属付けも出さない", async () => {
+  it("失効済みの機器には、失効ボタンを出さず、所属付けもできない", async () => {
     mockLists([{ ...device, revokedAt: "2026-11-02T02:00:00Z" }], [looseSensor]);
     renderWithQueryClient(<DevicesSettingsPanel />);
 
     expect(await screen.findByText(/失効済みです/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "キーを失効" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "所属させる" })).not.toBeInTheDocument();
+    await carrySensorToDevice();
+    expect(api.attachDeviceSensors).not.toHaveBeenCalled();
+  });
+
+  it("キーで押して選び、箱の上で Enter でも所属させられる", async () => {
+    const user = userEvent.setup();
+    mockLists([device], [looseSensor]);
+    vi.mocked(api.attachDeviceSensors).mockResolvedValue({ missing: [] });
+    renderWithQueryClient(<DevicesSettingsPanel />);
+
+    (await screen.findByRole("button", { name: "ld01-v" })).focus();
+    await user.keyboard(" ");
+    screen.getByRole("listitem", { name: "atom01" }).focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(api.attachDeviceSensors).toHaveBeenCalledWith(device.id, ["ld01-v"]));
+  });
+
+  it("鍵の札を Delete すると、確認してから失効する。有効な機器の帯は片付けられない", async () => {
+    const user = userEvent.setup();
+    mockLists([device]);
+    renderWithQueryClient(<DevicesSettingsPanel />);
+
+    (await screen.findByRole("button", { name: /送信キー/ })).focus();
+    await user.keyboard("{Delete}");
+    expect(screen.getByRole("dialog")).toHaveTextContent("元に戻せません");
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+
+    screen.getByRole("button", { name: /atom01/ }).focus();
+    await user.keyboard("{Delete}");
+    expect(screen.getByRole("alert")).toHaveTextContent("先に鍵を失効");
+    expect(api.revokeDevice).not.toHaveBeenCalled();
+    expect(api.deleteDevice).not.toHaveBeenCalled();
   });
 });
