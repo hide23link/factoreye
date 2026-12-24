@@ -60,7 +60,7 @@ flowchart LR
   - 状態: active / acknowledged / resolved
   - 重要度: warning / critical、方向: min / max、確認者
 - `dashboards` / `widgets`: 12 列グリッドの配置。ダッシュボードの削除は論理削除
-- `line_configs`: ラインモニターのライン定義（直と、ラインの一覧を 1 つの JSON で持つ）。self-hosted は 1 行、SaaS はワークスペースごとに 1 行。センサーは ID で指すだけ（消したセンサーは画面に「未設定」）。上限はライン 20 本、1 ライン 20 工程、1 工程 8 号機
+- `line_configs`: ラインモニターのライン定義（直と、ラインの一覧を 1 つの JSON で持つ。直は日本時間の時刻で最大 4 個、時間の重なりは保存で断る。空なら画面は「昼勤 08:00〜17:00、休憩 12:00〜13:00」とし、休憩と直の外は停止に数えない）。self-hosted は 1 行、SaaS はワークスペースごとに 1 行。センサーは ID で指すだけ（消したセンサーは画面に「未設定」）。上限はライン 20 本、1 ライン 20 工程、1 工程 8 号機
 - `notification_settings`: Discord Webhook URL（重故障・軽故障）、重故障の再通知
 - `webhook_subscriptions`: イベント種別、送信先、有効/無効
 - `ingest_devices`: 機器ごとのキー（self-hosted のみ）。SHA-256 のハッシュだけを保存

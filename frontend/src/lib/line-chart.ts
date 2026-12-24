@@ -7,9 +7,9 @@ import type { Line, LineSpan } from "../types";
 import { median } from "./line-monitor";
 import { passedSince, type StationView } from "./line-state";
 
-export function spanMsOf(span: LineSpan, line: Line, now: number, dayStart: number): number {
+export function spanMsOf(span: LineSpan, line: Line, now: number, shiftStart: number): number {
   if (span === "24h") return 86_400_000;
-  if (span === "shift") return Math.max(600_000, now - dayStart);
+  if (span === "shift") return Math.max(600_000, now - shiftStart);
   if (span === "auto") return Math.max(3600, line.baseSeconds * 24) * 1000;
   return Number(span) * 60_000;
 }
@@ -34,7 +34,7 @@ export interface Bin {
   interval: number | null;
   /** この区切りの生産数 */
   count: number;
-  /** その日の 0 時からこの区切りの終わりまでの累計 */
+  /** この区切りの終わりの直の、始まりからの累計 */
   total: number;
 }
 
@@ -42,7 +42,7 @@ export interface Bin {
  * views（1 つの号機、または出口の並列の号機）をまとめた区切り。並列の間隔は、号機の間隔を台数で割る。
  * 停止をまたぐ長い間隔は入れない。間隔のセンサーが無い号機は、区切りの幅 ÷ 通過の数（目安）。
  */
-export function binsOf(views: readonly StationView[], from: number, now: number, step: number, dayStartOf: (time: number) => number): Bin[] {
+export function binsOf(views: readonly StationView[], from: number, now: number, step: number, shiftStartOf: (time: number) => number): Bin[] {
   const size = step * 1000;
   const bins: Bin[] = [];
   for (let time = Math.floor(from / size) * size; time < now; time += size) {
@@ -54,7 +54,7 @@ export function binsOf(views: readonly StationView[], from: number, now: number,
       return signals > 0 ? [step / signals / views.length] : [];
     });
     const count = views.reduce((sum, v) => sum + v.signals.passes.reduce((s, p) => (inside(p.time) ? s + p.signals : s), 0) * v.station.perSignal, 0);
-    const total = views.reduce((sum, v) => sum + passedSince(v.signals.passes, dayStartOf(time), time + size - 1) * v.station.perSignal, 0);
+    const total = views.reduce((sum, v) => sum + passedSince(v.signals.passes, shiftStartOf(time + size - 1), time + size - 1) * v.station.perSignal, 0);
     bins.push({ time, interval: median(values), count, total });
   }
   return bins;

@@ -62,4 +62,17 @@ describe("設定 › ライン", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("ほかの画面で先に保存された");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
+
+  it("休憩の欄が読めないままなら、保存しない", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "ラインを作る" }));
+    const breaks = await screen.findByRole("textbox", { name: "直1の休憩" });
+    await user.clear(breaks);
+    await user.type(breaks, "12時から");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(api.saveLineConfig).not.toHaveBeenCalled();
+    expect(breaks).toHaveValue("12時から");
+    expect(screen.getByText("休憩の入力を直してください")).toBeInTheDocument();
+  });
 });

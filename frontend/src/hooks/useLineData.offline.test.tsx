@@ -29,7 +29,9 @@ function read() {
   line.stages[0].stations[0].countSensorId = "c";
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return renderHook(() => useLineData(line), { wrapper });
+  // 実行する時刻に左右されないように、24 時間の直にする
+  const shifts = [{ name: "終日", start: "00:00", end: "00:00", breaks: [] }];
+  return renderHook(() => useLineData(line, shifts), { wrapper });
 }
 
 describe("前日からの電源断", () => {

@@ -13,7 +13,8 @@ import { useLineData, type LineData } from "../../hooks/useLineData";
 import { useNarrowScreen } from "../../hooks/useNarrowScreen";
 import { useLineDialogStore } from "../../store/useLineDialogStore";
 import { useUiStore } from "../../store/useUiStore";
-import type { Line, Widget } from "../../types";
+import { shiftAt } from "../../lib/shifts";
+import type { Line, Shift, Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 import { BUTTON, SHELL } from "./line-style";
 import { LineSelect } from "./LineSelect";
@@ -23,8 +24,8 @@ interface Props {
   widget: Widget;
   /** 中身に要る高さ（px）。上の行の下にこれだけ残らないときは、中身を先に出し、上の行は下へ回す（スクロールで届く） */
   minBody: number;
-  /** 推移のように、本日より前まで読むときの長さ */
-  spanMs?: number | ((line: Line) => number);
+  /** 推移のように、この直より前まで読むときの長さ */
+  spanMs?: number | ((line: Line, shiftStart: number) => number);
   /** 上の行に足す操作 */
   controls?: (line: Line, data: LineData) => ReactNode;
   children: (line: Line, data: LineData) => ReactNode;
@@ -39,7 +40,7 @@ export function LinePart({ widget, ...rest }: Props) {
   if (!config) {
     return isError ? <ErrorNotice message="ラインの定義を取得できませんでした。" onRetry={() => void refetch()} /> : <p className="text-sm text-gray-500">読み込み中...</p>;
   }
-  const { lines } = config.definition;
+  const { lines, shifts } = config.definition;
   const line = lineId ? lines.find((l) => l.id === lineId) : lines[0];
 
   if (lines.length === 0) {
@@ -72,11 +73,11 @@ export function LinePart({ widget, ...rest }: Props) {
       </div>
     );
   }
-  return <LineBody line={line} selector={lines.length > 1 ? selector : null} onSettings={kiosk ? null : () => open({ lineId: line.id })} {...rest} />;
+  return <LineBody line={line} shifts={shifts} selector={lines.length > 1 ? selector : null} onSettings={kiosk ? null : () => open({ lineId: line.id })} {...rest} />;
 }
 
-function LineBody({ line, selector, onSettings, spanMs = 0, minBody, controls, children }: Omit<Props, "widget"> & { line: Line; selector: ReactNode; onSettings: (() => void) | null }) {
-  const data = useLineData(line, typeof spanMs === "function" ? spanMs(line) : spanMs);
+function LineBody({ line, shifts, selector, onSettings, spanMs = 0, minBody, controls, children }: Omit<Props, "widget"> & { line: Line; shifts: Shift[]; selector: ReactNode; onSettings: (() => void) | null }) {
+  const data = useLineData(line, shifts, typeof spanMs === "function" ? spanMs(line, shiftAt(shifts, Date.now()).start) : spanMs);
   const shell = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const { height } = useElementSize(shell);

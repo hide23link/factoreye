@@ -133,3 +133,32 @@ async def test_workspaces_are_separated(client: httpx.AsyncClient, as_workspace:
     as_workspace(ws_a)
     lines = (await client.get("/api/lines")).json()["definition"]["lines"]
     assert lines[0]["stages"][0]["stations"][0]["countSensorId"] == sensor_a
+
+
+def _shift(start: str, end: str, breaks: list[dict[str, str]] | None = None) -> dict[str, object]:
+    return {"name": "直", "start": start, "end": end, "breaks": breaks or []}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("shifts", "status_code"),
+    [
+        # 日をまたぐ直と休憩。前の直の終了と次の開始が同じなのは、重なりではない
+        (
+            [
+                _shift("06:00", "22:00"),
+                _shift("22:00", "06:00", [{"start": "23:50", "end": "00:20"}]),
+            ],
+            200,
+        ),
+        ([_shift("22:00", "06:00"), _shift("05:00", "09:00")], 422),
+        # 開始と終了が同じ直は 24 時間
+        ([_shift("00:00", "00:00"), _shift("12:00", "13:00")], 422),
+        ([_shift("08:00", "17:00", [{"start": "12:00", "end": "12:00"}])], 422),
+    ],
+)
+async def test_shifts(
+    client: httpx.AsyncClient, shifts: list[dict[str, object]], status_code: int
+) -> None:
+    body = {"revision": 0, "definition": {"lines": [], "shifts": shifts}}
+    assert (await client.put("/api/lines", json=body)).status_code == status_code

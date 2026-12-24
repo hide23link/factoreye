@@ -622,18 +622,37 @@ class Line(CamelModel):
     stages: list[LineStage] = Field(min_length=1, max_length=MAX_STAGES_PER_LINE)
 
 
+def _minutes_of(clock: str) -> int:
+    hours, minutes = clock.split(":")
+    return int(hours) * 60 + int(minutes)
+
+
 class BreakTime(CamelModel):
+    """直の中の休憩。終了が開始より前なら日をまたぐ。"""
+
     start: ClockTime
     end: ClockTime
 
+    @model_validator(mode="after")
+    def _has_length(self) -> "BreakTime":
+        if self.start == self.end:
+            raise ValueError("break start and end must differ")
+        return self
+
 
 class Shift(CamelModel):
-    """直（画面はまだ無い。形だけ先に決めておく）。終了が開始より前なら日をまたぐ。"""
+    """直。時刻は日本時間。終了が開始より前なら日をまたぎ、同じなら 24 時間。"""
 
     name: str = Field(min_length=1, max_length=12, pattern=_NO_NUL)
     start: ClockTime
     end: ClockTime
     breaks: list[BreakTime] = Field(default_factory=list, max_length=8)
+
+    def minutes(self) -> set[int]:
+        """この直が使う、0 時からの分。"""
+        start = _minutes_of(self.start)
+        length = (_minutes_of(self.end) - start) % 1440 or 1440
+        return {(start + i) % 1440 for i in range(length)}
 
 
 class LineDocument(CamelModel):
@@ -645,6 +664,15 @@ class LineDocument(CamelModel):
         ids = [line.id for line in self.lines]
         if len(ids) != len(set(ids)):
             raise ValueError("line ids must be unique")
+        return self
+
+    @model_validator(mode="after")
+    def _shifts_do_not_overlap(self) -> "LineDocument":
+        used: set[int] = set()
+        for shift in self.shifts:
+            if used & shift.minutes():
+                raise ValueError("shifts must not overlap")
+            used |= shift.minutes()
         return self
 
     def sensor_ids(self) -> set[UUID]:
