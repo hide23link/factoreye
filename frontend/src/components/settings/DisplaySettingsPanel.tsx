@@ -8,10 +8,9 @@
  *
  * 【誰が使うか】SettingsPage.tsx が、「画面の明るさ」で出す。引数（props）はない。
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { updateDisplaySettings } from "../../lib/api";
+import { useDisplayDefault } from "../../hooks/useDisplayDefault";
 import type { ThemeMode } from "../../lib/theme";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useUiStore } from "../../store/useUiStore";
@@ -40,26 +39,13 @@ function describeMode(mode: ThemeMode, applied: "dark" | "light"): string {
 
 /** 設定パネル。 */
 export function DisplaySettingsPanel() {
-  const queryClient = useQueryClient();
   const mode = useThemeStore((s) => s.mode);
   const applied = useThemeStore((s) => s.applied);
   const saved = useThemeStore((s) => s.saved);
   const setMode = useThemeStore((s) => s.setMode);
-  const followServerDefault = useThemeStore((s) => s.followServerDefault);
   const setView = useUiStore((s) => s.setView);
   const [scope, setScope] = useState<SaveScope>("device");
-  const [error, setError] = useState<string | null>(null);
-
-  // 全員の初期値として保存する。保存できたら、この端末の選択を消して、その値に従う
-  const saveDefault = useMutation({
-    mutationFn: (next: ThemeMode) => updateDisplaySettings({ defaultTheme: next }),
-    onSuccess: (_data, next) => {
-      void queryClient.invalidateQueries({ queryKey: ["display-settings"] });
-      followServerDefault(next);
-      setError(null);
-    },
-    onError: () => setError("全員の初期値を保存できませんでした。もう一度お試しください。"),
-  });
+  const { saveDefault, error, setError } = useDisplayDefault();
 
   /** 明るさを選んだとき。保存先に合わせて、この端末か全員の初期値に保存する */
   const choose = (next: ThemeMode) => {

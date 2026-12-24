@@ -16,6 +16,7 @@ import { ImpersonationBanner } from "../ImpersonationBanner";
 import { HomeScreen } from "./HomeScreen";
 import { usePhoneHistory, usePhoneNav } from "./nav";
 import { PageView } from "./PageView";
+import { SettingsHome } from "./SettingsPages";
 import { Screen } from "./ui";
 import { WatchPage } from "./WatchPages";
 import "./phone.css";
@@ -64,6 +65,7 @@ export function PhoneApp() {
 function RootView({ view }: { view: AppView }) {
   if (view === "main") return <HomeScreen />;
   if (view === "overview") return <WatchPage />;
+  if (view === "settings") return <SettingsHome />;
   return <Screen title={TABS.find((tab) => tab.view === view)?.label ?? ""}>準備中</Screen>;
 }
 

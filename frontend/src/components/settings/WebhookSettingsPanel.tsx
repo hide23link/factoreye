@@ -8,12 +8,11 @@
  *
  * 【誰が使うか】SettingsPage.tsx が、選んだタブのときだけ出す。引数（props）はない。
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useWebhookSubscriptions } from "../../hooks/queries";
-import { createWebhookSubscription, deleteWebhookSubscription, updateWebhookSubscription } from "../../lib/api";
-import { describeActionError, describeWebhookError } from "../../lib/errors";
+import { useCreateWebhook, useWebhookActions } from "../../hooks/useWebhookActions";
+import { describeWebhookError } from "../../lib/errors";
 import { useDropTarget } from "../../lib/grab/use-drop-target";
 import { useGrabSource } from "../../lib/grab/use-grab-source";
 import type { WebhookEventType, WebhookSubscription } from "../../types";
@@ -33,38 +32,10 @@ const EVENT_TYPES = Object.keys(EVENT_LABELS) as WebhookEventType[];
 const EVENT_KIND = "hookEvent";
 const NEW_KIND = "newHook";
 
-/** 送り先を足す操作。欄からの追加と、きっかけの札を箱へ運ぶ追加の両方で使う */
-function useCreateWebhook(onDone: () => void) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: { eventType: WebhookEventType; url: string }) => createWebhookSubscription(data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["webhook-subscriptions"] });
-      onDone();
-    },
-  });
-}
-
 /** 送り先 1 件の箱 */
 function WebhookBox({ webhook, all }: { webhook: WebhookSubscription; all: WebhookSubscription[] }) {
-  const queryClient = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
   const [isConfirmingDelete, setConfirmingDelete] = useState(false);
-
-  const done = () => {
-    void queryClient.invalidateQueries({ queryKey: ["webhook-subscriptions"] });
-    setError(null);
-  };
-  const toggle = useMutation({
-    mutationFn: () => updateWebhookSubscription(webhook.id, { enabled: !webhook.enabled }),
-    onSuccess: done,
-    onError: (e: Error) => setError(describeWebhookError(e, "Webhook の切り替え")),
-  });
-  const remove = useMutation({
-    mutationFn: () => deleteWebhookSubscription(webhook.id),
-    onSuccess: done,
-    onError: (e: Error) => setError(describeActionError(e, "Webhookの削除")),
-  });
+  const { toggle, remove, error, setError } = useWebhookActions(webhook);
   const add = useCreateWebhook(() => setError(null));
 
   const drop = useDropTarget({

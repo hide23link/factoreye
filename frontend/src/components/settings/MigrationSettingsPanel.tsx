@@ -13,33 +13,14 @@
  *
  * 【誰が使うか】SettingsPage.tsx が、選んだタブのときだけ出す。引数（props）はない。
  */
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
-
 import { useMigrationStatus } from "../../hooks/queries";
-import { downloadWorkspaceExport, importWorkspaceFile } from "../../lib/api";
-import type { MigrationImportResult } from "../../types";
+import { TABLE_LABELS, useWorkspaceExport, useWorkspaceImport } from "../../hooks/useMigration";
 import { useDropTarget } from "../../lib/grab/use-drop-target";
 import { Chip } from "../grab/Chip";
 import { PullConfirm } from "../grab/PullConfirm";
 import { SlideSwitch } from "../grab/SlideSwitch";
 
-// テーブル名を、画面に出す日本語の名前にする（一覧に出す件数の見出し）
-const TABLE_LABELS: Record<string, string> = {
-  ingest_devices: "機器（取り込みのキー）",
-  sensors: "センサー",
-  readings: "測定値",
-  alarms: "アラーム",
-  dashboards: "ダッシュボード",
-  widgets: "ウィジェット",
-  webhook_subscriptions: "Webhook連携",
-  notification_settings: "通知設定",
-};
-
 const EXPORT_KIND = "exportAll";
-
-// 書き出しのダウンロード時のファイル名
-const EXPORT_FILE_NAME = "factoreye-workspace.jsonl.gz";
 
 /** テーブルごとの件数を、見出し付きの一覧で表示する。 */
 function CountList({ counts }: { counts: Record<string, number> }) {
@@ -56,23 +37,7 @@ function CountList({ counts }: { counts: Record<string, number> }) {
 
 /** 書き出しの節。札を「ファイル」の枠へ運ぶと、ファイルをダウンロードさせる（SaaS はワークスペース、OSS は全データ）。 */
 function ExportSection({ selfHosted }: { selfHosted: boolean }) {
-  const [error, setError] = useState<string | null>(null);
-
-  const exportMutation = useMutation({
-    mutationFn: downloadWorkspaceExport,
-    onSuccess: (blob) => {
-      // 一時的な URL を作ってダウンロードさせ、すぐ解放する
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = EXPORT_FILE_NAME;
-      link.click();
-      // Safari はクリック直後に解放するとダウンロードが止まるため、少し遅らせる
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setError(null);
-    },
-    onError: (e: Error) => setError(e.message),
-  });
+  const { exportMutation, error } = useWorkspaceExport();
   const exportNow = () => {
     if (!exportMutation.isPending) exportMutation.mutate();
   };
@@ -115,43 +80,7 @@ function ExportSection({ selfHosted }: { selfHosted: boolean }) {
  * ファイルや通知の設定を変えると、確認の結果は消す（古い結果で取り込まないため）。
  */
 function ImportSection() {
-  const [file, setFile] = useState<File | null>(null);
-  const [withNotifications, setWithNotifications] = useState(false);
-  // 確認（dry-run）の結果。ファイルや設定を変えたら作り直すので、古い結果は残さない
-  const [preview, setPreview] = useState<MigrationImportResult | null>(null);
-  const [done, setDone] = useState<MigrationImportResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const changeFile = (next: File | null) => {
-    setFile(next);
-    setPreview(null);
-    setDone(null);
-    setError(null);
-  };
-
-  const previewMutation = useMutation({
-    mutationFn: () => importWorkspaceFile(file as File, { dryRun: true, withNotifications }),
-    onSuccess: (result) => {
-      setPreview(result);
-      setError(null);
-    },
-    onError: (e: Error) => {
-      setPreview(null);
-      setError(e.message);
-    },
-  });
-
-  const importMutation = useMutation({
-    mutationFn: () => importWorkspaceFile(file as File, { dryRun: false, withNotifications }),
-    onSuccess: (result) => {
-      setDone(result);
-      setPreview(null);
-      setError(null);
-    },
-    onError: (e: Error) => setError(e.message),
-  });
-
-  const busy = previewMutation.isPending || importMutation.isPending;
+  const { file, changeFile, withNotifications, changeNotifications, preview, done, error, previewMutation, importMutation, busy } = useWorkspaceImport();
 
   return (
     <section className="space-y-3">
@@ -176,10 +105,7 @@ function ImportSection() {
             { value: false, label: "通知は移さない" },
             { value: true, label: "通知も移す" },
           ]}
-          onChange={(next) => {
-            setWithNotifications(next);
-            setPreview(null);
-          }}
+          onChange={changeNotifications}
         />
         <span className="text-xs text-gray-500">「通知も移す」は、移行先の Discord 通知設定（現在の値）を、ファイルの内容で上書きします。</span>
       </div>

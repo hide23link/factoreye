@@ -5,8 +5,14 @@
 /** 見せ方を選ぶ画面に並べる部品の仲間 */
 export type KindGroup = "value" | "production" | "line" | "other";
 
+/** 設定の項目（値を受け取らない画面） */
+export type SettingsName = "sensorList" | "notify" | "dashboards" | "lines" | "display" | "devices" | "newDevice" | "runtime" | "webhooks" | "newWebhook" | "backup" | "migration" | "passkeys";
+
 export type Page =
   | { name: "boards" | "boardMenu" | "time" | "date" | "add" | "sort" | "alarms" | "newSensor" }
+  | { name: SettingsName }
+  | { name: "dashboard"; dashboardId: string }
+  | { name: "device" | "webhook" | "passkey"; id: string }
   | { name: "place"; placeKey: string }
   | { name: "sensor" | "limits" | "sensorName" | "connect"; id: string }
   /** ラインの登録。create なら新しいラインを足して開く */

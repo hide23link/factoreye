@@ -7,10 +7,8 @@
  *
  * 【誰が使うか】SettingsPage.tsx が、OSS 版のときだけ「バックアップ」のタブで出す。引数（props）はない。
  */
+import { RECOVERY_URL } from "../../lib/recovery-url";
 import { PullConfirm } from "../grab/PullConfirm";
-
-// ビルド時に決まる、復旧ツールの画面の URL（未設定なら空）
-const RECOVERY_URL: string = (import.meta.env.VITE_RECOVERY_URL ?? "").trim();
 
 export function BackupSettingsPanel() {
   return (

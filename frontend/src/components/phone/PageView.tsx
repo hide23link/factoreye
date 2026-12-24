@@ -6,10 +6,13 @@
 import { AlarmsPage } from "./AlarmsPage";
 import { AddPage, PickLinePage, PickSensorPage, SamplesPage } from "./AddPages";
 import { BoardEditPage, BoardMenuPage, BoardsPage } from "./BoardPages";
+import { DevicePage, DevicesPage, NewDevicePage, NewWebhookPage, RuntimePage, WebhookPage, WebhooksPage } from "./ConnectSettingsPages";
+import { BackupPage, MigrationPage, PasskeyPage, PasskeysPage } from "./KeepSettingsPages";
 import type { Page } from "./pages";
 import { BigPage, PartPage, TablePage } from "./PartPages";
 import { PartSettingsPage } from "./PartSettings";
 import { ConnectPage, LimitsPage, NewSensorPage, SensorNamePage, SensorPage } from "./SensorPages";
+import { DashboardPage, DashboardsPage, DisplayPage, NotifyPage, SensorListPage } from "./SettingsPages";
 import { SortPage } from "./SortPage";
 import { DatePage, TimePage } from "./TimePages";
 import { Screen } from "./ui";
@@ -59,6 +62,38 @@ export function PageView({ page }: { page: Page }) {
       return <ConnectPage id={page.id} />;
     case "newSensor":
       return <NewSensorPage />;
+    case "sensorList":
+      return <SensorListPage />;
+    case "notify":
+      return <NotifyPage />;
+    case "dashboards":
+      return <DashboardsPage />;
+    case "dashboard":
+      return <DashboardPage dashboardId={page.dashboardId} />;
+    case "display":
+      return <DisplayPage />;
+    case "devices":
+      return <DevicesPage />;
+    case "newDevice":
+      return <NewDevicePage />;
+    case "device":
+      return <DevicePage id={page.id} />;
+    case "runtime":
+      return <RuntimePage />;
+    case "webhooks":
+      return <WebhooksPage />;
+    case "newWebhook":
+      return <NewWebhookPage />;
+    case "webhook":
+      return <WebhookPage id={page.id} />;
+    case "backup":
+      return <BackupPage />;
+    case "migration":
+      return <MigrationPage />;
+    case "passkeys":
+      return <PasskeysPage />;
+    case "passkey":
+      return <PasskeyPage id={page.id} />;
     default:
       return <Screen title={page.name}>準備中</Screen>;
   }

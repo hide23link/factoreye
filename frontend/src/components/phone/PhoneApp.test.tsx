@@ -20,6 +20,8 @@ vi.mock("../../lib/api", () => ({
   updateWidget: vi.fn(),
   deleteWidget: vi.fn(),
   acknowledgeAlarm: vi.fn(),
+  fetchNotificationSettings: vi.fn(),
+  updateNotificationSettings: vi.fn(),
   fetchLatestReadings: vi.fn(),
 }));
 
@@ -136,6 +138,21 @@ describe("PhoneApp", () => {
     await user.click(await screen.findByRole("button", { name: "✓ 確認した" }));
 
     await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin"));
+  });
+
+  it("設定の「通知」を直して保存する", async () => {
+    const settings = { discordWebhookUrlCritical: "", discordWebhookUrlWarning: "", enabled: true, criticalRepeatEnabled: false, criticalRepeatIntervalMinutes: 30 };
+    vi.mocked(api.fetchNotificationSettings).mockResolvedValue(settings);
+    vi.mocked(api.updateNotificationSettings).mockResolvedValue(settings);
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "設定" }));
+    await user.click(screen.getByRole("button", { name: /^通知/ }));
+    await user.type(await screen.findByRole("textbox", { name: /危険（重故障）の送り先/ }), "https://discord.example/hook");
+    await user.click(screen.getByRole("button", { name: "保存する" }));
+
+    await waitFor(() => expect(api.updateNotificationSettings).toHaveBeenCalledWith(expect.objectContaining({ discordWebhookUrlCritical: "https://discord.example/hook" })));
   });
 
   it("下のメニューで画面を移る", async () => {

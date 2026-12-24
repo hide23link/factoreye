@@ -6,12 +6,8 @@
  *
  * 【誰が使うか】SettingsPage.tsx が、選んだタブのときだけ出す。引数（props）はない。
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-
 import { useNotificationSettings } from "../../hooks/queries";
-import { updateNotificationSettings } from "../../lib/api";
-import { describeNotificationError } from "../../lib/errors";
+import { useNotificationForm } from "../../hooks/useNotificationForm";
 import { useDropTarget } from "../../lib/grab/use-drop-target";
 import type { Point } from "../../lib/grab/pointer";
 import type { NotificationSettings } from "../../types";
@@ -98,43 +94,10 @@ function LevelBox({
 
 /** 読み込んだ設定を直して、まとめて保存する */
 function NotificationForm({ data }: { data: NotificationSettings | undefined }) {
-  const queryClient = useQueryClient();
-  const [webhookUrlCritical, setWebhookUrlCritical] = useState("");
-  const [webhookUrlWarning, setWebhookUrlWarning] = useState("");
-  const [enabled, setEnabled] = useState(true);
-  const [repeatEnabled, setRepeatEnabled] = useState(false);
-  const [repeatIntervalMinutes, setRepeatIntervalMinutes] = useState(30);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-
-  // サーバーから取得できたら初期値として反映する（以後はこの画面の編集を優先）
-  useEffect(() => {
-    if (!data) return;
-    setWebhookUrlCritical(data.discordWebhookUrlCritical);
-    setWebhookUrlWarning(data.discordWebhookUrlWarning);
-    setEnabled(data.enabled);
-    setRepeatEnabled(data.criticalRepeatEnabled);
-    setRepeatIntervalMinutes(data.criticalRepeatIntervalMinutes);
-  }, [data]);
-
-  // 保存: まとめてサーバーへ送る。成功したら「保存しました」を2秒出す
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      updateNotificationSettings({
-        discordWebhookUrlCritical: webhookUrlCritical,
-        discordWebhookUrlWarning: webhookUrlWarning,
-        enabled,
-        criticalRepeatEnabled: repeatEnabled,
-        criticalRepeatIntervalMinutes: repeatIntervalMinutes,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["notification-settings"] });
-      setError(null);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    },
-    onError: (e: Error) => setError(describeNotificationError(e)),
-  });
+  const {
+    webhookUrlCritical, setWebhookUrlCritical, webhookUrlWarning, setWebhookUrlWarning, enabled, setEnabled,
+    repeatEnabled, setRepeatEnabled, repeatIntervalMinutes, setRepeatIntervalMinutes, error, saved, saveMutation,
+  } = useNotificationForm(data);
 
   return (
     <div className="flex flex-col gap-3">

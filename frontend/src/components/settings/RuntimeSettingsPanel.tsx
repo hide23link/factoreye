@@ -8,141 +8,35 @@
  * - .env を直接編集したときは、「ファイルの内容を反映」（パスワード不要）で、再起動して取り込む。
  *
  * 【誰が使うか】SettingsPage.tsx が、OSS 版のときだけ、選んだタブで出す。引数（props）はない。
+ * 知らせ・パスワードの小窓は、スマホの「受信の設定」（phone/ConnectSettingsPages）も使う。
  * 【API】lib/api.ts の Runtime Settings（backend/app/api/runtime_settings.py）。
  */
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useRuntimeSettings } from "../../hooks/queries";
-import {
-  changeRuntimePassword,
-  reflectRuntimeSettings,
-  saveRuntimeSettings,
-  unlockRuntimeSettings,
-  waitForBackendRestart,
-} from "../../lib/api";
-import { describeActionError, errorDetails, errorStatus } from "../../lib/errors";
-import { buildChanges, generateIngestKey, toForm, type RuntimeForm } from "../../lib/runtime-settings";
+import { isUnlockValid, useRuntimeEditor, type Notice } from "../../hooks/useRuntimeEditor";
+import { unlockRuntimeSettings } from "../../lib/api";
+import { describeActionError, errorStatus } from "../../lib/errors";
+import { generateIngestKey } from "../../lib/runtime-settings";
 import { ErrorNotice } from "../ErrorNotice";
 import { PullConfirm } from "../grab/PullConfirm";
 import { SettingsForm } from "./runtime/SettingsForm";
 
-/** 許可証（解錠のしるし）。画面を閉じると消える（保存しない）。 */
-interface Unlock {
-  token: string;
-  expiresAt: number;
-}
-
-/** 画面上部に出す知らせ。lines は箇条書き（検査の誤りなど）。 */
-interface Notice {
-  kind: "ok" | "error";
-  text: string;
-  lines?: string[];
-}
-
 const inputClass = "mt-1 block w-full rounded border border-gray-300 px-2 py-1.5 text-sm";
-
-function isUnlockValid(unlock: Unlock | null): unlock is Unlock {
-  return unlock !== null && unlock.expiresAt > Date.now();
-}
 
 /** 設定パネル。 */
 export function RuntimeSettingsPanel() {
   const { data, isLoading, isError, refetch } = useRuntimeSettings();
-  const queryClient = useQueryClient();
-
-  const [unlock, setUnlock] = useState<Unlock | null>(null);
-  const [form, setForm] = useState<RuntimeForm | null>(null); // null = 閲覧のみ
-  const [newKey, setNewKey] = useState<string | null>(null);
+  const {
+    unlock, setUnlocked, form, setForm, newKey, setNewKey, restarting, notice, stopEditing, startEditing, save, reflect, changePassword,
+  } = useRuntimeEditor(data);
   const [askPassword, setAskPassword] = useState(false);
-  const [restarting, setRestarting] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
 
   if (isLoading) return <p className="text-sm text-gray-500">読み込み中...</p>;
   if (isError || !data) {
     return <ErrorNotice message="設定を取得できませんでした。" onRetry={() => void refetch()} />;
   }
-
   const editing = form !== null;
-  const stopEditing = () => {
-    setForm(null);
-    setNewKey(null);
-  };
-  const startEditing = () => {
-    setNotice(null);
-    setForm(toForm(data));
-  };
-
-  /** 再起動を頼んだあとの共通の流れ: 戻るのを待つ → 画面全体の値を取り直す → 結果を知らせる。 */
-  const waitAndRefresh = async (successText: string) => {
-    setRestarting(true);
-    stopEditing();
-    const back = await waitForBackendRestart();
-    setRestarting(false);
-    if (!back) {
-      setNotice({
-        kind: "error",
-        text: "サーバーが戻りません。サーバーで ./factoreye.sh logs を確認し、直前の設定に戻すなら ./factoreye.sh restore-env を実行してください。",
-      });
-      return;
-    }
-    await queryClient.invalidateQueries();
-    setNotice({ kind: "ok", text: successText });
-  };
-
-  /** 保存・反映の失敗を、知らせにする。401（許可証の期限切れ）は、解錠し直しを求める。 */
-  const showFailure = (error: unknown, action: string) => {
-    if (errorStatus(error) === 401) {
-      setUnlock(null);
-      stopEditing();
-      setNotice({ kind: "error", text: "管理パスワードの確認が切れました。もう一度「変更する」を押してください。" });
-      return;
-    }
-    const lines = errorDetails(error);
-    setNotice({ kind: "error", text: lines.length > 0 ? `${action}できませんでした。内容を直してください。` : describeActionError(error, action), lines });
-  };
-
-  const save = async () => {
-    if (!form || !isUnlockValid(unlock)) return;
-    const changes = buildChanges(data, form, newKey);
-    if (Object.keys(changes).length === 0) {
-      setNotice({ kind: "error", text: "変更された項目がありません。" });
-      return;
-    }
-    try {
-      await saveRuntimeSettings(changes, unlock.token);
-    } catch (error) {
-      showFailure(error, "保存");
-      return;
-    }
-    await waitAndRefresh("保存して、再起動しました。（直前の内容は config/.env.bak に残してあります）");
-  };
-
-  const reflect = async () => {
-    setNotice(null);
-    try {
-      await reflectRuntimeSettings();
-    } catch (error) {
-      if (errorStatus(error) === 409) {
-        setNotice({ kind: "error", text: "設定ファイルは、起動したときから変わっていません。" });
-      } else {
-        showFailure(error, "反映");
-      }
-      return;
-    }
-    await waitAndRefresh(".env の内容を反映しました（再起動済み）。表示を更新しました。");
-  };
-
-  const changePassword = async (password: string) => {
-    if (!isUnlockValid(unlock)) return;
-    try {
-      await changeRuntimePassword(password, unlock.token);
-    } catch (error) {
-      showFailure(error, "パスワードの変更");
-      return;
-    }
-    await waitAndRefresh("管理パスワードを変更しました。");
-  };
 
   return (
     <div>
@@ -215,7 +109,7 @@ export function RuntimeSettingsPanel() {
         <UnlockDialog
           onCancel={() => setAskPassword(false)}
           onUnlocked={(result) => {
-            setUnlock({ token: result.token, expiresAt: Date.now() + result.expiresInSeconds * 1000 });
+            setUnlocked(result);
             setAskPassword(false);
             startEditing();
           }}
@@ -225,7 +119,7 @@ export function RuntimeSettingsPanel() {
   );
 }
 
-function NoticeBox({ notice }: { notice: Notice }) {
+export function NoticeBox({ notice }: { notice: Notice }) {
   const color = notice.kind === "ok" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-800";
   return (
     <div role={notice.kind === "ok" ? "status" : "alert"} className={`mb-4 rounded border px-3 py-2 text-sm ${color}`}>
@@ -267,7 +161,7 @@ function ReflectBox({ disabled, onReflect }: { disabled: boolean; onReflect: () 
 }
 
 /** 管理パスワードの変更（編集中だけ出す）。 */
-function PasswordChange({ onChange }: { onChange: (password: string) => void }) {
+export function PasswordChange({ onChange }: { onChange: (password: string) => void }) {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -304,7 +198,7 @@ function PasswordChange({ onChange }: { onChange: (password: string) => void }) 
 }
 
 /** 管理パスワードの入力ダイアログ。成功したら許可証を渡す。 */
-function UnlockDialog({
+export function UnlockDialog({
   onCancel,
   onUnlocked,
 }: {
