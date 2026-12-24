@@ -48,6 +48,7 @@ import {
 import { useEditorStore } from "../../store/useEditorStore";
 import { useLineDialogStore } from "../../store/useLineDialogStore";
 import { widgetLabel } from "../../lib/widget-catalog";
+import { graphPreview } from "../../lib/widget-preview";
 import type { DashboardDetail, Sensor, Widget, WidgetConfig } from "../../types";
 import { NumberField, Section, Segmented, Toggle } from "./controls";
 import { SensorField } from "./SensorField";
@@ -401,9 +402,9 @@ function GraphSettings({ widget, actions }: SectionProps) {
           label="グラフの形"
           value={config.graphType ?? "line"}
           options={[
-            { value: "line", label: "線" },
-            { value: "area", label: "面" },
-            { value: "bar", label: "棒" },
+            { value: "line", label: "線", preview: graphPreview("line", "線") },
+            { value: "area", label: "面", preview: graphPreview("area", "面") },
+            { value: "bar", label: "棒", preview: graphPreview("bar", "棒") },
           ]}
           onChange={(graphType) => void changeConfig(actions, widget, { graphType })}
         />

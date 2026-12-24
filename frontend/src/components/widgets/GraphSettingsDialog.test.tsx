@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { fireEvent, render, screen, waitFor } from "../../test/test-utils";
+import { fireEvent, render, screen, waitFor, within } from "../../test/test-utils";
 import type { Widget, WidgetConfig } from "../../types";
 import { GraphSettingsDialog } from "./GraphSettingsDialog";
 
@@ -65,14 +65,14 @@ describe("GraphSettingsDialog（⚙ のチャート設定）", () => {
   it("グラフの種類: センサー 1 つは 5 つ、複数は積み上げを足して 9 つ。塗りの濃さは、面の種類のときだけ", async () => {
     const user = userEvent.setup();
     const single = render(<GraphSettingsDialog widget={widget()} sensors={SENSORS} onSave={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getAllByRole("option").filter((o) => /折れ線|階段|面|棒/.test(o.textContent ?? ""))).toHaveLength(5);
+    expect(within(screen.getByRole("radiogroup", { name: "グラフの種類" })).getAllByRole("radio")).toHaveLength(5);
     expect(screen.queryByLabelText("塗りの濃さ")).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("グラフの種類"), "area");
+    await user.click(screen.getByRole("radio", { name: "面" }));
     expect(screen.getByLabelText("塗りの濃さ")).toBeInTheDocument();
     single.unmount();
     render(<GraphSettingsDialog widget={widget({}, ["s1", "s2"])} sensors={SENSORS} onSave={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByRole("option", { name: "面（積み上げ）" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "棒（100% 積み上げ）" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "面（積み上げ）" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "棒（100% 積み上げ）" })).toBeInTheDocument();
   });
 
   it("開いたら、最初の入力（グラフ名）にフォーカスする", () => {
