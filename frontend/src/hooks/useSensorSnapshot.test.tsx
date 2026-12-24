@@ -33,7 +33,7 @@ function sensor(name: string, unit: string, over: Partial<Sensor> = {}): Sensor 
 }
 
 const readings = (...values: number[]) => ({
-  readings: values.map((value, i) => ({ id: i, sensorId: "s", value, recordedAt: "2026-10-23T00:00:00Z" })),
+  readings: values.map((value, i) => ({ id: i, sensorId: "s", value, recordedAt: new Date().toISOString() })),
   total: values.length,
 });
 
@@ -88,6 +88,14 @@ describe("useSensorSnapshot", () => {
     const off = run(sensor("搬送機2 稼働", ""));
     await waitFor(() => expect(off.result.current.shown).toBe("停止中"));
     expect(off.result.current.dotClass).toBe("bg-red-600");
+  });
+
+  it("稼働: 最後の受信が 15 分より古ければ、稼働中にせず「受信なし」（灰色）", async () => {
+    const old = new Date(Date.now() - 16 * 60_000).toISOString();
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [{ sensorId: "s", value: 1, recordedAt: old }], total: 1 });
+    const { result } = run(sensor("搬送機 稼働", ""));
+    await waitFor(() => expect(result.current.shown).toBe("受信なし"));
+    expect(result.current.dotClass).toBe("bg-gray-400");
   });
 
   it("生産数: 推移線は区間の合計（平均 × 件数）", async () => {

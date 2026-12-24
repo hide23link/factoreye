@@ -1,6 +1,7 @@
 /**
  * 生産の状況のウィジェット。
- * - 稼働中か停止中か: 直近の生産数（測定値）が、しきい値（onThreshold）を超えているか
+ * - 稼働中か停止中か: 直近の生産数（測定値）が、しきい値（onThreshold）を超えているか。
+ *   最後の受信が 15 分より古ければ、どちらとも言わず「受信なし」（全体監視の札と同じ決まり）
  * - 直近 1 時間と本日の累計: 測定値の合計（集計 API を使う）
  * - 目標達成率: 本日の累計 ÷ 本日の目標（dailyTarget）
  *
@@ -8,6 +9,8 @@
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  */
 import { useSensorReadings, useSensorReadingsAggregate, useSensors } from "../../hooks/queries";
+import { useNow } from "../../hooks/useNow";
+import { isStale } from "../../lib/overview";
 import { guessSensorKind } from "../../lib/sensor-kind";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
@@ -16,6 +19,9 @@ import { displayUnit } from "../../lib/units";
 
 // 稼働判定に使うのは最新の 1 件だけなので、1 件だけ取る
 const LATEST_ONLY = 1;
+
+// 受信が止まると測定値は変わらず、描き直されないので、古くなったかは時計で見直す
+const STALE_CHECK_MS = 10_000;
 
 // queryKeyが毎レンダー変わって無駄に再フェッチされないよう、分単位に丸めた境界を使う
 // （「直近1時間」「本日累計」は数十秒のズレが出ても実用上問題にならない）
@@ -41,6 +47,7 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
     LATEST_ONLY,
   );
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
+  const now = useNow(STALE_CHECK_MS);
   // 合計は「個数」のセンサーでだけ意味がある。温度などに置いたときに「本日累計 °C」と出さない
   const totalUnit = sensor && guessSensorKind(sensor) === "count" ? displayUnit(sensor.unit) : "（合計値）";
 
@@ -62,7 +69,9 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
   // 最新の生産数（新しい順の先頭）と、稼働判定のしきい値（既定 0）
   const latest = data.readings[0];
   const threshold = widget.config.onThreshold ?? 0;
-  const isRunning = latest !== undefined && latest.value > threshold;
+  const stale = isStale(latest, now);
+  const isRunning = !stale && latest.value > threshold;
+  const status = stale ? { mark: "? ", label: "受信なし" } : isRunning ? { mark: "▶ ", label: "稼働中" } : { mark: "⏸ ", label: "停止中" };
   const dailyTarget = widget.config.dailyTarget;
   const achievementRate =
     dailyTarget && dailyTarget > 0 && today ? (today.sum / dailyTarget) * 100 : null;
@@ -82,8 +91,8 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
           isRunning ? "bg-green-700 text-white" : "bg-gray-600 text-white"
         }`}
       >
-        <span aria-hidden="true">{isRunning ? "▶ " : "⏸ "}</span>
-        {isRunning ? "稼働中" : "停止中"}
+        <span aria-hidden="true">{status.mark}</span>
+        {status.label}
       </span>
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-center text-xs text-gray-500">
