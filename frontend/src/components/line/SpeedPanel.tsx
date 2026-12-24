@@ -40,7 +40,7 @@ export function SpeedPanel({ line, onChange }: { line: Line; onChange: (line: Li
         ]}
         marks={[0, 1, 2, 3, 4].map((n) => ({ value: (max / 4) * n }))}
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Dial label="許容幅" unit="%" value={line.tolerancePercent} min={1} max={50} onChange={(v) => v !== null && set({ tolerancePercent: Math.round(v) })} />
         {/* 0 は「判定しない」。それ以外は 15 秒より短くしない */}
         <Dial label="通信なしとみなす秒数" unit="秒" value={line.offlineSeconds || null} min={0} max={3600} allowEmpty emptyText="判定しない" onChange={(v) => set({ offlineSeconds: v !== null && v > 0 ? Math.max(15, Math.round(v)) : 0 })} />

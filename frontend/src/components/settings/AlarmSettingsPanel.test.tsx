@@ -62,7 +62,7 @@ describe("AlarmSettingsPanel", () => {
     onlyActive();
 
     expect(await within(column("発生中")).findByRole("article", { name: "圧力計A-1" })).toHaveTextContent("上限超過");
-    expect(await within(column("確認済み")).findByText(/該当するアラームはありません/)).toBeInTheDocument();
+    expect(await within(column("確認済み")).findByText("まだありません。")).toBeInTheDocument();
     for (const status of ["active", "acknowledged", "resolved"]) expect(api.fetchAlarms).toHaveBeenCalledWith(status, 100);
   });
 

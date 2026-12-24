@@ -107,7 +107,7 @@ function Column({ status, label, query, sensors, pending, acknowledge }: ColumnP
           新しい順に {data.alarms.length} 件を表示しています（該当は全部で {data.total} 件）。
         </p>
       )}
-      {!isLoading && data?.alarms.length === 0 && <p className="text-sm text-gray-500">該当するアラームはありません。</p>}
+      {!isLoading && data?.alarms.length === 0 && <p className="text-sm text-gray-500">{status === "active" ? "該当するアラームはありません。" : "まだありません。"}</p>}
       {data?.alarms.map((alarm) => (
         <AlarmCard key={alarm.id} alarm={alarm} name={sensors?.find((s) => s.id === alarm.sensorId)?.name ?? alarm.sensorId} pending={pending} acknowledge={() => acknowledge([alarm.id])} />
       ))}

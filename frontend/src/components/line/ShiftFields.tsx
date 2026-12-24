@@ -156,7 +156,7 @@ function ShiftRow(props: RowProps) {
     <div role="group" aria-label={`直${number}`} {...drop.props} className={`mt-2 rounded-lg border-t border-dashed border-gray-200 pt-2 ${drop.className}`}>
       <ShiftName {...props} />
       <ShiftRail {...props} />
-      <div className="flex flex-col gap-2">
+      <div className="mt-3 flex flex-col gap-2">
         {shift.breaks.map((_, i) => (
           <BreakDials key={`${shift.breaks.length}-${i}`} {...props} index={i} />
         ))}
