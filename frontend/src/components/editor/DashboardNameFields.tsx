@@ -8,7 +8,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-import { deleteDashboard, updateDashboard } from "../../lib/api";
+import { deleteDashboard } from "../../lib/api";
+import { useSaveDashboard } from "../../hooks/useSaveDashboard";
 import { describeActionError } from "../../lib/errors";
 import { isImeComposing } from "../../lib/ime";
 import { useEditorStore } from "../../store/useEditorStore";
@@ -16,17 +17,6 @@ import { useUiStore } from "../../store/useUiStore";
 import type { DashboardDetail } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { TrayRow } from "../grab/Tray";
-
-function useSaveDashboard(dashboardId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (change: { name?: string; description?: string }) => updateDashboard(dashboardId, change),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["dashboard", dashboardId] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboards"] });
-    },
-  });
-}
 
 const commitOnEnter = (commit: () => void) => (event: KeyboardEvent) => {
   if (event.key === "Enter" && !isImeComposing(event)) commit();

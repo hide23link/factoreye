@@ -19,7 +19,7 @@ import "react-resizable/css/styles.css";
 import { useDashboard } from "../hooks/queries";
 import { useDashboardStep } from "../hooks/useDashboardStep";
 import { useDashboardTools } from "../hooks/useDashboardTools";
-import { useKioskMode } from "../hooks/useKioskMode";
+import { enterKiosk, useKioskMode } from "../hooks/useKioskMode";
 import { useSwipe } from "../lib/grab/use-swipe";
 import { useWidgetActions } from "../hooks/useWidgetActions";
 import { hideBin, isOverBin, showBin, useGrabStore } from "../lib/grab/store";
@@ -76,9 +76,7 @@ function changeMode(mode: ScreenMode) {
   if (mode === "edit") return editor.startEditing();
   editor.stopEditing();
   if (mode !== "kiosk") return;
-  // 全画面は、操作の中でしか要求できない。対応していない端末（iPhone など）は、全画面なしで表示だけ切り替える
-  useUiStore.getState().setKiosk(true);
-  void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  enterKiosk();
 }
 
 /** react-grid-layout の操作のイベント（マウス・指）から、画面上の位置を読む */

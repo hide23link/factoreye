@@ -18,7 +18,7 @@ import { useState } from "react";
 import { LIVE_CHART_INTERVAL_MS } from "../hooks/queries";
 import { useLiveNow } from "../hooks/useLiveNow";
 import { daysAgo, hoursFromEnd, rangeFromKnobs, rangeOnDay, timeScale, DAY, DAY_CHOICES, type TimeScale } from "../lib/time-rail";
-import { absoluteRange, describeRange, maxRangeMs, nowRange, PRESETS, resolveRange, type ResolvedRange } from "../lib/timeRange";
+import { customRange, describeRange, maxRangeMs, nowRange, PRESETS, resolveRange, toLocalInput, type ResolvedRange } from "../lib/timeRange";
 import { useTimeRangeStore } from "../store/useTimeRangeStore";
 import { ChoiceDial } from "./grab/Dial";
 import { Rail } from "./grab/Rail";
@@ -28,13 +28,6 @@ import { RefreshControls } from "./RefreshControls";
 
 // ビルド時に決まる動作モード（.env の VITE_AUTH_MODE）。SaaS は保持期間（14 日）まで
 const IS_MULTI_TENANT = import.meta.env.VITE_AUTH_MODE === "multi_tenant";
-
-/** ミリ秒を、datetime-local の入力欄の書式（YYYY-MM-DDTHH:mm、ローカル時刻）にする */
-function toLocalInput(ms: number): string {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 const PILL = "min-h-[2.625rem] rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold hover:bg-gray-100";
 const PLAY_OPTIONS = [
@@ -117,17 +110,13 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
     // 欄に見えている値（未入力のときは、今の範囲）を使う。state が空のままだと、見えている値が無視されて NaN になる
     const from = new Date(customFrom || toLocalInput(bounds.from)).getTime();
     const to = new Date(customTo || toLocalInput(bounds.to)).getTime();
-    const next = absoluteRange(from, to);
-    if (!next) {
-      setError("終了は開始より後にしてください");
-      return false;
-    }
-    if (to - from > maxMs) {
-      setError(`表示できる期間は ${Math.round(maxMs / (24 * 60 * 60 * 1000))} 日までです`);
+    const result = customRange(from, to, maxMs);
+    if ("error" in result) {
+      setError(result.error);
       return false;
     }
     setError(null);
-    pushRange(next);
+    pushRange(result.range);
     return true;
   };
 

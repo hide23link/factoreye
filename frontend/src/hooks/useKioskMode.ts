@@ -10,6 +10,12 @@ import { useKioskStore } from "../store/useKioskStore";
 import { useUiStore } from "../store/useUiStore";
 import { useDashboards } from "./queries";
 
+/** 壁掛けに入る。全画面は操作の中でしか要求できず、対応していない端末（iPhone など）は全画面なしで表示だけ替える */
+export function enterKiosk() {
+  useUiStore.getState().setKiosk(true);
+  void document.documentElement.requestFullscreen?.().catch(() => undefined);
+}
+
 export function useKioskMode(dashboardId: string) {
   const kiosk = useUiStore((s) => s.kiosk);
   const setKiosk = useUiStore((s) => s.setKiosk);

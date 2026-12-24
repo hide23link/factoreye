@@ -10,7 +10,7 @@
  * 5. サーバーに保存する。失敗したら通知を出し、その操作の履歴だけを捨てる
  * 6. 待っている操作が全部終わったら、1 回だけサーバーの状態を取り直す（途中の取り直しでちらつかないように）
  *
- * 【誰が使うか】DashboardView、WidgetCard、EditorShelf、下の棚（editor/tray）、DropSurface。
+ * 【誰が使うか】DashboardView、WidgetCard、EditorShelf、下の棚（editor/tray）、DropSurface、スマホの画面（phone）。
  * 【引数】dashboard = 編集中のダッシュボード（最新の状態は、画面のキャッシュから読む）。
  */
 import { useQueryClient } from "@tanstack/react-query";
@@ -250,15 +250,15 @@ export function useWidgetActions(dashboard: DashboardDetail) {
   };
 
   /** 種類を変える。先に新しいウィジェットを作り、できてから古いものを消す（作れなかったときに、元のものが消えないように） */
-  const doChangeType = async (widgetId: string, type: WidgetType, keep?: WidgetConfig) => {
+  const doChangeType = async (widgetId: string, type: WidgetType, keep?: WidgetConfig, resize = !keep) => {
     const kind = widgetKind(type);
     const old = currentWidgets().find((w) => w.id === widgetId);
     if (!kind || !old) return;
     // 形の切り替え（keep あり）は、同じ場所・同じ大きさで作り替える
     const spot = findFreeSpot(
       currentWidgets().filter((w) => w.id !== old.id),
-      keep ? old.gridWidth : kind.width,
-      keep ? old.gridHeight : kind.height,
+      resize ? kind.width : old.gridWidth,
+      resize ? kind.height : old.gridHeight,
       old.gridColumn,
       old.gridRow,
     );
@@ -439,6 +439,16 @@ export function useWidgetActions(dashboard: DashboardDetail) {
       return doChangeType(widget.id, type, withoutUndefined(latest.config));
     });
 
+  /** 中身（センサー・設定）を決めて、いちばん下に置く。置いたものは選択状態になる */
+  const create = (type: WidgetType, options: { sensorId?: string | null; config?: WidgetConfig }) => enqueue(() => doCreate(type, options));
+
+  /** 見せ方を変える（スマホ）。大きさは新しい種類の初期値にし、センサーや名前の設定は引き継ぐ */
+  const changeKind = (widget: Widget, type: WidgetType) =>
+    enqueue(() => {
+      const latest = currentWidgets().find((w) => w.id === widget.id) ?? widget;
+      return doChangeType(widget.id, type, withoutUndefined(latest.config), true);
+    });
+
   const duplicate = (widget: Widget) =>
     enqueue(async () => {
       const latest = currentWidgets().find((w) => w.id === widget.id) ?? widget;
@@ -491,5 +501,5 @@ export function useWidgetActions(dashboard: DashboardDetail) {
       if (!ok) forget(snapshot);
     });
 
-  return { addByType, addSensor, addSensors, assign, patch, patchConfig, patchFromLatest, duplicate, remove, saveLayout, undo, changeType, changeForm };
+  return { create, changeKind, addByType, addSensor, addSensors, assign, patch, patchConfig, patchFromLatest, duplicate, remove, saveLayout, undo, changeType, changeForm };
 }

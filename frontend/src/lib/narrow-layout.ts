@@ -3,7 +3,7 @@
  * 狭い画面は格子をやめて、ウィジェットを縦に積む。サーバーが返す順（作った順）ではなく、置いた位置の順に積み、
  * 種類によって高さを変える（計器は低くするなど）。
  *
- * 【誰が使うか】components/DashboardView.tsx（isNarrow のとき）。
+ * 【誰が使うか】スマホの画面（components/phone）と、components/DashboardView.tsx（isNarrow のとき）。
  */
 import type { Widget } from "../types";
 import { graphSensorIds } from "./graph-config";
@@ -60,4 +60,48 @@ export function groupNarrowWidgets(widgets: readonly Widget[]): NarrowGroup[] {
     }
   }
   return groups;
+}
+
+/** PC の格子の列数 */
+const GRID_COLUMNS = 12;
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 置いた部品の上に積んだときの行（PC の格子は、部品を上へ詰めて表示する） */
+function topAt(placed: readonly Box[], x: number, w: number): number {
+  return Math.max(0, ...placed.filter((box) => box.x < x + w && x < box.x + box.w).map((box) => box.y + box.h));
+}
+
+const readsAfter = (box: Box, previous: Box | undefined) => !previous || box.y > previous.y || (box.y === previous.y && box.x > previous.x);
+
+/**
+ * スマホで並べ替えた順（orderedIds）になるように、格子の位置を作り直す。返すのは格子の座標（0 始まり）。
+ * 幅と高さは変えない。順に、次のどれかの列へ上詰めで置く:
+ * 1. その順番に元々あった部品の列（同じ大きさどうしの入れ替えは、位置がそのまま入れ替わる）
+ * 2. 1 つ前より後に読まれる列のうち、いちばん上の列
+ * 3. 1 つ前と同じ列（必ず下になる）
+ * 上詰めの結果をそのまま保存するので、PC の画面でも同じ読み順になり、すき間や重なりはできない。
+ */
+export function reorderedLayout(widgets: readonly Widget[], orderedIds: readonly string[]): (Box & { i: string })[] {
+  const current = widgetsInReadingOrder(widgets);
+  const placed: (Box & { i: string })[] = [];
+  orderedIds.forEach((id, index) => {
+    const widget = widgets.find((w) => w.id === id);
+    if (!widget) return;
+    const w = Math.min(widget.gridWidth, GRID_COLUMNS);
+    const lastColumn = GRID_COLUMNS - w;
+    const previous = placed.at(-1);
+    const at = (x: number) => ({ i: id, x, y: topAt(placed, x, w), w, h: widget.gridHeight });
+    const slot = at(Math.min(current[index].gridColumn - 1, lastColumn));
+    const free = Array.from({ length: lastColumn + 1 }, (_, x) => at(x))
+      .filter((box) => readsAfter(box, previous))
+      .sort((a, b) => a.y - b.y || a.x - b.x)[0];
+    placed.push(readsAfter(slot, previous) ? slot : (free ?? at(Math.min(previous?.x ?? 0, lastColumn))));
+  });
+  return placed;
 }

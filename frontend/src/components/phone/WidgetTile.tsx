@@ -18,6 +18,7 @@ export function WidgetTile({
   onOpen,
   highlight,
   height = tileHeight(widget),
+  wide = !isHalfWidth(widget.type),
 }: {
   widget: Widget;
   dashboard: DashboardDetail;
@@ -25,6 +26,8 @@ export function WidgetTile({
   onOpen?: () => void;
   highlight?: boolean;
   height?: number | string;
+  /** 2 列の格子で、横いっぱいにするか */
+  wide?: boolean;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const tile = useRef<HTMLDivElement>(null);
@@ -41,7 +44,7 @@ export function WidgetTile({
       ref={tile}
       data-tile={widget.id}
       style={{ height }}
-      className={`relative min-w-0 rounded-lg ${isHalfWidth(widget.type) ? "" : "col-span-2"} ${highlight ? "outline outline-2 outline-blue-600" : ""}`}
+      className={`relative min-w-0 rounded-lg ${wide ? "col-span-2" : ""} ${highlight ? "outline outline-2 outline-blue-600" : ""}`}
     >
       <div ref={body} className="h-full">
         <WidgetCard widget={widget} dashboard={dashboard} plainGraph />

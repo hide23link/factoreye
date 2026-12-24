@@ -5,12 +5,13 @@
  *
  * 【誰が使うか】PhoneApp（下のメニューの「画面」）。
  */
+import { useRef, type TouchEvent } from "react";
+
 import { useDashboard, useDashboards, useLineConfig, useSensors } from "../../hooks/queries";
 import { useDashboardStep } from "../../hooks/useDashboardStep";
 import { useKioskMode } from "../../hooks/useKioskMode";
-import { useSwipe } from "../../lib/grab/use-swipe";
 import { widgetsInReadingOrder } from "../../lib/narrow-layout";
-import { describeRange, nowRange } from "../../lib/timeRange";
+import { nowRange } from "../../lib/timeRange";
 import { useEditorStore } from "../../store/useEditorStore";
 import { useTimeRangeStore } from "../../store/useTimeRangeStore";
 import { useUiStore } from "../../store/useUiStore";
@@ -21,9 +22,12 @@ import { HealthBadge } from "../HealthBadge";
 import { NewSensorNotice } from "../NewSensorNotice";
 import { AlarmBanner } from "./AlarmBanner";
 import { go } from "./nav";
+import { periodText } from "./period-text";
 import { Button, Hint, Loading, Say, Screen } from "./ui";
 import { WidgetTile } from "./WidgetTile";
 import { widgetName } from "./widget-info";
+
+const SWIPE_DISTANCE = 80;
 
 export function HomeScreen() {
   const dashboardId = useUiStore((s) => s.selectedDashboardId);
@@ -51,7 +55,7 @@ function Board({ dashboardId }: { dashboardId: string }) {
     const at = list.findIndex((d) => d.id === dashboardId);
     if (!kiosk) useEditorStore.getState().showToast(`「${list[(at + direction + list.length) % list.length].name}」の画面です`);
   };
-  const swipe = useSwipe({ onLeft: () => turn(1), onRight: () => turn(-1) });
+  const swipe = useTouchSwipe(turn);
 
   if (!dashboard) {
     return (
@@ -70,7 +74,7 @@ function Board({ dashboardId }: { dashboardId: string }) {
     <>
       <button type="button" onClick={() => go({ name: "boards" })} className="min-h-[46px] min-w-0 flex-1 text-left text-base font-bold [overflow-wrap:anywhere]">
         <h1 className="inline">{dashboard.name}</h1>
-        <span className="text-sm font-normal text-gray-500">{"\u3000"}▾ 画面を替える</span>
+        <span className="block text-xs font-normal text-gray-500">▾ 画面を替える</span>
       </button>
       <HealthBadge />
       <Button onClick={() => go({ name: "boardMenu" })}>画面の操作</Button>
@@ -78,7 +82,7 @@ function Board({ dashboardId }: { dashboardId: string }) {
   );
   return (
     // 部品のボタンの上からでも払えるように、指の操作を外枠で受ける
-    <div onPointerDown={(event) => event.pointerType !== "mouse" && swipe.onPointerDown(event)} style={swipe.style} className="min-h-screen">
+    <div {...swipe} style={{ touchAction: "pan-y" }} className="min-h-screen">
       {kiosk ? (
         <main className="p-2.5 pb-20">
           <h1 className="sr-only">{dashboard.name}</h1>
@@ -100,6 +104,23 @@ function Board({ dashboardId }: { dashboardId: string }) {
   );
 }
 
+/** 指を左右に払ったら隣の画面へ。部品のボタンの上からでも払えるように、指の始まりと終わりだけを見る */
+function useTouchSwipe(turn: (direction: 1 | -1) => void) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  return {
+    onTouchStart: (event: TouchEvent) => {
+      start.current = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+    },
+    onTouchEnd: (event: TouchEvent) => {
+      if (!start.current) return;
+      const dx = event.changedTouches[0].clientX - start.current.x;
+      const dy = event.changedTouches[0].clientY - start.current.y;
+      start.current = null;
+      if (Math.abs(dx) > SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 2) turn(dx < 0 ? 1 : -1);
+    },
+  };
+}
+
 function TimeButtons() {
   const range = useTimeRangeStore((s) => s.range);
   const setRange = useTimeRangeStore((s) => s.setRange);
@@ -107,7 +128,7 @@ function TimeButtons() {
     <div className="mb-2 flex flex-col gap-2">
       <Button onClick={() => go({ name: "time" })} className="w-full">
         <span aria-hidden="true">🕒 </span>
-        {range.mode === "relative" ? `今までの ${describeRange(range)}` : `固定：${describeRange(range)}`}
+        {periodText(range)}
         {"\u3000"}▾ 期間を替える
       </Button>
       {range.mode !== "relative" && (

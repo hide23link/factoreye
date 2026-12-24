@@ -31,3 +31,7 @@ body.phone-ui code {
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+body.phone-ui [role="status"] button {
+  white-space: nowrap;
+}

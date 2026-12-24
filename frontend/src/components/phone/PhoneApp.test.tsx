@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useEditorStore } from "../../store/useEditorStore";
 import { useUiStore } from "../../store/useUiStore";
-import { renderWithQueryClient, screen, within } from "../../test/test-utils";
+import { renderWithQueryClient, screen, waitFor, within } from "../../test/test-utils";
 import type { DashboardDetail, Widget } from "../../types";
 import { PhoneApp } from "./PhoneApp";
 
@@ -72,6 +72,55 @@ describe("PhoneApp", () => {
     for (const name of ["画面", "全体監視", "設定", "使い方"]) expect(within(tabs).getByRole("button", { name })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "＋ 見たいものを足す" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /期間を替える/ })).toBeInTheDocument();
+  });
+
+  it("部品を押すと、その部品の画面になり、「この画面から消す」で削除して戻る", async () => {
+    vi.mocked(api.deleteWidget).mockResolvedValue(undefined);
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "警報の一覧を開く" }));
+    expect(screen.getByRole("heading", { level: 1, name: "警報の一覧" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /この画面から消す/ }));
+
+    await waitFor(() => expect(api.deleteWidget).toHaveBeenCalledWith("w1"));
+    expect(await screen.findByRole("button", { name: "元に戻す" })).toBeInTheDocument();
+  });
+
+  it("足す画面で見本を押すと、部品を作る", async () => {
+    vi.mocked(api.addWidget).mockResolvedValue({ ...alarmList, id: "w2", type: "DeviceTree", config: {} });
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "＋ 見たいものを足す" }));
+    await user.click(screen.getByRole("button", { name: /アラーム・配置図・機器/ }));
+    await user.click(await screen.findByRole("button", { name: "機器のつながり（機器の系統）の見本を開く" }));
+
+    await waitFor(() => expect(api.addWidget).toHaveBeenCalledWith("d1", expect.objectContaining({ type: "DeviceTree" })));
+  });
+
+  it("並び替えは、格子の位置として保存する", async () => {
+    const second: Widget = { ...alarmList, id: "w2", gridColumn: 5, config: { title: "2 つ目" } };
+    vi.mocked(api.fetchDashboard).mockResolvedValue({ ...dashboard, widgets: [alarmList, second] });
+    vi.mocked(api.updateWidget).mockImplementation(async () => second);
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "⇅ 並び替え" }));
+    await user.click(await screen.findByRole("button", { name: "2 つ目を上へ" }));
+
+    await waitFor(() => expect(api.updateWidget).toHaveBeenCalledWith("w2", expect.objectContaining({ gridColumn: 1, gridRow: 1 })));
+    expect(api.updateWidget).toHaveBeenCalledWith("w1", expect.objectContaining({ gridColumn: 5, gridRow: 1 }));
+  });
+
+  it("期間を選ぶと、画面に戻って、その期間になる", async () => {
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /期間を替える/ }));
+    await user.click(screen.getByRole("button", { name: "6時間" }));
+
+    expect(await screen.findByRole("button", { name: /今までの 6時間.*期間を替える/ })).toBeInTheDocument();
   });
 
   it("下のメニューで画面を移る", async () => {

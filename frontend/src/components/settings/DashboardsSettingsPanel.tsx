@@ -8,13 +8,11 @@
  *
  * 【誰が使うか】SettingsPage.tsx が出す。引数（props）はない。
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { useDashboards } from "../../hooks/queries";
 import { useCreateDashboard } from "../../hooks/useCreateDashboard";
-import { deleteDashboard, updateDashboard } from "../../lib/api";
-import { moveDashboard } from "../../lib/dashboard-order";
+import { useDashboardActions } from "../../hooks/useDashboardActions";
 import { describeActionError } from "../../lib/errors";
 import { insertIndexAt } from "../../lib/grab/targets";
 import { useDropTarget } from "../../lib/grab/use-drop-target";
@@ -30,57 +28,6 @@ import { Tray, TrayRow } from "../grab/Tray";
 
 const DASHBOARD_KIND = "dashboardCard";
 const NEW_KIND = "newDashboard";
-
-/** 名前の変更・並べ替え・削除の操作 */
-function useDashboardActions(dashboards: Dashboard[]) {
-  const queryClient = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["dashboards"] });
-  const failed = (action: string) => (err: Error) => setError(describeActionError(err, action));
-
-  const rename = useMutation({
-    mutationFn: (v: { id: string; name: string }) => updateDashboard(v.id, { name: v.name }),
-    onSuccess: (_data, v) => {
-      setError(null);
-      void refresh();
-      void queryClient.invalidateQueries({ queryKey: ["dashboard", v.id] });
-    },
-    onError: failed("名前の変更"),
-  });
-  const reorder = useMutation({
-    mutationFn: async (updates: Pick<Dashboard, "id" | "layoutConfig">[]) => {
-      for (const update of updates) await updateDashboard(update.id, { layoutConfig: update.layoutConfig });
-    },
-    onSuccess: () => setError(null),
-    onError: failed("並べ替え"),
-    onSettled: () => void refresh(),
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) => deleteDashboard(id),
-    // 一覧を取り直し終えてから、選びを外す（古い一覧のまま、消したダッシュボードを開き直さないため）
-    onSuccess: async (_data, id) => {
-      setError(null);
-      await refresh();
-      // selectDashboard は画面が切り替わるので使わない（設定の画面に残る）
-      if (useUiStore.getState().selectedDashboardId === id) useUiStore.setState({ selectedDashboardId: null });
-    },
-    onError: failed("ダッシュボードの削除"),
-  });
-
-  return {
-    error,
-    remove,
-    renameTo: (dashboard: Dashboard, name: string) => {
-      if (!name || name === dashboard.name) return;
-      if (dashboards.some((other) => other.name === name)) setError("同じ名前のダッシュボードがあります。別の名前にしてください。");
-      else rename.mutate({ id: dashboard.id, name });
-    },
-    moveTo: (id: string, index: number) => {
-      const updates = moveDashboard(dashboards, id, index);
-      if (updates.length > 0) reorder.mutate(updates);
-    },
-  };
-}
 
 /** ダッシュボード 1 枚の札 */
 function DashboardCard({
