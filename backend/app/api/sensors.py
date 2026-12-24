@@ -96,6 +96,7 @@ def _list_query(workspace_id: UUID | None) -> Any:
 
     機器ごとのキーは self-hosted だけの機能。SaaS の応答に機器の情報を混ぜない（防御）。
     機器に所属しないセンサーも出すため、self-hosted は外部結合にする。
+    並びは登録した順に固定する（指定しないと、保存したセンサーが一覧の最後へ移り、次の操作が別のセンサーに当たる）。
     """
     if workspace_id is not None:
         return (
@@ -107,6 +108,7 @@ def _list_query(workspace_id: UUID | None) -> Any:
             )
             .select_from(Sensor)
             .where(Sensor.workspace_id == workspace_id)
+            .order_by(col(Sensor.created_at), col(Sensor.id))
         )
     return (
         select(  # type: ignore[call-overload]
@@ -117,6 +119,7 @@ def _list_query(workspace_id: UUID | None) -> Any:
         )
         .select_from(Sensor)
         .outerjoin(IngestDevice, col(Sensor.device_id) == col(IngestDevice.id))
+        .order_by(col(Sensor.created_at), col(Sensor.id))
     )
 
 
