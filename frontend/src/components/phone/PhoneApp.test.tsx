@@ -22,6 +22,7 @@ vi.mock("../../lib/api", () => ({
   acknowledgeAlarm: vi.fn(),
   fetchNotificationSettings: vi.fn(),
   updateNotificationSettings: vi.fn(),
+  saveLineConfig: vi.fn(),
   fetchLatestReadings: vi.fn(),
 }));
 
@@ -153,6 +154,37 @@ describe("PhoneApp", () => {
     await user.click(screen.getByRole("button", { name: "保存する" }));
 
     await waitFor(() => expect(api.updateNotificationSettings).toHaveBeenCalledWith(expect.objectContaining({ discordWebhookUrlCritical: "https://discord.example/hook" })));
+  });
+
+  it("ラインは 4 回に分けて登録し、保存する", async () => {
+    vi.mocked(api.saveLineConfig).mockImplementation(async (config) => ({ ...config, revision: 1 }));
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "設定" }));
+    await user.click(screen.getByRole("button", { name: /^⇉?ライン/ }));
+    await user.click(await screen.findByRole("button", { name: "＋ 新しいラインを登録" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /1\/4/ })).toBeInTheDocument();
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: "次へ ›" }));
+    await user.click(screen.getByRole("button", { name: "保存する" }));
+
+    await waitFor(() => expect(api.saveLineConfig).toHaveBeenCalled());
+    expect(vi.mocked(api.saveLineConfig).mock.calls[0][0].definition.lines[0].name).toBe("ライン1");
+    expect(await screen.findByRole("heading", { level: 1, name: "ライン" })).toBeInTheDocument();
+  });
+
+  it("保存していないラインの入力があるときは、「戻る」で確かめる", async () => {
+    renderWithQueryClient(<PhoneApp />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "設定" }));
+    await user.click(screen.getByRole("button", { name: /^⇉?ライン/ }));
+    await user.click(await screen.findByRole("button", { name: "＋ 新しいラインを登録" }));
+    await user.click(await screen.findByRole("button", { name: "‹ 戻る" }));
+
+    expect(await screen.findByRole("dialog", { name: "変更を破棄しますか" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "破棄する" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "ライン" })).toBeInTheDocument();
   });
 
   it("下のメニューで画面を移る", async () => {

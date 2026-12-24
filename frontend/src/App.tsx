@@ -318,7 +318,8 @@ function AppShell() {
       ) : (
         <MainShell view={view} selectedDashboardId={selectedDashboardId} />
       )}
-      <LineSettingsHost />
+      {/* スマホは、ラインの設定を専用の画面で開く（PhoneApp） */}
+      {!phone && <LineSettingsHost />}
     </>
   );
 }

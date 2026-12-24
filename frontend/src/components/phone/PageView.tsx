@@ -8,6 +8,7 @@ import { AddPage, PickLinePage, PickSensorPage, SamplesPage } from "./AddPages";
 import { BoardEditPage, BoardMenuPage, BoardsPage } from "./BoardPages";
 import { DevicePage, DevicesPage, NewDevicePage, NewWebhookPage, RuntimePage, WebhookPage, WebhooksPage } from "./ConnectSettingsPages";
 import { BackupPage, MigrationPage, PasskeyPage, PasskeysPage } from "./KeepSettingsPages";
+import { LineEditPage, LinesPage } from "./LinePages";
 import type { Page } from "./pages";
 import { BigPage, PartPage, TablePage } from "./PartPages";
 import { PartSettingsPage } from "./PartSettings";
@@ -15,7 +16,6 @@ import { ConnectPage, LimitsPage, NewSensorPage, SensorNamePage, SensorPage } fr
 import { DashboardPage, DashboardsPage, DisplayPage, NotifyPage, SensorListPage } from "./SettingsPages";
 import { SortPage } from "./SortPage";
 import { DatePage, TimePage } from "./TimePages";
-import { Screen } from "./ui";
 import { PlacePage } from "./WatchPages";
 
 export function PageView({ page }: { page: Page }) {
@@ -94,7 +94,9 @@ export function PageView({ page }: { page: Page }) {
       return <PasskeysPage />;
     case "passkey":
       return <PasskeyPage id={page.id} />;
-    default:
-      return <Screen title={page.name}>準備中</Screen>;
+    case "lines":
+      return <LinesPage />;
+    case "lineEdit":
+      return <LineEditPage lineId={page.lineId} create={page.create} />;
   }
 }

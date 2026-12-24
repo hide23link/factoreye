@@ -9,12 +9,14 @@ import { useEffect } from "react";
 
 import { useCursorTimeStore } from "../../store/useCursorTimeStore";
 import { useEditorStore } from "../../store/useEditorStore";
+import { useLineDialogStore } from "../../store/useLineDialogStore";
 import { initTimeRangeFromUrl } from "../../store/useTimeRangeStore";
 import { useUiStore, type AppView } from "../../store/useUiStore";
 import { EditorToast } from "../editor/EditorToast";
 import { ImpersonationBanner } from "../ImpersonationBanner";
+import { SetupWizard } from "../SetupWizard";
 import { HomeScreen } from "./HomeScreen";
-import { usePhoneHistory, usePhoneNav } from "./nav";
+import { go, usePhoneHistory, usePhoneNav } from "./nav";
 import { PageView } from "./PageView";
 import { SettingsHome } from "./SettingsPages";
 import { Screen } from "./ui";
@@ -39,6 +41,27 @@ function useBoardLifecycle() {
   }, [dashboardId]);
 }
 
+/** 使い方: PC と同じセットアップガイド（センサーの登録 → 送る → 画面を作る） */
+function GuidePage() {
+  return (
+    <Screen title="使い方（はじめの設定）">
+      <div className="phone-form -mx-2.5">
+        <SetupWizard />
+      </div>
+    </Screen>
+  );
+}
+
+/** ラインの部品の ⚙ は、PC の窓の代わりに、スマホの「ラインの登録」を開く */
+function useLineDialogAsPage() {
+  const target = useLineDialogStore((s) => s.target);
+  useEffect(() => {
+    if (!target) return;
+    useLineDialogStore.getState().close();
+    go({ name: "lineEdit", ...target });
+  }, [target]);
+}
+
 export function PhoneApp() {
   const view = useUiStore((s) => s.view);
   const kiosk = useUiStore((s) => s.kiosk) && view === "main";
@@ -46,6 +69,7 @@ export function PhoneApp() {
   const page = stack.at(-1);
   usePhoneHistory();
   useBoardLifecycle();
+  useLineDialogAsPage();
   // 共有の部品（確認の小窓・通知）の押す所を大きくする印（phone.css）
   useEffect(() => {
     document.body.classList.add("phone-ui");
@@ -66,7 +90,7 @@ function RootView({ view }: { view: AppView }) {
   if (view === "main") return <HomeScreen />;
   if (view === "overview") return <WatchPage />;
   if (view === "settings") return <SettingsHome />;
-  return <Screen title={TABS.find((tab) => tab.view === view)?.label ?? ""}>準備中</Screen>;
+  return <GuidePage />;
 }
 
 function BottomTabs({ view }: { view: AppView }) {
