@@ -4,6 +4,7 @@
  *
  * 【誰が使うか】SensorSettingsPanel（登録に成功した直後。「閉じる」を押すまで出す）。
  * 【引数（props）】sensor = 登録したセンサー、onClose = 閉じる。
+ * 送信コードの例（ConnectSnippets）は、SensorDetailPane も使う。
  */
 import { useEffect, useState } from "react";
 
@@ -13,8 +14,36 @@ import type { Sensor } from "../../types";
 
 type GuideSensor = Pick<Sensor, "id" | "name" | "ingestKey" | "unit">;
 
-export function SensorConnectGuide({ sensor, onClose }: { sensor: GuideSensor; onClose: () => void }) {
+/** 送信コードの例（タブで言語を切り替える） */
+export function ConnectSnippets({ ingestKey }: { ingestKey: string }) {
   const [tab, setTab] = useState<CodeTab>("curl");
+  return (
+    <>
+      <div className="mb-2 flex gap-1 border-b border-gray-200">
+        {CODE_TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            onClick={() => setTab(t.value)}
+            className={
+              tab === t.value
+                ? "border-b-2 border-blue-600 px-2 py-1.5 text-xs font-medium text-blue-600"
+                : "px-2 py-1.5 text-xs text-gray-500 hover:text-gray-700"
+            }
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <pre className="mb-2 overflow-x-auto rounded bg-gray-900 p-3 text-xs text-gray-100">{ingestSnippets(ingestKey)[tab]}</pre>
+      <p className="mb-2 text-xs text-gray-500">
+        URL（<code>{serverBaseUrl()}</code>）と <code>INGEST_API_KEY</code> は、自分の環境の値に置き換えます（<code>INGEST_API_KEY</code> は backend の <code>.env</code> の値。<code>INGEST_AUTH=off</code> ならキーは不要です）。
+      </p>
+    </>
+  );
+}
+
+export function SensorConnectGuide({ sensor, onClose }: { sensor: GuideSensor; onClose: () => void }) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   // 「コピーしました」「コピーできません」の表示は少しして元に戻す（閉じたときは、戻す予約も取り消す）
   useEffect(() => {
@@ -60,26 +89,7 @@ export function SensorConnectGuide({ sensor, onClose }: { sensor: GuideSensor; o
         )}
       </div>
 
-      <div className="mb-2 flex gap-1 border-b border-gray-200">
-        {CODE_TABS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            onClick={() => setTab(t.value)}
-            className={
-              tab === t.value
-                ? "border-b-2 border-blue-600 px-2 py-1.5 text-xs font-medium text-blue-600"
-                : "px-2 py-1.5 text-xs text-gray-500 hover:text-gray-700"
-            }
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <pre className="mb-2 overflow-x-auto rounded bg-gray-900 p-3 text-xs text-gray-100">{ingestSnippets(sensor.ingestKey)[tab]}</pre>
-      <p className="mb-2 text-xs text-gray-500">
-        URL（<code>{serverBaseUrl()}</code>）と <code>INGEST_API_KEY</code> は、自分の環境の値に置き換えます（<code>INGEST_API_KEY</code> は backend の <code>.env</code> の値。<code>INGEST_AUTH=off</code> ならキーは不要です）。
-      </p>
+      <ConnectSnippets ingestKey={sensor.ingestKey} />
 
       {latest ? (
         <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
