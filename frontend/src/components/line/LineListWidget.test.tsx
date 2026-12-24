@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fireEvent, renderWithQueryClient, screen, within } from "../../test/test-utils";
 import { newLine } from "../../lib/line-definition";
+import { useLineDialogStore } from "../../store/useLineDialogStore";
 import { useLineSelectStore } from "../../store/useLineSelectStore";
 import type { Sensor, Widget } from "../../types";
 import { LineFlowWidget } from "./LineFlowWidget";
@@ -50,5 +51,17 @@ describe("ライン一覧", () => {
 
     expect(flow.getByRole("combobox", { name: "表示するライン" })).toHaveDisplayValue("組立（選択中）");
     expect(screen.getByRole("button", { name: "組立" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("一覧の ⚙ は、選んでいるラインの設定を開く", async () => {
+    setup();
+    const row = await screen.findByRole("button", { name: "組立" });
+    fireEvent.click(row);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "ラインの設定" })[0]);
+
+    const picked = useLineSelectStore.getState().picked.d;
+    expect(picked).toBeDefined();
+    expect(useLineDialogStore.getState().target?.lineId).toBe(picked);
   });
 });

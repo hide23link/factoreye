@@ -47,6 +47,7 @@ import {
 } from "../../lib/target-strip";
 import { useEditorStore } from "../../store/useEditorStore";
 import { useLineDialogStore } from "../../store/useLineDialogStore";
+import { useLineSelectStore } from "../../store/useLineSelectStore";
 import { widgetLabel } from "../../lib/widget-catalog";
 import { graphPreview } from "../../lib/widget-preview";
 import type { DashboardDetail, Sensor, Widget, WidgetConfig } from "../../types";
@@ -124,6 +125,17 @@ export function WidgetSettings({ widget, dashboard }: { widget: Widget; dashboar
   );
 }
 
+/** 画面でこの部品が出しているライン（部品で決めたもの。無ければ、ライン一覧で選んだもの）の設定を開く */
+function OpenLineSettingsButton({ widget }: { widget: Widget }) {
+  const picked = useLineSelectStore((s) => s.picked[widget.dashboardId]);
+  const open = () => useLineDialogStore.getState().open({ lineId: widget.config.lineId ?? picked });
+  return (
+    <button type="button" onClick={open} className="self-start rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50">
+      ⚙ ラインの設定を開く
+    </button>
+  );
+}
+
 function TypeSettings({ widget, actions }: SectionProps) {
   switch (widget.type) {
     case "SensorGraph":
@@ -142,9 +154,7 @@ function TypeSettings({ widget, actions }: SectionProps) {
       return (
         <Section title="ライン">
           <p className="text-sm text-gray-500">すべてのラインを1行ずつ出します。行を押すと、このダッシュボードのラインの部品（上の欄が「選択中のライン」のもの）が、そのラインになります。</p>
-          <button type="button" onClick={() => useLineDialogStore.getState().open()} className="self-start rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50">
-            ⚙ ラインの設定を開く
-          </button>
+          <OpenLineSettingsButton widget={widget} />
         </Section>
       );
     case "LineKpi":
@@ -155,9 +165,7 @@ function TypeSettings({ widget, actions }: SectionProps) {
       return (
         <Section title="ライン">
           <p className="text-sm text-gray-500">表示するラインや期間は、部品の上の欄で選びます。工程・号機・センサーは、ラインの設定で変えます（同じラインを出す部品すべてに反映されます）。</p>
-          <button type="button" onClick={() => useLineDialogStore.getState().open({ lineId: widget.config.lineId })} className="self-start rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50">
-            ⚙ ラインの設定を開く
-          </button>
+          <OpenLineSettingsButton widget={widget} />
         </Section>
       );
     case "LineMonitorDetail":
