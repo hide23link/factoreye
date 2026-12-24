@@ -42,7 +42,7 @@ function DeviceBoard({ devices, unattached, onCreated }: { devices: Device[]; un
             }}
           />
         )}
-        <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <ul aria-label="機器の一覧" className="contents">
             {devices.map((device) => (
               <DeviceBox key={device.id} device={device} />

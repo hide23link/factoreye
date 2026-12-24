@@ -187,7 +187,7 @@ function PasskeyList() {
         登録した端末（パスキー）
       </h3>
       {passkeys.isError && <p className="text-sm text-red-600">端末の一覧を取得できませんでした。</p>}
-      <ul {...drop.props} aria-label="登録した端末" className={`grid min-h-16 gap-3 rounded-xl sm:grid-cols-2 xl:grid-cols-3 ${drop.className}`}>
+      <ul {...drop.props} aria-label="登録した端末" className={`grid min-h-16 grid-cols-1 gap-3 rounded-xl sm:grid-cols-2 xl:grid-cols-3 ${drop.className}`}>
         {items.map((item) => (
           <PasskeyCard
             key={item.id}

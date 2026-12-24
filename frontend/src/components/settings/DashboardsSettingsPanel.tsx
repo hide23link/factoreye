@@ -155,7 +155,7 @@ function DashboardGrid({ dashboards, editing, onCreate }: { dashboards: Dashboar
   return (
     <div {...drop.props} className={`min-h-24 rounded-xl ${drop.className}`}>
       {dashboards.length === 0 && <p className="text-sm text-gray-500">まだありません。</p>}
-      <ul ref={listRef} aria-label="ダッシュボードの一覧" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul ref={listRef} aria-label="ダッシュボードの一覧" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {dashboards.map((dashboard, index) => (
           <DashboardCard
             key={dashboard.id}

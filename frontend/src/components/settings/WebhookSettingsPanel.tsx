@@ -191,7 +191,7 @@ function WebhookBoard({ webhooks }: { webhooks: WebhookSubscription[] }) {
     <div className="flex flex-col gap-3">
       <div {...drop.props} className={`flex min-h-32 flex-col gap-3 rounded-xl ${drop.className}`}>
         {webhooks.length === 0 && !adding && <p className="text-sm text-gray-500">送り先がまだありません。棚の「新しい送り先」をここへ置いてください。</p>}
-        <ul aria-label="送り先の一覧" className="grid gap-3 lg:grid-cols-2">
+        <ul aria-label="送り先の一覧" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {webhooks.map((webhook) => (
             <WebhookBox key={webhook.id} webhook={webhook} all={webhooks} />
           ))}

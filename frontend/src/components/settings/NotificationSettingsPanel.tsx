@@ -147,7 +147,7 @@ function NotificationForm({ data }: { data: NotificationSettings | undefined }) 
         ]}
         onChange={setEnabled}
       />
-      <div className={`grid gap-3 md:grid-cols-2 ${enabled ? "" : "opacity-60"}`}>
+      <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${enabled ? "" : "opacity-60"}`}>
         <LevelBox
           level="critical"
           url={webhookUrlCritical}

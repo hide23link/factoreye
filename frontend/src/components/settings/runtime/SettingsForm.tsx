@@ -88,7 +88,7 @@ export function SettingsForm({ current, form, newKey, onChange, onNewKey, onDrop
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid items-start gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
         <Box title="受け取りに鍵が要るか（INGEST_AUTH）" note="鍵なしは、取り込みの口を社内の LAN などに限定した運用だけで使ってください。">
           <SlideSwitch
             label="受け取りに鍵が要るか"

@@ -51,7 +51,7 @@ export function AlarmRecordsPanel() {
           {error}
         </p>
       )}
-      <div className="grid items-start gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-3">
         {columns.map((column) => (
           <AlarmColumn
             key={column.status}
