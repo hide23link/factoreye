@@ -8,7 +8,7 @@
  * 直すモードでは、列と行の目印（点）も描く。見る・直すで格子の位置と大きさが変わらないよう、飾りは重ねて出す。
  *
  * 【誰が使うか】DashboardView。
- * 【引数（props）】dashboard = 表示中のダッシュボード、editing = 直すモードか、narrow = 縦 1 列の狭い画面か、
+ * 【引数（props）】dashboard = 表示中のダッシュボード、editing = 直すモードか、
  *   onTool = 道具の札を置いたとき、children = 格子。
  */
 import { useRef, type ReactNode } from "react";
@@ -43,13 +43,11 @@ const isSensorPayload = (payload: Payload) => payload.kind === TRAY_KIND.sensor 
 export function DropSurface({
   dashboard,
   editing,
-  narrow,
   onTool,
   children,
 }: {
   dashboard: DashboardDetail;
   editing: boolean;
-  narrow: boolean;
   onTool: (tool: ToolId) => void;
   children: ReactNode;
 }) {
@@ -82,7 +80,7 @@ export function DropSurface({
       useEditorStore.getState().showToast("この部品には、センサーを置けません");
       return;
     }
-    const rect = narrow ? null : spotAt(payload, point);
+    const rect = spotAt(payload, point);
     const position = rect ? { column: rect.column, row: rect.row } : undefined;
     if (payload.kind === TRAY_KIND.part) void actions.addByType(typeOf(payload), position);
     else {
@@ -106,7 +104,7 @@ export function DropSurface({
 
   const drag = useGrabStore((s) => s.drag);
   const preview =
-    drag && drop.state === "over" && !narrow && drag.payload.kind !== TRAY_KIND.tool && !(isSensorPayload(drag.payload) && overWidget(drag.point))
+    drag && drop.state === "over" && drag.payload.kind !== TRAY_KIND.tool && !(isSensorPayload(drag.payload) && overWidget(drag.point))
       ? spotAt(drag.payload, drag.point)
       : null;
 

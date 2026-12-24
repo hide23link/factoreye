@@ -1,9 +1,9 @@
 /**
  * スマホ（狭い画面）の縦 1 列での、ウィジェットの並び順と高さ。
- * 狭い画面は格子をやめて、ウィジェットを縦に積む。サーバーが返す順（作った順）ではなく、置いた位置の順に積み、
+ * スマホの画面は格子をやめて、ウィジェットを読み順に並べる。サーバーが返す順（作った順）ではなく、置いた位置の順に積み、
  * 種類によって高さを変える（計器は低くするなど）。
  *
- * 【誰が使うか】スマホの画面（components/phone）と、components/DashboardView.tsx（isNarrow のとき）。
+ * 【誰が使うか】スマホの画面（components/phone）と、ダッシュボード全体のリンクの画面（lib/dashboard-link.ts）。
  */
 import type { Widget } from "../types";
 import { graphSensorIds } from "./graph-config";
@@ -34,32 +34,6 @@ const AUTO_HEIGHT: ReadonlySet<string> = new Set(["LineMonitor", "LineMonitorDet
 /** 縦 1 列で実際に使う高さ。ラインの部品は中身の行数で高さが変わるので、固定せず中身に合わせる（部品の中でスクロールさせない） */
 export function narrowStyleHeight(widget: Widget): number | "auto" {
   return AUTO_HEIGHT.has(widget.type) ? "auto" : narrowHeightPx(widget);
-}
-
-/** スマホの縦 1 列の、1 つのまとまり。pair が true のときは、2 列に並べる（計器が続くとき） */
-export interface NarrowGroup {
-  pair: boolean;
-  widgets: Widget[];
-}
-
-/**
- * 並んだウィジェットを、スマホの表示のまとまりに分ける。計器（TapeGauge）が 2 つ続くところは、2 列に並べる。
- * 1 つだけ（前後が計器でない）の計器は、1 列のまま。奇数個のときは、最後の 1 つが 1 列になる。
- * 例: [計器, 計器, グラフ, 計器] → [{ pair: true, [計器, 計器] }, { pair: false, [グラフ] }, { pair: false, [計器] }]
- */
-export function groupNarrowWidgets(widgets: readonly Widget[]): NarrowGroup[] {
-  const groups: NarrowGroup[] = [];
-  for (let i = 0; i < widgets.length; i++) {
-    const widget = widgets[i];
-    const next = widgets[i + 1];
-    if (widget.type === "TapeGauge" && next?.type === "TapeGauge") {
-      groups.push({ pair: true, widgets: [widget, next] });
-      i++;
-    } else {
-      groups.push({ pair: false, widgets: [widget] });
-    }
-  }
-  return groups;
 }
 
 /** PC の格子の列数 */

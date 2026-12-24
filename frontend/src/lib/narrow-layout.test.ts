@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Widget } from "../types";
-import { groupNarrowWidgets, narrowHeightPx, reorderedLayout, widgetsInReadingOrder } from "./narrow-layout";
+import { narrowHeightPx, reorderedLayout, widgetsInReadingOrder } from "./narrow-layout";
 
 describe("スマホの縦 1 列の並び", () => {
   const w = (id: string, row: number, column: number, type: Widget["type"] = "StatValue", config: Widget["config"] = {}): Widget => ({
@@ -32,21 +32,6 @@ describe("スマホの縦 1 列の並び", () => {
     expect(narrowHeightPx(w("d", 1, 1, "DeviceTree"))).toBe(200);
   });
 
-  it("計器が 2 つ続くところは 2 列に並べ、奇数個の最後や、計器でないものは 1 列のまま", () => {
-    const groups = groupNarrowWidgets([
-      w("t1", 1, 1, "TapeGauge"),
-      w("t2", 1, 4, "TapeGauge"),
-      w("t3", 1, 7, "TapeGauge"),
-      w("g", 2, 1, "SensorGraph"),
-      w("t4", 3, 1, "TapeGauge"),
-    ]);
-    expect(groups.map((g) => ({ pair: g.pair, ids: g.widgets.map((x) => x.id) }))).toEqual([
-      { pair: true, ids: ["t1", "t2"] },
-      { pair: false, ids: ["t3"] },
-      { pair: false, ids: ["g"] },
-      { pair: false, ids: ["t4"] },
-    ]);
-  });
 });
 
 describe("reorderedLayout", () => {

@@ -8,7 +8,7 @@
  * センサーが多いときは、棚の「一覧」で動かせる窓（EditorShelf）を開く。
  * 変更はすぐ保存する。Ctrl/⌘+Z で元に戻す。Delete で選択中の部品を削除（Backspace は誤操作しやすいので使わない）。
  *
- * 【誰が使うか】App.tsx が、ダッシュボードを選んだときに出す。
+ * 【誰が使うか】App.tsx が、ダッシュボードを選んだときに出す。幅 575px 以下（スマホ）は、この画面ではなく phone/HomeScreen を出す。
  * 【引数（props）】dashboardId = 表示するダッシュボードの ID（App.tsx が渡す）。
  */
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -34,7 +34,6 @@ import { useEditorStore } from "../store/useEditorStore";
 import { initTimeRangeFromUrl, resetTimeRange } from "../store/useTimeRangeStore";
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget } from "../types";
-import { groupNarrowWidgets, narrowStyleHeight, widgetsInReadingOrder } from "../lib/narrow-layout";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DashboardNameInput, DashboardRow } from "./editor/DashboardNameFields";
 import { DropSurface } from "./editor/DropSurface";
@@ -134,18 +133,6 @@ export function DashboardView({ dashboardId }: { dashboardId: string }) {
     return () => useEditorStore.getState().reset();
   }, [dashboardId]);
 
-  // 狭い画面（スマホ）では、ウィジェットの並べ替えとサイズ変更を止める（画面のスクロールと干渉するため）
-  const [isNarrow, setNarrow] = useState(
-    () => typeof window !== "undefined" && window.matchMedia?.("(max-width: 575px)").matches === true,
-  );
-  useEffect(() => {
-    const query = window.matchMedia?.("(max-width: 575px)");
-    if (!query) return;
-    const onChange = () => setNarrow(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-
   if (!dashboard && isError) {
     return (
       <div className="p-4">
@@ -162,18 +149,10 @@ export function DashboardView({ dashboardId }: { dashboardId: string }) {
     return <p className="p-4 text-sm text-gray-500">読み込み中...</p>;
   }
 
-  return <LoadedDashboard dashboard={dashboard} isNarrow={isNarrow} editing={editing} />;
+  return <LoadedDashboard dashboard={dashboard} editing={editing} />;
 }
 
-function LoadedDashboard({
-  dashboard,
-  isNarrow,
-  editing,
-}: {
-  dashboard: DashboardDetail;
-  isNarrow: boolean;
-  editing: boolean;
-}) {
+function LoadedDashboard({ dashboard, editing }: { dashboard: DashboardDetail; editing: boolean }) {
   const historySize = useEditorStore((s) => s.history.length);
   const actions = useWidgetActions(dashboard);
   const kiosk = useUiStore((s) => s.kiosk);
@@ -246,27 +225,7 @@ function LoadedDashboard({
         cols: GRID_COLS,
       };
 
-  const grid = isNarrow ? (
-    // スマホ: 格子をやめて、ウィジェットを縦 1 列に並べる（各ウィジェットに十分な高さを与える）
-    <div className="flex flex-col gap-3">
-      {groupNarrowWidgets(widgetsInReadingOrder(dashboard.widgets)).map((group) =>
-        group.pair ? (
-          // 計器が続くときは、2 列に並べる（スマホの縦の長さを抑える）
-          <div key={group.widgets[0].id} className="grid grid-cols-2 gap-3">
-            {group.widgets.map((widget) => (
-              <div key={widget.id} style={{ height: narrowStyleHeight(widget) }}>
-                <WidgetCard widget={widget} dashboard={dashboard} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div key={group.widgets[0].id} style={{ height: narrowStyleHeight(group.widgets[0]) }}>
-            <WidgetCard widget={group.widgets[0]} dashboard={dashboard} />
-          </div>
-        ),
-      )}
-    </div>
-  ) : (
+  const grid = (
     <ResponsiveGridLayout
       className="layout"
       {...gridProps}
@@ -396,7 +355,7 @@ function LoadedDashboard({
       {!editing && dashboard.widgets.length === 0 && (
         <p className="text-sm text-gray-500">まだウィジェットがありません。上のつまみを「直す」にして、下の棚から置いてみましょう。</p>
       )}
-      <DropSurface dashboard={dashboard} editing={editing} narrow={isNarrow} onTool={tools.run}>
+      <DropSurface dashboard={dashboard} editing={editing} onTool={tools.run}>
         {grid}
       </DropSurface>
 

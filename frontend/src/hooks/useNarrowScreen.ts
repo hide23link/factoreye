@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// DashboardView が縦 1 列にする幅と同じ
+// この幅以下は、スマホの画面（components/phone）を出す
 const QUERY = "(max-width: 575px)";
 
 function subscribe(onChange: () => void) {
