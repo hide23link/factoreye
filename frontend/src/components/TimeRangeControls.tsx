@@ -6,6 +6,7 @@
  * - 期間・日付の札: 幅を選ぶ、同じ時刻のまま前の日へ
  * - 今に戻る: 固定しているときだけ出る
  * - 📅: 開始と終了の日時を入力する
+ * 狭い画面（スマホ）は、画面を広く使えるように、「時間の操作」を押したときだけ出す。
  * ここでの変更は、すべてブラウザの履歴に積む（「戻る」で前の範囲に戻れる）。
  *
  * 【誰が使うか】DashboardView.tsx が、画面の上部に置く。
@@ -63,8 +64,8 @@ function TimeRail({ bounds, now, maxMs, onRange }: { bounds: ResolvedRange; now:
       step={scale.step}
       format={(hours) => timeText(scale.end + hours * 3_600_000, scale)}
       knobs={[
-        { id: "from", label: "始まり", value: from, max: to - scale.step, onChange: (value) => change(value, to) },
-        { id: "to", label: "終わり", value: to, min: from + scale.step, onChange: (value) => change(from, value) },
+        { id: "from", label: "始まり", caption: null, value: from, max: to - scale.step, onChange: (value) => change(value, to) },
+        { id: "to", label: "終わり", caption: `${timeText(bounds.from, scale)} 〜 ${timeText(bounds.to, scale)}`, value: to, min: from + scale.step, onChange: (value) => change(from, value) },
       ]}
       bars={[{ id: "span", label: "この幅", from, to, onChange: change }]}
     />
@@ -94,6 +95,7 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [openOnNarrow, setOpenOnNarrow] = useState(false);
 
   const choosePeriod = (key: string) => {
     const preset = presets.find((p) => p.key === key);
@@ -131,8 +133,13 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
 
   return (
     <div role="group" aria-label="表示時間の操作" className={`w-full text-sm ${className}`}>
-      <TimeRail bounds={bounds} now={now} maxMs={maxMs} onRange={changeRail} />
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+      <button type="button" aria-expanded={openOnNarrow} onClick={() => setOpenOnNarrow(!openOnNarrow)} className={`${PILL} sm:hidden`}>
+        時間の操作（{describeRange(range)}）
+      </button>
+      <div className={openOnNarrow ? "" : "hidden sm:block"}>
+        <TimeRail bounds={bounds} now={now} maxMs={maxMs} onRange={changeRail} />
+      </div>
+      <div className={`flex-wrap items-center gap-x-2 gap-y-2 ${openOnNarrow ? "flex" : "hidden sm:flex"}`}>
         <SlideSwitch label="グラフの動き" options={PLAY_OPTIONS} value={range.mode === "relative" ? "run" : "stop"} onChange={choosePlay} />
         <ChoiceDial label="期間" value={presetKey} options={periodOptions} onChange={choosePeriod} inStrip />
         <ChoiceDial label="日付" value={day} options={dayOptions} onChange={chooseDay} inStrip />

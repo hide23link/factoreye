@@ -63,6 +63,8 @@ const { ask, popup } = useTextPopup();                          // 画面に {po
 ask({ label: "部品の名前", value: title, point: { x: event.clientX, y: event.clientY }, onDone: rename });
 ```
 
+つまみの `caption` で、上の文字を差し替え・非表示（null）にできる（2 つのつまみが近いと重なる帯で使う）。
+
 未設定（null）のしきい値は、`Rail` につまみを出さない（札を置いて追加する）。
 
 ## テスト

@@ -26,6 +26,8 @@ export interface RailKnob {
   min?: number;
   max?: number;
   tone?: RailTone;
+  /** つまみの上の文字を差し替える（null は出さない）。指定すると、帯の端にはみ出さない側へ寄せる。省くと「名前 値」 */
+  caption?: string | null;
 }
 
 export interface RailBar {
@@ -115,9 +117,17 @@ function Knob({ knob, rail, track, format, ask }: PartProps & { knob: RailKnob; 
   const left = `${percent(shown, rail.min, rail.max)}%`;
   return (
     <>
-      <span aria-hidden="true" className="absolute -top-1 -translate-x-1/2 whitespace-nowrap text-sm font-bold" style={{ left }}>
-        {knob.label} {format(shown)}
-      </span>
+      {knob.caption !== null && (
+        <span
+          aria-hidden="true"
+          className={`absolute -top-1 whitespace-nowrap text-sm font-bold ${
+            knob.caption === undefined ? "-translate-x-1/2" : percent(shown, rail.min, rail.max) > 50 ? "-translate-x-full" : ""
+          }`}
+          style={{ left }}
+        >
+          {knob.caption ?? `${knob.label} ${format(shown)}`}
+        </span>
+      )}
       <div
         {...drag}
         role="slider"

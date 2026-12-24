@@ -146,7 +146,7 @@ export function CardChips({ widget, actions }: { widget: Widget; actions: Action
     <div
       data-grab-own
       data-grab-keep
-      className="widget-no-drag pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex items-center gap-2 overflow-x-auto border-t border-blue-200 bg-white/95 px-2 py-1"
+      className="widget-no-drag pointer-events-auto absolute bottom-0 left-0 right-7 z-20 flex items-center gap-2 overflow-x-auto border-t border-blue-200 bg-white/95 px-2 py-1"
     >
       {forms && (
         <span className="shrink-0 text-xs text-gray-500">
