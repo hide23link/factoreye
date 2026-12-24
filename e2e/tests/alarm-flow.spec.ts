@@ -32,20 +32,16 @@ test("閾値超過でアラームが発生し、設定画面から確認でき�
 
   await sendReading(request, ingestKey, 55);
 
-  await page.getByRole("button", { name: "アラーム" }).click();
-  const alarmRow = page.locator("tr", { hasText: sensorName });
-  await expect(alarmRow).toBeVisible({ timeout: 15_000 });
-  await expect(alarmRow.getByText("上限超過")).toBeVisible();
+  await page.getByRole("button", { name: "アラームの記録" }).click();
+  const activeColumn = page.getByRole("region", { name: "発生中" });
+  const alarmCard = activeColumn.getByRole("listitem").filter({ hasText: sensorName });
+  await expect(alarmCard).toBeVisible({ timeout: 15_000 });
+  await expect(alarmCard.getByText(/上限超過/)).toBeVisible();
   // 重故障のしきい値を超えたので重故障（通常通知）として扱われることを確認
-  await expect(alarmRow.getByText("🚨 重故障")).toBeVisible();
+  await expect(alarmCard.getByText("■ 重故障")).toBeVisible();
 
-  await alarmRow.getByRole("button", { name: "確認" }).click();
-  // 「確認済み」ボタンは常時表示のステータスタブと名前が衝突するため、
-  // ackが実際に効いたことは「発生中」一覧からこの行が消えることで検証する
-  await expect(page.locator("tr", { hasText: sensorName })).toHaveCount(0);
-
-  await page.getByRole("button", { name: "確認済み" }).click();
-  const ackedRow = page.locator("tr", { hasText: sensorName });
-  await expect(ackedRow).toBeVisible();
-  await expect(ackedRow.getByText("確認済み")).toBeVisible();
+  await alarmCard.getByRole("button", { name: "確認" }).click();
+  // 確認すると「発生中」の列から消えて、「確認済み」の列へ移る
+  await expect(activeColumn.getByRole("listitem").filter({ hasText: sensorName })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "確認済み" }).getByRole("listitem").filter({ hasText: sensorName })).toBeVisible();
 });
