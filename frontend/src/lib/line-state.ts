@@ -106,6 +106,8 @@ export interface StationInput {
   lastSeen: number | null;
   /** 読んだ期間より前の、通過数の受信（物が通らない間も送る機器かと、最後の通過を見るために使う） */
   olderCounts?: Signals["counts"];
+  /** 通過数を定期的に送ると分かっている（短い期間しか読まないライン一覧が渡す） */
+  steadyCount?: boolean;
   /** 間隔の最新の受信の時刻（読んだ期間より前に止まっていても分かるように） */
   lastCycleAt: number | null;
   work: ShiftTime;
@@ -204,7 +206,8 @@ const offlineStart = (state: PartState, lastSeen: number | null, now: number, of
  * 定期的に送ってくる項目か。運転信号と異常コードは、同じ値を続けて送ったことがある分だけで見る
  * （変わったときだけ送る信号が何度か切り替わっても、通信なしにしない）。
  */
-function itemSendsSteadily({ item, samples }: ItemSource, offlineSeconds: number): boolean {
+function itemSendsSteadily({ item, samples, steady }: ItemSource, offlineSeconds: number): boolean {
+  if (steady) return true;
   const same = (s: ItemSource["samples"][number], i: number) => i > 0 && s.min === s.max && samples[i - 1].min === s.min && samples[i - 1].max === s.max;
   if (item.kind === "value") return sendsSteadily(samples.map((s) => s.time), offlineSeconds);
   const repeats = samples.flatMap((s, i) => (same(s, i) ? [s.time - samples[i - 1].time] : []));
@@ -251,7 +254,7 @@ export function judgeStation(input: StationInput): StationView {
   const base = stationBase(line, station);
   const limit = stopLimit(line, station);
   const offlineSeconds = line.offlineSeconds;
-  const periodic = offlineSeconds > 0 && [signals.counts, input.olderCounts ?? []].some((counts) => sendsWhileIdle(counts, offlineSeconds));
+  const periodic = offlineSeconds > 0 && (input.steadyCount === true || [signals.counts, input.olderCounts ?? []].some((counts) => sendsWhileIdle(counts, offlineSeconds)));
   const { lost, confirmedAt } = reception(periodic, lastSeen, work, now, offlineSeconds);
   const items = readItems(input, lost, confirmedAt);
   const passTimes = signals.passes.map((p) => p.time);
@@ -323,16 +326,20 @@ export const passedSince = (passes: readonly Pass[], from: number, until = Numbe
 
 const isDown = (state: PartState) => state === "stop" || state === "alarm";
 
+/** 並列の号機の、通信なし・異常・停止のまとめ（止まっているのが一部なら「一部停止」）。どれも無ければ null */
+function downState(known: readonly StationView[]): PartState | null {
+  if (known.every((v) => v.state === "offline")) return "offline";
+  const online = known.filter((v) => v.state !== "offline");
+  if (online.every((v) => isDown(v.state))) return online.some((v) => v.state === "alarm") ? "alarm" : "stop";
+  return known.some((v) => isDown(v.state) || v.state === "offline") ? "partial" : null;
+}
+
 function lineState(outputs: readonly StationView[]): PartState {
   const known = outputs.filter((v) => v.state !== "unset" && v.state !== "none");
   if (outputs.length === 0) return "none";
   if (known.length === 0) return "unset";
   if (known.some((v) => v.state === "rest")) return "rest";
-  if (known.every((v) => v.state === "offline")) return "offline";
-  const online = known.filter((v) => v.state !== "offline");
-  if (online.every((v) => isDown(v.state))) return online.some((v) => v.state === "alarm") ? "alarm" : "stop";
-  if (known.some((v) => isDown(v.state) || v.state === "offline")) return "partial";
-  return (["slow", "fast", "ok"] as const).find((state) => known.some((v) => v.state === state)) ?? "waiting";
+  return downState(known) ?? (["slow", "fast", "ok"] as const).find((state) => known.some((v) => v.state === state)) ?? "waiting";
 }
 
 /** どの工程も個数・間隔を計測していないライン（項目だけ）の状態 */
@@ -341,8 +348,7 @@ function itemLineState(views: readonly StationView[]): PartState {
   if (views.length === 0) return "none";
   if (known.length === 0) return "unset";
   if (known.some((v) => v.state === "rest")) return "rest";
-  if (known.every((v) => v.state === "offline")) return "offline";
-  return (["alarm", "stop", "offline", "run", "meas"] as const).find((state) => known.some((v) => v.state === state)) ?? "waiting";
+  return downState(known) ?? (["run", "meas"] as const).find((state) => known.some((v) => v.state === state)) ?? "waiting";
 }
 
 const warnsOf = (views: readonly StationView[]) =>

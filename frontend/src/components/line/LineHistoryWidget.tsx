@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import type { LineData } from "../../hooks/useLineData";
 import { useElementSize } from "../../hooks/useElementSize";
 import { useNarrowScreen } from "../../hooks/useNarrowScreen";
-import { placeName } from "../../lib/line-definition";
+import { placeName, stationsOf } from "../../lib/line-definition";
 import type { HistoryRow } from "../../lib/line-state";
 import { formatChartTime } from "../../lib/time";
 import type { Widget } from "../../types";
@@ -28,13 +28,13 @@ export function LineHistoryWidget({ widget }: { widget: Widget }) {
         <LineSelect
           label="地点で絞る"
           className="flex-[1_1_5rem]"
-          value={stationId ?? ""}
+          value={stationsOf(line).some((s) => s.id === stationId) ? (stationId ?? "") : ""}
           options={[{ value: "", label: "すべての地点" }, ...line.stages.flatMap((stage) => stage.stations.map((station) => ({ value: station.id, label: placeName(stage, station) })))]}
           onChange={(id) => setStationId(id || undefined)}
         />
       )}
     >
-      {(_line, data) => <History data={data} stationId={stationId} />}
+      {(line, data) => <History data={data} stationId={stationsOf(line).some((s) => s.id === stationId) ? stationId : undefined} />}
     </LinePart>
   );
 }

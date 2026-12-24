@@ -212,6 +212,7 @@ export type WidgetType =
   | "LineChart"
   | "LineHistory"
   | "LineMeasure"
+  | "LineList"
   // 状態の帯（1 センサー 1 行で、稼働・警報・停止・受信なしを色の帯で並べる）
   | "StateTimeline"
   // 計器（帯の目盛りと、今の値の印・しきい値）

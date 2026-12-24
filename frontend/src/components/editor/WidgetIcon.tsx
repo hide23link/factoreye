@@ -15,6 +15,7 @@ const PATHS: Record<WidgetType, string[]> = {
   LineKpi: ["M3 6h18v12H3z", "M9 6v12M15 6v12"],
   LineFlow: ["M2 9h6v6H2zM16 4h6v6h-6zM16 14h6v6h-6z", "M8 12h4M12 12V7h4M12 12v5h4"],
   LineChart: ["M4 3v18h17", "M6 14h4v-5h4v7h4V8h3"],
+  LineList: ["M4 6h16M4 12h16M4 18h16", "M8 4v4M8 10v4M8 16v4"],
   LineMeasure: ["M12 4v10M12 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", "M16 6h4M16 10h3"],
   LineHistory: ["M4 4h16v16H4z", "M7 9h2M11 9h6M7 13h2M11 13h6M7 17h2M11 17h6"],
   TargetStrip: ["M3 7h18", "M3 12h18", "M3 17h18", "M8 5v4M13 10v4M17 15v4"],

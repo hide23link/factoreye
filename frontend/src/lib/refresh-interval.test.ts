@@ -53,6 +53,8 @@ describe("isWidgetQueryKey", () => {
     expect(isWidgetQueryKey(["readings-downsampled", "s1", 1, 2, 500])).toBe(true);
     expect(isWidgetQueryKey(["readings", "s1", 1, 1])).toBe(true);
     expect(isWidgetQueryKey(["readings-aggregate", "s1", "a"])).toBe(true);
+    // ラインの部品の取得
+    for (const name of ["line-buckets", "line-tail", "line-recent", "line-total"]) expect(isWidgetQueryKey([name, "s1"])).toBe(true);
     expect(isWidgetQueryKey(["sensors"])).toBe(false);
     expect(isWidgetQueryKey(["alarms"])).toBe(false);
     expect(isWidgetQueryKey(["latest-readings"])).toBe(false);

@@ -67,6 +67,7 @@ import { LineChartWidget } from "../line/LineChartWidget";
 import { LineFlowWidget } from "../line/LineFlowWidget";
 import { LineHistoryWidget } from "../line/LineHistoryWidget";
 import { LineKpiWidget } from "../line/LineKpiWidget";
+import { LineListWidget } from "../line/LineListWidget";
 import { LineMeasureWidget } from "../line/LineMeasureWidget";
 import { TargetStripWidget } from "../widgets/TargetStripWidget";
 import { LinkScreen } from "./LinkScreen";
@@ -126,6 +127,8 @@ function ListWidgetBody({ widget, linkView }: { widget: Widget; linkView: LinkGr
       return <LineHistoryWidget widget={widget} />;
     case "LineMeasure":
       return <LineMeasureWidget widget={widget} />;
+    case "LineList":
+      return <LineListWidget widget={widget} />;
     case "LineMonitor":
       return <LineMonitorWidget widget={widget} />;
     case "TargetStrip":

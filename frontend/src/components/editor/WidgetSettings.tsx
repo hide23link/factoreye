@@ -137,6 +137,15 @@ function TypeSettings({ widget, actions }: SectionProps) {
       return <ProductionStatusSettings widget={widget} actions={actions} />;
     case "ProductionPlan":
       return <ProductionPlanSettings widget={widget} actions={actions} />;
+    case "LineList":
+      return (
+        <Section title="ライン">
+          <p className="text-sm text-gray-500">すべてのラインを1行ずつ出します。行を押すと、このダッシュボードのラインの部品（上の欄が「選択中のライン」のもの）が、そのラインになります。</p>
+          <button type="button" onClick={() => useLineDialogStore.getState().open()} className="self-start rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50">
+            ⚙ ラインの設定を開く
+          </button>
+        </Section>
+      );
     case "LineKpi":
     case "LineFlow":
     case "LineChart":

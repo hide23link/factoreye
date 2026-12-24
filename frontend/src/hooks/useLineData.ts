@@ -87,7 +87,7 @@ export function useLineData(line: Line, shifts: Shift[], spanMs = 0): LineData {
   const loading = !sensors || latestPending || [...results, ...tailResults].some((r) => !r.data && !r.isError);
   const failed = [...results, ...tailResults].some((r) => r.isError && !r.data);
   const work = shiftTime(shifts, judgeAt);
-  const views = loading || failed ? [] : buildViews(line, sensors, latest?.readings ?? [], requests, results, older, width, work, judgeAt);
+  const views = loading || failed ? [] : buildViews({ line, sensors, latest: latest?.readings ?? [], samples: samplesBySensor(requests, results, width), older, width, work, now: judgeAt });
   return {
     status: failed ? "error" : loading ? "loading" : "ready",
     retry: () => [...results, ...tailResults].forEach((r) => void r.refetch()),
@@ -115,27 +115,36 @@ export function untilNextFetch(fetchedAt: number, now: number): number {
  */
 export const isSettled = (chunk: Chunk, fetchedAt: number) => fetchedAt > chunk.to + SETTLE_MS;
 
-function buildViews(
-  line: Line,
-  sensors: readonly Sensor[],
-  latest: readonly { sensorId: string; value: number; recordedAt: string }[],
-  requests: readonly { sensorId: string }[],
-  results: readonly UseQueryResult<DownsampledReadings>[],
-  older: ReadonlyMap<string, Sample[]>,
-  width: number,
-  work: ShiftTime,
-  now: number,
-): StationView[] {
+function samplesBySensor(requests: readonly { sensorId: string }[], results: readonly UseQueryResult<DownsampledReadings>[], width: number): Map<string, Sample[]> {
   const samples = new Map<string, Sample[]>();
   requests.forEach(({ sensorId }, i) => {
     const list = samples.get(sensorId) ?? [];
     list.push(...toSamples(results[i].data?.buckets ?? [], width));
     samples.set(sensorId, list);
   });
+  return samples;
+}
+
+interface ViewInput {
+  line: Line;
+  sensors: readonly Sensor[];
+  latest: readonly { sensorId: string; value: number; recordedAt: string }[];
+  /** センサーごとの、読んだ区間の集計（古い順）。older は、それより前の分 */
+  samples: ReadonlyMap<string, Sample[]>;
+  older: ReadonlyMap<string, Sample[]>;
+  width: number;
+  work: ShiftTime;
+  now: number;
+  /** 定期的に送ると分かっているセンサー */
+  steady?: ReadonlySet<string>;
+}
+
+/** 読んだ区間の集計から、号機ごとの様子を決める（ライン一覧の hooks/useLineList.ts も使う） */
+export function buildViews({ line, sensors, latest, samples, older, width, work, now, steady }: ViewInput): StationView[] {
   const latestAt = new Map(latest.map((r) => [r.sensorId, { time: new Date(r.recordedAt).getTime(), value: r.value }]));
   const itemSource = (item: LineItem): ItemSource => {
     const id = item.sensorId ?? "";
-    return { item, sensor: sensors.find((s) => s.id === id), samples: [...(older.get(id) ?? []), ...(samples.get(id) ?? [])], latest: latestAt.get(id) };
+    return { item, sensor: sensors.find((s) => s.id === id), samples: [...(older.get(id) ?? []), ...(samples.get(id) ?? [])], latest: latestAt.get(id), steady: steady?.has(id) };
   };
 
   return line.stages.flatMap((stage) =>
@@ -157,6 +166,7 @@ function buildViews(
         items: station.items.map(itemSource),
         width,
         olderCounts: station.countSensorId ? toSignals(older.get(station.countSensorId) ?? [], null).counts : undefined,
+        steadyCount: station.countSensorId !== null && steady?.has(station.countSensorId),
         missing: assigned.length > 0 && !assigned.some((id) => sensors.some((s) => s.id === id)),
         lastSeen: seen.length > 0 ? Math.min(now, Math.max(...seen)) : null,
         lastCycleAt: station.cycleSensorId ? (latestAt.get(station.cycleSensorId)?.time ?? null) : null,

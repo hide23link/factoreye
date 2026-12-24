@@ -12,6 +12,7 @@ import { useElementSize } from "../../hooks/useElementSize";
 import { useLineData, type LineData } from "../../hooks/useLineData";
 import { useNarrowScreen } from "../../hooks/useNarrowScreen";
 import { useLineDialogStore } from "../../store/useLineDialogStore";
+import { useLineSelectStore } from "../../store/useLineSelectStore";
 import { useUiStore } from "../../store/useUiStore";
 import { shiftAt } from "../../lib/shifts";
 import type { Line, Shift, Widget } from "../../types";
@@ -35,13 +36,18 @@ export function LinePart({ widget, ...rest }: Props) {
   const { data: config, isError, refetch } = useLineConfig();
   const [lineId, setLineId] = useViewSetting(widget, "lineId");
   const open = useLineDialogStore((s) => s.open);
+  const picked = useLineSelectStore((s) => s.picked[widget.dashboardId]);
+  const hasList = useLineSelectStore((s) => (s.lists[widget.dashboardId] ?? 0) > 0);
   const kiosk = useUiStore((s) => s.kiosk);
 
   if (!config) {
     return isError ? <ErrorNotice message="ラインの定義を取得できませんでした。" onRetry={() => void refetch()} /> : <p className="text-sm text-gray-500">読み込み中...</p>;
   }
   const { lines, shifts } = config.definition;
-  const line = lineId ? lines.find((l) => l.id === lineId) : lines[0];
+  // 部品でラインを決めていなければ、ライン一覧で選んだライン（選んでいなければ先頭）
+  const followed = lines.find((l) => l.id === picked) ?? lines[0];
+  const line = lineId ? lines.find((l) => l.id === lineId) : followed;
+  const follows = hasList || picked !== undefined;
 
   if (lines.length === 0) {
     return (
@@ -60,9 +66,13 @@ export function LinePart({ widget, ...rest }: Props) {
     <LineSelect
       label="表示するライン"
       className="flex-[1_1_6rem] font-bold"
-      value={line?.id ?? ""}
-      options={[...(line ? [] : [{ value: "", label: "（削除されたライン）" }]), ...lines.map((l) => ({ value: l.id, label: l.name }))]}
-      onChange={setLineId}
+      value={follows && !lineId ? "" : (line?.id ?? "?")}
+      options={[
+        ...(line ? [] : [{ value: "?", label: "（削除されたライン）" }]),
+        ...(follows ? [{ value: "", label: `${followed?.name}（選択中）` }] : []),
+        ...lines.map((l) => ({ value: l.id, label: l.name })),
+      ]}
+      onChange={(id) => setLineId(id || undefined)}
     />
   );
   if (!line) {
