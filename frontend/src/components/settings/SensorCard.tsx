@@ -126,6 +126,8 @@ function Tags({ sensor, save }: LimitsProps) {
   const { ask, popup } = useTextPopup();
   // 直前に外した札。指が少しはみ出して外れたときに、その場で戻せるようにする
   const [removed, setRemoved] = useState<{ label: string; undo: SensorChange } | null>(null);
+  // 数字として読めなかった入力
+  const [badInput, setBadInput] = useState<string | null>(null);
   const forgetRemoved = (key: keyof SensorChange) => setRemoved((last) => (last && key in last.undo ? null : last));
   const edit = (label: string, value: number, key: LimitKey | "thresholdDeadBand") => ({
     onTap: (event: Parameters<typeof pointOf>[0]) =>
@@ -136,6 +138,7 @@ function Tags({ sensor, save }: LimitsProps) {
         inputMode: "decimal",
         onDone: (text) => {
           const typed = parseNumber(text);
+          setBadInput(typeof typed === "number" ? null : text);
           if (typeof typed !== "number") return;
           forgetRemoved(key);
           save({ [key]: typed });
@@ -160,6 +163,16 @@ function Tags({ sensor, save }: LimitsProps) {
       {limits}
       {dead > 0 && tag("dead", `不感帯 ${dead}`, { thresholdDeadBand: 0 }, { thresholdDeadBand: dead }, edit("不感帯", dead, "thresholdDeadBand"))}
       {!sensor.enabled && tag("rest", "休み中（無効）", { enabled: true }, { enabled: false })}
+      {!sensor.enabled && (
+        <button type="button" onClick={() => save({ enabled: true })} className="min-h-10 rounded border border-gray-300 px-3 text-sm">
+          受信を再開
+        </button>
+      )}
+      {badInput !== null && (
+        <p role="alert" className="text-xs text-red-600">
+          「{badInput}」は数字として読めません。前の値のままです。
+        </p>
+      )}
       {empty && <span className="text-xs text-gray-500">しきい値なし。棚の札をここへ</span>}
       {removed && Object.keys(removed.undo).every((key) => isUnset(sensor, key as keyof SensorChange)) && (
         <p role="status" className="flex items-center gap-2 text-xs text-gray-500">
@@ -182,13 +195,13 @@ function Tags({ sensor, save }: LimitsProps) {
 }
 
 /** 棚の札を受け取る。置けないときは理由を返す */
-function useTagDrop(sensor: Sensor, scale: Scale, save: (change: SensorChange) => void, askUnit: () => void) {
+function useTagDrop(sensor: Sensor, scale: Scale, value: number | null, save: (change: SensorChange) => void, askUnit: () => void) {
   const changeFor = (payload: Payload): SensorChange | string => {
     if (payload.kind === "unit") return { unit: payload.id };
     if (payload.id === "rest") return sensor.enabled ? { enabled: false } : "もう休んでいます";
     if (payload.id === "dead") return sensor.thresholdDeadBand > 0 ? "不感帯はもう付いています" : { thresholdDeadBand: Number(((scale.max - scale.min) * 0.02).toPrecision(2)) };
     const side = payload.id === "upper" ? "upper" : "lower";
-    return addLimits(sensor, side, scale) ?? `${side === "upper" ? "上限" : "下限"}はもう付いています`;
+    return addLimits(sensor, side, scale, value) ?? `${side === "upper" ? "上限" : "下限"}はもう付いています`;
   };
   return useDropTarget({
     accepts: (payload) => {
@@ -223,7 +236,13 @@ export function SensorCard({ sensor, live, now, selected, onToggle, onDeleted }:
   const status = STATUS_VIEW[sensorStatus(sensor, live)];
   const card = () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
   const askUnit = () => ask({ label: "単位", value: sensor.unit, point: card(), onDone: (unit) => save({ unit: unit.slice(0, 20) }) });
-  const drop = useTagDrop(sensor, scale, save, askUnit);
+  // 棚の札で単位を替えたとき、その場で戻せるように前の単位を覚える
+  const [unitBefore, setUnitBefore] = useState<{ from: string; to: string } | null>(null);
+  const saveTag = (change: SensorChange) => {
+    if (change.unit !== undefined && change.unit !== sensor.unit) setUnitBefore({ from: sensor.unit, to: change.unit });
+    save(change);
+  };
+  const drop = useTagDrop(sensor, scale, value, saveTag, askUnit);
   const props = { sensor, scale, needle: value, save };
   return (
     <article data-grab-own aria-label={sensor.name} {...drop.props} className={`flex min-w-0 flex-col gap-2 rounded-xl border bg-white p-3 ${selected ? "col-span-full border-blue-600" : "border-gray-200"} ${drop.className}`}>
@@ -244,6 +263,21 @@ export function SensorCard({ sensor, live, now, selected, onToggle, onDeleted }:
           {selected ? "閉じる" : "詳しく"}
         </button>
       </div>
+      {unitBefore && sensor.unit === unitBefore.to && (
+        <p role="status" className="flex items-center gap-2 text-xs text-gray-500">
+          単位を「{unitBefore.from}」から「{unitBefore.to}」に替えました
+          <button
+            type="button"
+            onClick={() => {
+              save({ unit: unitBefore.from });
+              setUnitBefore(null);
+            }}
+            className="min-h-10 rounded border border-gray-300 px-3 text-sm"
+          >
+            元に戻す
+          </button>
+        </p>
+      )}
       <LastHour sensor={sensor} live={live} now={now} />
       <LimitRail {...props} />
       <Tags {...props} />

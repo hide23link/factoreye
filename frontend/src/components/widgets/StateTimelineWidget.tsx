@@ -3,7 +3,7 @@
  *
  * - 色の意味: 稼働＝落ち着いた緑 ／ 警報＝赤（重故障）・橙（軽故障） ／ 停止＝灰 ／ 受信なし＝橙の斜線
  * - 帯にカーソルを置くと「警報 11:42〜12:58（76 分）」。行の右に稼働率（%）。下に時間の目盛りと、色の見本
- * - 「停止とみなす値」は、設定した行だけ有効（その値以下なら停止）。優先は 受信なし > 警報 > 停止 > 稼働
+ * - 「停止とみなす値」以下なら停止。設定していない行は、稼働のセンサー（0/1）だけ 0 を停止とみなす。優先は 受信なし > 警報 > 停止 > 稼働
  * - センサーが多くても重くならないよう、画面に見えた行だけデータを取る（一度見えた行は取り続ける）
  * 表示期間は、グラフと同じ（ダッシュボードの時間操作。ウィジェット個別の期間があればそれ）。
  * 短い欠測（連続して 120 秒未満）は、前の状態を引き継いで「稼働」などに見える（lib/state-timeline.ts の fillShortGaps）。
@@ -31,6 +31,7 @@ import {
   uptimePercent,
   type TimelineSegment,
 } from "../../lib/state-timeline";
+import { guessSensorKind } from "../../lib/sensor-kind";
 import { resolveRange } from "../../lib/timeRange";
 import { formatTickTime, maxTimeTicks, timeTicks, trendLimits, xPercent } from "../../lib/trend-stack";
 import type { Sensor, Widget } from "../../types";
@@ -79,7 +80,7 @@ const TimelineRow = memo(function TimelineRow({ sensor, sensorId, stopAt, fromMs
     true,
     LIVE_CHART_INTERVAL_MS,
   );
-  const name = sensor?.name ?? sensorId;
+  const name = sensor?.name ?? "削除したセンサー";
   const limits = useMemo(() => (sensor ? trendLimits(sensor) : []), [sensor]);
   const cells = useMemo(
     () => (data ? buildTimelineCells(data.buckets, fromMs, toMs, TIMELINE_BUCKETS, limits, stopAt) : null),
@@ -139,6 +140,11 @@ const LEGEND: Array<{ label: string; style: React.CSSProperties }> = [
   { label: stateLabel("none"), style: { backgroundImage: NONE_BACKGROUND, boxShadow: "inset 0 0 0 1px var(--fe-amb)" } },
 ];
 
+/** 停止とみなす値を決めていないときの値。稼働のセンサー（動いている=1／止まっている=0）は 0、ほかは無し */
+function defaultStopAt(sensor: Sensor | undefined): number | null {
+  return sensor && guessSensorKind(sensor) === "state" ? 0 : null;
+}
+
 export function StateTimelineWidget({ widget }: { widget: Widget }) {
   const { data: sensors } = useSensors();
   const now = useNow(LIVE_CHART_INTERVAL_MS);
@@ -155,7 +161,7 @@ export function StateTimelineWidget({ widget }: { widget: Widget }) {
   const ticks = useMemo(() => timeTicks(fromMs, toMs, maxTimeTicks(axisWidth)), [fromMs, toMs, axisWidth]);
 
   if (ids.length === 0) {
-    return <p className="text-sm text-gray-500">センサーが設定されていません（編集モードで設定できます）</p>;
+    return <p className="text-sm text-gray-500">センサーが設定されていません（「直す」で設定できます）</p>;
   }
   // センサーの一覧（名前・しきい値）が来る前に描くと、警報が稼働に見えてしまう
   if (!sensors) return <p className="text-sm text-gray-500">読み込み中...</p>;
@@ -169,7 +175,7 @@ export function StateTimelineWidget({ widget }: { widget: Widget }) {
             key={id}
             sensor={sensors.find((s) => s.id === id)}
             sensorId={id}
-            stopAt={stopValues[id] ?? null}
+            stopAt={stopValues[id] ?? defaultStopAt(sensors.find((s) => s.id === id))}
             fromMs={fromMs}
             toMs={toMs}
           />

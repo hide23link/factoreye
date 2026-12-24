@@ -11,7 +11,7 @@
  * 【誰が使うか】App.tsx が、ダッシュボードを選んだときに出す。幅 575px 以下（スマホ）は、この画面ではなく phone/HomeScreen を出す。
  * 【引数（props）】dashboardId = 表示するダッシュボードの ID（App.tsx が渡す）。
  */
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Responsive, WidthProvider } from "react-grid-layout/legacy";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -42,6 +42,7 @@ import { EditorToast } from "./editor/EditorToast";
 import { DashboardTray } from "./editor/tray/DashboardTray";
 import { ErrorNotice } from "./ErrorNotice";
 import { SlideSwitch } from "./grab/SlideSwitch";
+import { KioskAlert } from "./KioskAlert";
 import { KioskBar } from "./KioskBar";
 import { TimeRangeControls } from "./TimeRangeControls";
 import { WidgetCard } from "./WidgetCard";
@@ -102,6 +103,54 @@ function toLayoutItem(widget: Widget) {
 /** 入力欄の中では、Delete や Ctrl+Z をウィジェットの操作にしない */
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+}
+
+/** 画面の上下の端で画面を送り始める幅（px）と、1 回に送る量（px） */
+const EDGE_ZONE = 60;
+const EDGE_STEP = 12;
+
+/** 最後のポインタの動きを、同じ位置でもう一度起こす（マウスと指） */
+function repeatMove(last: Event) {
+  if ("changedTouches" in last) {
+    const { changedTouches, touches, targetTouches } = last as TouchEvent;
+    const init = { bubbles: true, cancelable: true, changedTouches: [...changedTouches], touches: [...touches], targetTouches: [...targetTouches] };
+    (last.target ?? document).dispatchEvent(new TouchEvent("touchmove", init));
+    return;
+  }
+  const { clientX, clientY, buttons } = last as MouseEvent;
+  document.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, cancelable: true, clientX, clientY, buttons }));
+}
+
+/** 部品を運んでいる間、画面の上か下の棚の近くで止めると、その向きに画面を送る（見えていない所へも運べるように） */
+function useEdgeScroll() {
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const direction = useRef(0);
+  const lastMove = useRef<Event | null>(null);
+  const stop = useCallback(() => {
+    if (timer.current !== null) clearInterval(timer.current);
+    timer.current = null;
+    direction.current = 0;
+  }, []);
+  useEffect(() => stop, [stop]);
+  const follow = useCallback(
+    (event: Event) => {
+      const y = eventPoint(event).y;
+      lastMove.current = event;
+      const floor = document.querySelector("[data-tray-dock]")?.getBoundingClientRect().top ?? window.innerHeight;
+      // 棚の上（片付けの場所）に入ったら送らない
+      const next = y < EDGE_ZONE ? -1 : y > floor - EDGE_ZONE && y < floor ? 1 : 0;
+      if (next === 0) return stop();
+      direction.current = next;
+      timer.current ??= setInterval(() => {
+        const before = window.scrollY;
+        window.scrollBy(0, direction.current * EDGE_STEP);
+        // 指が止まったままだと、格子は置き先を計算し直さない（送る前の場所に落ちる）。同じ位置でもう一度動いたことにする
+        if (window.scrollY !== before && lastMove.current) repeatMove(lastMove.current);
+      }, 16);
+    },
+    [stop],
+  );
+  return { follow, stop };
 }
 
 /** ダッシュボードの表示本体。dashboardId のダッシュボードを、取得して描く。 */
@@ -214,6 +263,7 @@ function LoadedDashboard({ dashboard, editing }: { dashboard: DashboardDetail; e
   });
 
   const dragOrigin = useRef<Point | null>(null);
+  const edgeScroll = useEdgeScroll();
   const layout = dashboard.widgets.map(toLayoutItem);
   // 閲覧と編集で、同じ幅・同じ列数にする（幅 768px 以上は 12 列で同じ）。
   // 768px 未満では、閲覧は列を減らして詰め直すが、編集は位置が崩れないよう常に 12 列で扱う（保存する位置は 12 列の値のため）
@@ -241,7 +291,9 @@ function LoadedDashboard({ dashboard, editing }: { dashboard: DashboardDetail; e
         dragOrigin.current = eventPoint(event);
         showBin();
       }}
+      onDrag={(_layout, _old, _item, _placeholder, event) => edgeScroll.follow(event)}
       onDragStop={(layout, _old, item, _placeholder, event) => {
+        edgeScroll.stop();
         const from = dragOrigin.current;
         const to = eventPoint(event);
         const moved = !!from && Math.hypot(to.x - from.x, to.y - from.y) >= BIN_MIN_TRAVEL;
@@ -319,6 +371,7 @@ function LoadedDashboard({ dashboard, editing }: { dashboard: DashboardDetail; e
           </button>
         </>
       )}
+      {kiosk && <KioskAlert />}
       {kiosk && barShown && <KioskBar dashboardId={dashboard.id} onExit={() => setKiosk(false)} onInteract={() => setBarTick((n) => n + 1)} />}
       {/* 上の帯: 名前・見る/直す/壁掛け・期間の操作（狭いときは折り返す） */}
       {!kiosk && (
@@ -348,7 +401,8 @@ function LoadedDashboard({ dashboard, editing }: { dashboard: DashboardDetail; e
               <span aria-hidden="true">↶</span>元に戻す
             </button>
           )}
-          <TimeRangeControls className="" />
+          {/* 低い画面で直すときは、作業する面を広くするため、期間の操作を隠す（「見る」で使える） */}
+          <TimeRangeControls className={editing ? "[@media(max-height:820px)]:hidden" : ""} />
         </div>
       )}
 

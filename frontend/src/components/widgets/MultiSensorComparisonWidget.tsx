@@ -237,7 +237,7 @@ export function MultiSensorComparisonWidget({ widget, linkView }: { widget: Widg
 
   // 凡例に出す名前: 利用者が付けた名前（空欄なら、センサーの名前）
   const nameOf = (sensorId: string) =>
-    widget.config.seriesNames?.[sensorId]?.trim() || sensors?.find((s) => s.id === sensorId)?.name || sensorId;
+    widget.config.seriesNames?.[sensorId]?.trim() || sensors?.find((s) => s.id === sensorId)?.name || (sensors ? "削除したセンサー" : "");
   // 凡例の表（複数センサーのときだけ。リンクの画面・凡例「出さない」・表の設定を切にしたときは出さない。切のときは、元の凡例を位置の設定どおりに出す）
   const showLegendTable = sensorIds.length >= 2 && !linkView && style.legendPosition !== "off" && widget.config.showLegendTable !== false;
   // 合計は区間が長いので、区間の幅の半分まではその区間の値とみなす

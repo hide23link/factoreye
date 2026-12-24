@@ -161,6 +161,7 @@ export function useWidgetActions(dashboard: DashboardDetail) {
       cacheOrder(snapshot.phoneOrder);
       const restored = await attempt("元に戻す操作", () => putOrder(snapshot.phoneOrder));
       if (!restored) store.pushHistory(snapshot);
+      else store.showToast("元に戻しました");
       return;
     }
     const current = currentWidgets();
@@ -212,6 +213,8 @@ export function useWidgetActions(dashboard: DashboardDetail) {
     if (selected && (created.has(selected) || !snapshot.some((w) => w.id === selected))) {
       useEditorStore.getState().select(null);
     }
+    // 前の「削除しました［元に戻す］」を消す（残っていると、もう一度押せて、同じ部品が 2 個になる）
+    useEditorStore.getState().showToast("元に戻しました");
   };
 
   /** 新しく置く。置いたものを選択状態にして返す。失敗したら null */

@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { useAlarms, useSensors } from "../../hooks/queries";
 import { useAcknowledgeAlarm } from "../../hooks/useAcknowledgeAlarm";
-import { displayUnit } from "../../lib/units";
+import { formatSensorValue } from "../../lib/overview";
 import type { Alarm, AlarmStatus, Sensor } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ErrorNotice } from "../ErrorNotice";
@@ -91,7 +91,7 @@ function AlarmCard({ alarm, sensor, pending, onAcknowledge }: { alarm: Alarm; se
         {name}{"\u3000"}{new Date(alarm.triggeredAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
       </p>
       <p>
-        {alarm.value} {displayUnit(sensor?.unit ?? "")} が{alarm.thresholdBreached === "max" ? "上限を超えました" : "下限を下回りました"}
+        {formatSensorValue(alarm.value, sensor?.unit ?? "")} が{alarm.thresholdBreached === "max" ? "上限を超えました" : "下限を下回りました"}
       </p>
       <div className={`mt-2 grid gap-2 ${alarm.status === "active" ? "grid-cols-2" : "grid-cols-1"}`}>
         <Button disabled={!sensor} onClick={() => sensor && go({ name: "sensor", id: sensor.id })}>

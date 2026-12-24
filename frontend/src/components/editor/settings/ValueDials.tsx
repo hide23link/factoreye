@@ -9,7 +9,7 @@ import { saver, type SettingProps } from "./shared";
 function Decimals({ widget, actions }: SettingProps) {
   const save = saver({ widget, actions });
   return (
-    <Dial label="小数の桁" value={widget.config.decimals ?? 1} min={0} max={6} unit="桁" onChange={(value) => save({ decimals: value ?? 1 })} inStrip />
+    <Dial label="小数の桁" value={widget.config.decimals ?? null} startValue={1} allowEmpty min={0} max={6} unit="桁" onChange={(value) => save({ decimals: value ?? undefined })} inStrip />
   );
 }
 

@@ -13,7 +13,11 @@ import { create } from "zustand";
 import { writeRangeToUrl } from "../../store/useTimeRangeStore";
 import type { Page } from "./pages";
 
-export const usePhoneNav = create<{ stack: Page[] }>(() => ({ stack: [] }));
+export const usePhoneNav = create<{
+  stack: Page[];
+  /** 下のメニューの画面で、保存していない変更があるか（メニューで移る前に確かめる） */
+  unsaved: boolean;
+}>(() => ({ stack: [], unsaved: false }));
 
 // 保存していない入力がある画面の「戻る」を止める（true を返すと戻らない。確認を出すのは呼ばれた側）
 let leaveGuard: (() => boolean) | null = null;
@@ -34,7 +38,12 @@ export function go(page: Page) {
   window.scrollTo?.(0, 0);
 }
 
+// 画面のボタンで戻るところか。端末の「戻る」と違い、開いている小窓を閉じるだけで終わらせない
+// （小窓の「閉じる」自身が back を呼ぶことがあり、小窓を見て止めると、閉じられなくなる）
+let movingByButton = false;
+
 export function back() {
+  movingByButton = true;
   window.history.back();
 }
 
@@ -42,7 +51,9 @@ export function back() {
 export function home() {
   const depth = usePhoneNav.getState().stack.length;
   leaveGuard = null;
-  if (depth > 0) window.history.go(-depth);
+  if (depth === 0) return;
+  movingByButton = true;
+  window.history.go(-depth);
 }
 
 /** 端末の「戻る」は入力欄の外に指が触れないので、先に欄を離れさせて、入力中の値を保存（下書きに反映）する */
@@ -50,10 +61,23 @@ function commitActiveInput() {
   if (document.activeElement instanceof HTMLInputElement) flushSync(() => (document.activeElement as HTMLInputElement).blur());
 }
 
+/** 開いている小窓があれば閉じる（端末の「戻る」は、まず小窓だけを閉じる） */
+function closeOpenDialog(): boolean {
+  const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]');
+  dialog?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  return dialog !== null;
+}
+
 function onPopState() {
   const { stack } = usePhoneNav.getState();
   const depth = depthInUrl();
+  const byButton = movingByButton;
+  movingByButton = false;
   if (depth < stack.length) {
+    if (!byButton && closeOpenDialog()) {
+      window.history.pushState(window.history.state, "", urlOfDepth(stack.length));
+      return;
+    }
     commitActiveInput();
     if (leaveGuard?.()) window.history.pushState(window.history.state, "", urlOfDepth(stack.length));
     else {
@@ -81,6 +105,7 @@ export function useLeaveGuard(guard: () => boolean) {
 export function usePhoneHistory() {
   useEffect(() => {
     usePhoneNav.setState({ stack: [] });
+    movingByButton = false;
     if (depthInUrl() > 0) window.history.replaceState(window.history.state, "", urlOfDepth(0));
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);

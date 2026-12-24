@@ -8,14 +8,16 @@
 import { Line, LineChart, ResponsiveContainer } from "recharts";
 
 import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useNow } from "../../hooks/useNow";
 import { useSparkline } from "../../hooks/useSparkline";
+import { formatAge, isStale } from "../../lib/overview";
 import { guessSensorKind } from "../../lib/sensor-kind";
 import { classifySeverity, type Severity } from "../../lib/severity";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
 import { SensorKindIcon } from "./SensorKindIcon";
 import { ThresholdMeter } from "./ThresholdMeter";
-import { displayUnit } from "../../lib/units";
+import { defaultDecimals, displayUnit } from "../../lib/units";
 
 // 状態ごとの見た目（背景、文字、線の色、説明の文言）
 const SEVERITY_STYLE: Record<Severity, { bg: string; text: string; accent: string; label: string }> = {
@@ -23,6 +25,14 @@ const SEVERITY_STYLE: Record<Severity, { bg: string; text: string; accent: strin
   warning: { bg: "bg-yellow-50", text: "text-yellow-700", accent: "var(--fe-amb)", label: "● 軽故障しきい値超過" },
   normal: { bg: "bg-gray-50", text: "text-gray-900", accent: "rgb(var(--blue-600))", label: "" },
 };
+
+// 受信が止まると測定値は変わらず、描き直されないので、古くなったかは時計で見直す
+const STALE_CHECK_MS = 10_000;
+
+/** 値と単位が 1 行に収まる文字の大きさ（最大 2.25rem）。桁が多いと両端が切れ、別の値に見えるため、幅と文字数から決める */
+function valueFontSize(text: string, unit: string): string {
+  return `min(2.25rem, calc((100cqw - ${unit.length * 0.75 + 2.25}rem) / ${Math.max(1, text.length) * 0.66}))`;
+}
 
 // 推移線の点の数（期間をこの数の区間に分けた平均）
 const SPARK_POINTS = 60;
@@ -39,6 +49,7 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
   const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, hours, 1);
   const spark = useSparkline(widget.sensorId ?? null, hours, SPARK_POINTS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
+  const now = useNow(STALE_CHECK_MS);
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
@@ -52,14 +63,18 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
 
   // 最新の測定値（新しい順なので先頭）。無ければ「—」を出す
   const latest = data.readings[0];
-  const decimals = widget.config.decimals ?? 1;
+  const decimals = widget.config.decimals ?? defaultDecimals(sensor.unit);
   const severity = latest ? classifySeverity(latest.value, sensor) : "normal";
+  // 受信が止まっていたら、最後の値は出しつつ「受信なし」と書く（全体監視の札と同じ決まり）
+  const stale = latest !== undefined && isStale(latest, now);
   const style = SEVERITY_STYLE[severity];
+  const valueText = latest ? latest.value.toFixed(decimals) : "—";
+  const unit = displayUnit(sensor.unit);
   const sparklineData = spark.values.map((value) => ({ value }));
 
   return (
     <div
-      className={`flex h-full flex-col items-center justify-center gap-1 rounded p-2 ${style.bg}`}
+      className={`flex h-full flex-col items-center justify-center gap-1 rounded p-2 [container-type:inline-size] ${style.bg}`}
     >
       <p className="flex max-w-full items-center gap-1.5 text-sm font-medium text-gray-600">
         <SensorKindIcon kind={guessSensorKind(sensor)} className="shrink-0 text-gray-500" />
@@ -69,11 +84,13 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
       </p>
       {/* 操作室の計器と同じく、今の値は四角で囲んだ等幅の数字（枠の色は状態の色） */}
       <p className={`flex items-baseline gap-1.5 ${style.text}`}>
-        <span className="rounded-sm border-[1.5px] border-current px-2 font-num text-4xl font-bold leading-tight">
-          {latest ? latest.value.toFixed(decimals) : "—"}
+        <span className="rounded-sm border-[1.5px] border-current whitespace-nowrap px-2 font-num font-bold leading-tight" style={{ fontSize: valueFontSize(valueText, unit) }}>
+          {valueText}
         </span>
-        <span className="text-base font-normal text-gray-500">{displayUnit(sensor.unit)}</span>
+        <span className="whitespace-nowrap text-base font-normal text-gray-500">{unit}</span>
       </p>
+      {!latest && <span className="text-xs font-bold text-amber-700">● 表示期間の受信なし</span>}
+      {stale && <span className="text-xs font-bold text-amber-700">● 受信なし（{formatAge(now - new Date(latest.recordedAt).getTime())}の値）</span>}
       {style.label && <span className={`text-xs font-medium ${style.text}`}>{style.label}</span>}
       {latest && <ThresholdMeter sensor={sensor} value={latest.value} />}
       {/* 推移線は、高さ 40px（数値・しきい値バーで高さが埋まる小さいウィジェットでも、つぶれないよう最低 24px、縮めない） */}

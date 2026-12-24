@@ -141,7 +141,7 @@ export function SetupWizard() {
         gridRow: 1,
         gridWidth: 3,
         gridHeight: 4,
-        config: { decimals: 1 },
+        config: {},
       });
       await addWidget(dashboard.id, {
         type: "SensorGraph",
@@ -236,7 +236,7 @@ export function SetupWizard() {
                   {sensor?.name}&emsp;単位 {sensor?.unit}&emsp;受信キー <span className="font-num text-gray-900">{sensor?.ingestKey}</span>
                 </div>
               </div>
-              <button type="button" onClick={() => setView("settings")} className="text-xs text-blue-600 hover:underline">
+              <button type="button" onClick={() => setView("settings")} className="min-h-9 shrink-0 rounded border border-gray-300 px-3 text-xs text-blue-600 hover:underline">
                 変更
               </button>
             </div>

@@ -41,8 +41,11 @@ export function sensorScale(sensor: Sensor, value: number | null): Scale {
 
 export type Side = "upper" | "lower";
 
-/** 足りない側のしきい値を足すための変更。両方とも付いていれば null */
-export function addLimits(sensor: Sensor, side: Side, { min, max, step }: Scale): Partial<Pick<Sensor, LimitKey>> | null {
+/** 今の値から離す長さ（目盛りの幅に対する割合）。付けた瞬間にアラームにならないように */
+const AWAY = { Warning: 0.1, Critical: 0.2 };
+
+/** 足りない側のしきい値を足すための変更。両方とも付いていれば null。value = 今の値（分からなければ null） */
+export function addLimits(sensor: Sensor, side: Side, { min, max, step }: Scale, value: number | null = null): Partial<Pick<Sensor, LimitKey>> | null {
   const upper = side === "upper";
   // [軽故障, 重故障, 目盛りの中の位置]
   const pairs: [LimitKey, number][] = upper
@@ -54,7 +57,10 @@ export function addLimits(sensor: Sensor, side: Side, { min, max, step }: Scale)
     if (next[key] !== null) continue;
     const index = LIMIT_KEYS.indexOf(key);
     const set = (keys: readonly LimitKey[]) => keys.map((k) => next[k]).filter((v): v is number => v !== null);
-    next[key] = clamp(snap(min + (max - min) * share, step), Math.max(-Infinity, ...set(LIMIT_KEYS.slice(0, index))), Math.min(Infinity, ...set(LIMIT_KEYS.slice(index + 1))));
+    const placed = min + (max - min) * share;
+    const margin = (max - min) * AWAY[key.endsWith("Critical") ? "Critical" : "Warning"];
+    const start = value === null ? placed : upper ? Math.max(placed, value + margin) : Math.min(placed, value - margin);
+    next[key] = clamp(snap(start, step), Math.max(-Infinity, ...set(LIMIT_KEYS.slice(0, index))), Math.min(Infinity, ...set(LIMIT_KEYS.slice(index + 1))));
   }
   return Object.fromEntries(pairs.filter(([key]) => sensor[key] === null).map(([key]) => [key, next[key]]));
 }

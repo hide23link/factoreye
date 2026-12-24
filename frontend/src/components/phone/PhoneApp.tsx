@@ -18,6 +18,7 @@ import { SetupWizard } from "../SetupWizard";
 import { HomeScreen } from "./HomeScreen";
 import { go, usePhoneHistory, usePhoneNav } from "./nav";
 import { PageView } from "./PageView";
+import { useAsk } from "./useAsk";
 import { SettingsHome } from "./SettingsPages";
 import { Screen } from "./ui";
 import { WatchPage } from "./WatchPages";
@@ -97,24 +98,33 @@ function RootView({ view }: { view: AppView }) {
 }
 
 function BottomTabs({ view }: { view: AppView }) {
+  const { ask, dialog } = useAsk();
+  // setView を使わない（PC 用の履歴を積まないため）
+  const open = (next: AppView) => useUiStore.setState({ view: next, kiosk: false, linkNotFound: false });
+  const press = (next: AppView) => {
+    if (next === view || !usePhoneNav.getState().unsaved) return open(next);
+    ask({ title: "変更を破棄しますか", message: "保存していない変更があります。", yes: "破棄する", run: () => open(next) });
+  };
   return (
-    <nav aria-label="画面の切り替え" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)]">
-      {TABS.map((tab) => (
-        <button
-          key={tab.view}
-          type="button"
-          // setView を使わない（PC 用の履歴を積まないため）
-          onClick={() => useUiStore.setState({ view: tab.view, kiosk: false, linkNotFound: false })}
-          aria-current={view === tab.view ? "page" : undefined}
-          className={`min-h-14 flex-1 py-1 text-xs [@media(max-height:575px)]:min-h-11 ${view === tab.view ? "font-bold text-blue-700" : "text-gray-500"}`}
-        >
-          {/* 横向き（背が低い画面）は、絵を省いて中身を広く見せる */}
-          <span aria-hidden="true" className="block text-lg leading-tight [@media(max-height:575px)]:hidden">
-            {tab.icon}
-          </span>
-          {tab.label}
-        </button>
-      ))}
-    </nav>
+    <>
+      {dialog}
+      <nav aria-label="画面の切り替え" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)]">
+        {TABS.map((tab) => (
+          <button
+            key={tab.view}
+            type="button"
+            onClick={() => press(tab.view)}
+            aria-current={view === tab.view ? "page" : undefined}
+            className={`min-h-14 flex-1 py-1 text-xs [@media(max-height:575px)]:min-h-11 ${view === tab.view ? "font-bold text-blue-700" : "text-gray-500"}`}
+          >
+            {/* 横向き（背が低い画面）は、絵を省いて中身を広く見せる */}
+            <span aria-hidden="true" className="block text-lg leading-tight [@media(max-height:575px)]:hidden">
+              {tab.icon}
+            </span>
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+    </>
   );
 }

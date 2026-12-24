@@ -136,7 +136,7 @@ describe("NewSensorNotice", () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor("a", "A"), ...many]);
     vi.mocked(api.addWidget).mockResolvedValue({ id: "w", gridColumn: 1, gridRow: 1, gridWidth: 6, gridHeight: 7 } as never);
     renderWithQueryClient(<NewSensorNotice />);
-    expect(await screen.findByText("ほか 2 件は、編集画面のセンサー棚から追加できます")).toBeTruthy();
+    expect(await screen.findByText("ほか 2 件は、あとから 1 つずつ追加できます")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "ダッシュボードに追加" }));
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY) ?? "[]")).toHaveLength(11));
     expect(api.addWidget).toHaveBeenCalledTimes(8);

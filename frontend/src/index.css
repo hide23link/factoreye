@@ -70,3 +70,8 @@
   z-index: 30;
   touch-action: none;
 }
+
+/* 部品を動かしている間の、置き先の枠。既定は赤で「置けない」ように見えるため、青にする */
+.layout .react-grid-item.react-grid-placeholder {
+  background: rgb(var(--blue-600));
+}

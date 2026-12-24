@@ -80,6 +80,14 @@ export function normalizeUnit(unit: string, name: string, ingestKey: string): st
   return UNIT_RULES.find((rule) => rule.pattern.test(text))?.unit ?? "";
 }
 
+/** 小数の桁を決めていないときの桁数。1 より小さい値で使う単位は多めにする（0.728 MPa が「0.7」にならないように） */
+export function defaultDecimals(unit: string): number {
+  const trimmed = unit.trim();
+  if (trimmed === "MPa") return 3;
+  if (trimmed === "bar") return 2;
+  return trimmed === "0/1" ? 0 : 1;
+}
+
 /** サーバーへ送る単位。空は「-」にする（サーバーは 1 文字以上が必須） */
 export function unitForServer(unit: string): string {
   const trimmed = unit.trim();

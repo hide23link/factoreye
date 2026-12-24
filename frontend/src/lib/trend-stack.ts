@@ -83,14 +83,26 @@ export function xPercent(time: number, from: number, to: number): number {
   return ((time - from) / (to - from)) * 100;
 }
 
+/** 送る間隔を見るときの、前後の点の間の数 */
+const NEAR_GAPS = 5;
+
+/** index 番目の点の前後（その点の直前の間は除く）だけを取り出す。送る間隔が途中で変わっても、その場所の間隔で判定するため */
+function nearbyGaps(times: ReadonlyArray<number>, index: number): number[] {
+  const gaps: number[] = [];
+  const last = Math.min(times.length - 1, index + NEAR_GAPS);
+  for (let i = Math.max(1, index - NEAR_GAPS); i <= last; i++) if (i !== index) gaps.push(times[i] - times[i - 1]);
+  // 点が 2 つだけのときは比べる相手が無いので、その間を送る間隔とみなす（切らない）
+  return gaps.length > 0 ? gaps : [times[index] - times[index - 1]];
+}
+
 /**
  * 線を切る（受信が無かったとみなす）点の間の長さ。
  * 機器が送る間隔（点の間の長さの中央値）の 3 倍、または区間 2.5 個分の長いほう。
  * 区間の幅だけで決めると、区間（例: 7 秒）より間をあけて送る機器（例: 1 分ごと）の線が、全部途切れてしまうため。
  */
-export function gapThreshold(points: ReadonlyArray<TrendPoint>, bucketMs: number): number {
-  const gaps = points.slice(1).map((point, i) => point.time - points[i].time).sort((a, b) => a - b);
-  const typical = gaps.length > 0 ? gaps[Math.floor(gaps.length / 2)] : 0;
+export function gapThreshold(gaps: ReadonlyArray<number>, bucketMs: number): number {
+  const sorted = [...gaps].sort((a, b) => a - b);
+  const typical = sorted[Math.floor(sorted.length / 2)] ?? 0;
   return Math.max(typical * 3, bucketMs * 2.5);
 }
 
@@ -100,11 +112,11 @@ export function gapThreshold(points: ReadonlyArray<TrendPoint>, bucketMs: number
  * 例: 1 分ごとの点で 10:20〜10:39 が無い → 10:19 と 10:40 の間（10:29.5）に値の無い行が入り、線が 2 つに分かれる。
  */
 export function breakAtGaps<Row extends { time: number }>(rows: ReadonlyArray<Row>, bucketMs: number, emptyRow: (time: number) => Row): Row[] {
-  const gapMs = gapThreshold(rows.map((row) => ({ time: row.time, value: 0 })), bucketMs);
+  const times = rows.map((row) => row.time);
   const result: Row[] = [];
   rows.forEach((row, i) => {
     const previous = rows[i - 1];
-    if (previous && row.time - previous.time > gapMs) result.push(emptyRow((previous.time + row.time) / 2));
+    if (previous && row.time - previous.time > gapThreshold(nearbyGaps(times, i), bucketMs)) result.push(emptyRow((previous.time + row.time) / 2));
     result.push(row);
   });
   return result;

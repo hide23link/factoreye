@@ -7,6 +7,7 @@
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  */
 import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useNow } from "../../hooks/useNow";
 import {
   GAUGE_CENTER_X,
   GAUGE_CENTER_Y,
@@ -17,10 +18,11 @@ import {
   gaugeRange,
   gaugeZones,
 } from "../../lib/gauge";
+import { formatAge, isStale } from "../../lib/overview";
 import { classifySeverity, type Severity } from "../../lib/severity";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
-import { displayUnit } from "../../lib/units";
+import { defaultDecimals, displayUnit } from "../../lib/units";
 
 // 色の意味は StatValueWidget・ThresholdMeter と同じ（正常=緑、軽故障=橙、重故障=赤）。SVG には色の値（hex）、文字には Tailwind のクラスを使うため、別の形で持つ
 const SEVERITY_STYLE: Record<Severity, { color: string; text: string; label: string }> = {
@@ -38,6 +40,7 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
   const { data: sensors } = useSensors();
   const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, 1);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
+  const now = useNow(10_000);
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
@@ -50,11 +53,13 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
   }
 
   const latest = data.readings[0]?.value;
+  // 受信が止まっていたら「正常」と書かない（全体監視の札と同じ決まり）
+  const staleAge = data.readings[0] && isStale(data.readings[0], now) ? now - new Date(data.readings[0].recordedAt).getTime() : null;
   const range = gaugeRange(sensor, widget.config, latest);
   const zones = gaugeZones(sensor, range);
   const severity = latest === undefined ? "normal" : classifySeverity(latest, sensor);
   const style = SEVERITY_STYLE[severity];
-  const decimals = widget.config.decimals ?? 1;
+  const decimals = widget.config.decimals ?? defaultDecimals(sensor.unit);
   const fraction = latest === undefined ? null : gaugeFraction(latest, range);
   const [needleX, needleY] = gaugePointAt(fraction ?? 0, GAUGE_RADIUS - 14);
 
@@ -95,7 +100,10 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
           </tspan>
         </text>
       </svg>
-      <span className={`text-xs font-medium ${style.text}`}>{latest === undefined ? "データがありません" : style.label}</span>
+      {staleAge !== null && <span className="text-xs font-bold text-amber-700">● 受信なし（{formatAge(staleAge)}の値）</span>}
+      {(staleAge === null || severity !== "normal") && (
+        <span className={`text-xs font-medium ${latest === undefined ? "text-amber-700" : style.text}`}>{latest === undefined ? "● 直近 1 時間の受信なし" : style.label}</span>
+      )}
     </div>
   );
 }

@@ -15,7 +15,7 @@
  * リンク（?dashboard=…&graph=…&range=…m）で開いたときは、ヘッダー・メニューを出さず、そのグラフ 1 つの画面（GraphLinkView）を出す。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { LinkWhileLoggedIn } from "./components/auth/LinkWhileLoggedIn";
 import { LoginPage } from "./components/auth/LoginPage";
@@ -348,6 +348,13 @@ function OverviewCounts() {
 function MainShell({ view, selectedDashboardId }: { view: AppView; selectedDashboardId: string | null }) {
   // 画面表示モード（キオスク）では、メニューと上の帯を隠す
   const kiosk = useUiStore((s) => s.kiosk) && view === "main" && selectedDashboardId !== null;
+  // 画面を移ったら、上から見せる（前の画面で送った位置が残ると、途中から始まる）
+  const shownView = useRef(view);
+  useEffect(() => {
+    if (shownView.current === view) return;
+    shownView.current = view;
+    window.scrollTo?.(0, 0);
+  }, [view]);
   // ブラウザの「戻る」で、グラフの範囲の履歴をたどる。ダッシュボードの外（設定など）から戻ったときは、そのダッシュボードを開く。
   // 一覧に無い（消した・別の利用者の）ダッシュボードの履歴なら、何もしない（見つからない画面にしない）。一覧を取れないときも開かない
   const queryClient = useQueryClient();
@@ -387,7 +394,8 @@ function MainShell({ view, selectedDashboardId }: { view: AppView; selectedDashb
         )}
         {!kiosk && view === "main" && <DashboardTabs />}
         {!kiosk && view === "main" && <LinkNotFoundNotice />}
-        {!kiosk && <NewSensorNotice />}
+        {/* ガイドの途中には割り込ませない */}
+        {!kiosk && view !== "wizard" && <NewSensorNotice />}
         <main className={kiosk ? "" : "pb-20 sm:pb-0"}>
           {/* 画面を切り替えたら、前の読み込み失敗の表示は消す（key。ダッシュボードの切り替えも含む） */}
           <ChunkErrorBoundary key={`${view}:${selectedDashboardId ?? ""}`}>

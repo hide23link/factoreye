@@ -94,7 +94,7 @@ export function SensorConnectGuide({ sensor, onClose }: { sensor: GuideSensor; o
       {latest ? (
         <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
           ✅ 最初のデータが届きました（{latest.value}
-          {sensor.unit && ` ${sensor.unit}`}）。ダッシュボードの編集で、このセンサーを置けます。
+          {sensor.unit && ` ${sensor.unit}`}）。このセンサーを、ダッシュボードに置けます。
         </p>
       ) : (
         <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700">

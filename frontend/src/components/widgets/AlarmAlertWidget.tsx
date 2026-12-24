@@ -16,6 +16,7 @@ import { acknowledgeAlarm } from "../../lib/api";
 import { useSwipe } from "../../lib/grab/use-swipe";
 import { describeActionError } from "../../lib/errors";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { formatSensorValue } from "../../lib/overview";
 import { ErrorNotice } from "../ErrorNotice";
 
 /** 一覧に出す件数の上限（状態ごと）。新しい順に取る。全件は取らない（応答が大きくなり、サーバーの負荷になるため）。 */
@@ -168,7 +169,7 @@ export function AlarmAlertWidget() {
                 {sensor?.name ?? "センサー"}
               </p>
               <p className="font-num text-[11px] text-gray-500">
-                {formatAlarmTime(alarm.triggeredAt)}&emsp;値: {alarm.value} ({alarm.thresholdBreached === "max" ? "上限超過" : "下限未達"})
+                {formatAlarmTime(alarm.triggeredAt)}&emsp;値: {formatSensorValue(alarm.value, sensor?.unit ?? "")} ({alarm.thresholdBreached === "max" ? "上限超え" : "下限割れ"})
                 {isAcknowledged && "・確認済み（対応中）"}
               </p>
             </div>
@@ -202,7 +203,7 @@ export function AlarmAlertWidget() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate">
-                    {sensor?.name ?? "センサー"} {alarm.thresholdBreached === "max" ? "上限超過" : "下限未達"}
+                    {sensor?.name ?? "センサー"} {alarm.thresholdBreached === "max" ? "上限超え" : "下限割れ"}
                   </p>
                   <p className="font-num text-[11px]">
                     {formatAlarmTime(alarm.triggeredAt)} — {formatAlarmTime(alarm.resolvedAt ?? alarm.triggeredAt)}

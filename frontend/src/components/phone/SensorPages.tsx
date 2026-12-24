@@ -15,7 +15,7 @@ import type { Sensor } from "../../types";
 import { SensorAddForm } from "../settings/SensorAddForm";
 import { ConnectSnippets, SensorConnectGuide } from "../settings/SensorConnectGuide";
 import { DetailChart } from "../settings/SensorDetailPane";
-import { startLimit } from "../settings/sensor-scale";
+import { sensorScale, startLimit } from "../settings/sensor-scale";
 import { useSensorEdit } from "../settings/useSensorEdit";
 import { UnitSelect } from "../UnitSelect";
 import { WidgetFrameContext } from "../widgets/WidgetFrameContext";
@@ -120,6 +120,8 @@ function LimitsBody({ sensor }: { sensor: Sensor }) {
   const changed = JSON.stringify(draft) !== JSON.stringify(limitsOf(sensor));
   const { leave, dialog } = useDraftGuard(changed);
   const unit = displayUnit(sensor.unit) || undefined;
+  // −＋ の刻みは、値の大きさに合わせる（0.7 MPa を 1 刻みで動かさない）
+  const step = sensorScale(sensor, value).step;
   const set = (change: Partial<ReturnType<typeof limitsOf>>) => setDraft((current) => ({ ...current, ...change }));
   const submit = async () => {
     if (!changed) return leave();
@@ -135,9 +137,9 @@ function LimitsBody({ sensor }: { sensor: Sensor }) {
       <Say>この値をこえると知らせます。使わない所は空にします。直したら「保存する」を押してください。</Say>
       {value !== null && <Say>今の値：{valueText(sensor, liveOf(sensor))}</Say>}
       {LIMITS.map(([key, label]) => (
-        <Stepper key={key} label={label} unit={unit} value={draft[key]} start={startLimit({ ...sensor, ...draft }, key, value)} onChange={(next) => set({ [key]: next })} />
+        <Stepper key={key} label={label} unit={unit} step={step} value={draft[key]} start={startLimit({ ...sensor, ...draft }, key, value)} onChange={(next) => set({ [key]: next })} />
       ))}
-      <Stepper label="アラームが消えるまでの余裕（不感帯）" unit={unit} value={draft.thresholdDeadBand} min={0} required onChange={(next) => set({ thresholdDeadBand: next ?? 0 })} />
+      <Stepper label="アラームが消えるまでの余裕（不感帯）" unit={unit} step={step} value={draft.thresholdDeadBand} min={0} required onChange={(next) => set({ thresholdDeadBand: next ?? 0 })} />
       <ErrorText>{error}</ErrorText>
       <Stack>
         <Button tone="primary" disabled={saving} onClick={() => void submit()}>
@@ -230,7 +232,17 @@ export function NewSensorPage() {
   return (
     <Screen title="センサーを追加">
       <div className="phone-form">
-        {created ? <SensorConnectGuide sensor={created} onClose={back} /> : <SensorAddForm startUnit="°C" onCreated={setCreated} />}
+        {created ? (
+          <>
+            <SensorConnectGuide sensor={created} onClose={back} />
+            <Stack className="mt-3">
+              <Button tone="primary" onClick={() => setCreated(null)}>
+                ＋ 続けてもう 1 つ追加する
+              </Button>
+              <Button onClick={back}>センサーの一覧へ戻る</Button>
+            </Stack>
+          </>
+        ) : <SensorAddForm startUnit="°C" onCreated={setCreated} />}
       </div>
     </Screen>
   );

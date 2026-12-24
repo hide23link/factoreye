@@ -13,6 +13,13 @@
 /** 先頭に付ける BOM（Excel が UTF-8 と判断して、日本語が文字化けしないようにする） */
 export const CSV_BOM = "﻿";
 
+/** 平均の計算で付く長い小数を切る（160.11266666666666 → 160.1127）。有効数字は 7 桁以上、小数は少なくとも 2 桁残す */
+function tidyNumber(value: number): number {
+  if (!Number.isFinite(value) || Number.isInteger(value)) return value;
+  const wholeDigits = Math.floor(Math.log10(Math.max(1, Math.abs(value)))) + 1;
+  return Number(value.toPrecision(Math.min(17, Math.max(7, wholeDigits + 2))));
+}
+
 /**
  * 1 つの欄を CSV の文字にする。カンマ・改行・引用符を含むときは "…" で囲み、引用符は 2 つにする。
  * 文字列の欄で、先頭が = + - @・タブ・CR のときは、先頭に「'」を付ける（Excel が式として実行しないため。
@@ -20,6 +27,7 @@ export const CSV_BOM = "﻿";
  */
 export function escapeCsvField(value: string | number | null): string {
   if (value === null) return "";
+  if (typeof value === "number") return String(tidyNumber(value));
   const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

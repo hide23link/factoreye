@@ -280,7 +280,7 @@ export interface HealthResponse {
   services: { database: "connected" | "disconnected" };
 }
 
-export const fetchHealth = () => request<HealthResponse>("/health");
+export const fetchHealth = () => request<HealthResponse>("/health", { signal: AbortSignal.timeout(8_000) });
 
 // ── Sensors ───────────────────────────────────────────────────
 // センサーの一覧・作成・更新・削除

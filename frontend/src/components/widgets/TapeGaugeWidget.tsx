@@ -17,7 +17,7 @@ import { classifySeverity, type Severity } from "../../lib/severity";
 import { hourlyTrend, tapeRange, tapeTicks } from "../../lib/tape-gauge";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
-import { displayUnit } from "../../lib/units";
+import { defaultDecimals, displayUnit } from "../../lib/units";
 
 // 1 時間の変化に使う区間の数（直近 1 時間を 5 分ずつ）
 const TREND_BUCKETS = 12;
@@ -45,7 +45,9 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   if (isLoading || !data || !sensor) return <p className="text-sm text-gray-500">読み込み中...</p>;
 
   const latest = data.readings[0]?.value;
-  const decimals = widget.config.decimals ?? 1;
+  const decimals = widget.config.decimals ?? defaultDecimals(sensor.unit);
+  // 桁が多いときは、狭い枠で端が切れないように文字を縮める（下の fontSize）
+  const valueText = latest === undefined ? "—" : latest.toFixed(decimals);
   const range = tapeRange(sensor, widget.config, latest);
   const zones = gaugeZones(sensor, range);
   const severity = latest === undefined ? "normal" : classifySeverity(latest, sensor);
@@ -60,18 +62,18 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   );
 
   return (
-    <div className="flex h-full flex-col justify-start gap-2 px-1" style={{ background: severity === "critical" ? "var(--fe-red-bg)" : undefined }}>
+    <div className="flex h-full flex-col justify-start gap-2 px-1 [container-type:inline-size]" style={{ background: severity === "critical" ? "var(--fe-red-bg)" : undefined }}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="truncate text-xs font-bold" style={{ color: severity === "normal" ? "var(--fe-mut)" : color }} title={sensor.name}>
           {sensor.name}
           {severity === "critical" ? "　重故障のしきい値の外" : severity === "warning" ? "　軽故障のしきい値の外" : ""}
-          {stale ? "　受信なし" : ""}
         </span>
-        <span className="font-num text-[11px] text-gray-500">{displayUnit(sensor.unit)}</span>
+        {(stale || latest === undefined) && <span className="shrink-0 text-xs font-bold text-amber-700">● 受信なし</span>}
+        <span className="shrink-0 font-num text-[11px] text-gray-500">{displayUnit(sensor.unit)}</span>
       </div>
-      <div className="flex items-center gap-2.5">
-        <span className="rounded-sm border-[1.5px] px-2 font-num text-[28px] font-bold leading-tight" style={{ color, borderColor: color }}>
-          {latest === undefined ? "—" : latest.toFixed(decimals)}
+      <div className="flex flex-wrap items-center gap-x-2.5">
+        <span className="rounded-sm border-[1.5px] whitespace-nowrap px-2 font-num font-bold leading-tight" style={{ color, borderColor: color, fontSize: `min(28px, calc((100cqw - 1.75rem) / ${valueText.length * 0.66}))` }}>
+          {valueText}
         </span>
         {trend !== null && (
           <span className="font-num text-xs" style={{ color: severity === "normal" ? "var(--fe-mut)" : color }}>

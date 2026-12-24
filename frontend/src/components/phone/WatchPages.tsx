@@ -69,7 +69,9 @@ export function WatchPage() {
   return (
     <Screen title="全体監視" header={header}>
       <AlarmBanner />
-      {loaded && !alarmError && critical + warning === 0 && <Say>出ているアラームはありません。</Say>}
+      {loaded && !alarmError && critical + warning === 0 && (
+        <Say>{(strips ?? []).some((strip) => strip.state === "critical" || strip.state === "warning") ? "まだ確認していないアラームはありません。" : "出ているアラームはありません。"}</Say>
+      )}
       {isError && <ErrorNotice message="機器の様子を取得できませんでした。" onRetry={retry} />}
       {!strips && !isError && <Loading />}
       {strips?.length === 0 && (

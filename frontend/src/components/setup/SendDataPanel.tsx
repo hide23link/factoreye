@@ -70,14 +70,14 @@ export function SendDataPanel({ ingestKey, unit, latest, startedAt }: { ingestKe
               type="button"
               aria-pressed={tab === item.value}
               onClick={() => setTab(item.value)}
-              className="border-b-2 px-3.5 py-2 text-xs"
+              className="whitespace-nowrap border-b-2 px-3.5 py-2 text-xs max-sm:px-2"
               style={tab === item.value ? { color: "var(--fe-ink)", borderColor: "var(--fe-cy)" } : { color: "var(--fe-mut)", borderColor: "transparent" }}
             >
               {item.label}
             </button>
           ))}
           <span className="flex-1" />
-          <button type="button" onClick={() => void copy()} className="h-7 rounded border border-gray-300 bg-white px-3 text-xs hover:bg-gray-50">
+          <button type="button" onClick={() => void copy()} className="min-h-8 shrink-0 whitespace-nowrap rounded border border-gray-300 bg-white px-3 text-xs hover:bg-gray-50">
             {copyState === "copied" ? "コピーしました" : copyState === "failed" ? "コピーできません" : "コピー"}
           </button>
         </div>

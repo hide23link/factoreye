@@ -1,6 +1,6 @@
 /**
  * 生産の状況のウィジェット。
- * - 稼働中か停止中か: 直近の生産数（測定値）が、しきい値（onThreshold）を超えているか。
+ * - 稼働中か停止中か: 直近の生産数（測定値）が、しきい値（onThreshold）を超えているか。個数のセンサーは、直近 5 分に 1 個でも数えたか。
  *   最後の受信が 15 分より古ければ、どちらとも言わず「受信なし」（全体監視の札と同じ決まり）
  * - 直近 1 時間と本日の累計: 測定値の合計（集計 API を使う）
  * - 目標達成率: 本日の累計 ÷ 本日の目標（dailyTarget）
@@ -51,9 +51,14 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
   // 合計は「個数」のセンサーでだけ意味がある。温度などに置いたときに「本日累計 °C」と出さない
   const totalUnit = sensor && guessSensorKind(sensor) === "count" ? displayUnit(sensor.unit) : "（合計値）";
 
+  const isState = sensor !== undefined && guessSensorKind(sensor) === "state";
+
   const lastHourFrom = startOfCurrentMinute(60 * 60 * 1000);
   const todayFrom = startOfTodayLocal();
   const { data: lastHour } = useSensorReadingsAggregate(widget.sensorId, lastHourFrom);
+  // 通過センサー（個）は、物が通る合間は 0 になる。今の値だけで見ると数秒ごとに稼働と停止が入れ替わるので、直近 5 分の合計で見る
+  const countsPieces = sensor !== undefined && guessSensorKind(sensor) === "count";
+  const { data: lastMinutes } = useSensorReadingsAggregate(countsPieces ? widget.sensorId : null, startOfCurrentMinute(5 * 60 * 1000));
   const { data: today } = useSensorReadingsAggregate(widget.sensorId, todayFrom);
 
   if (!widget.sensorId) {
@@ -70,7 +75,7 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
   const latest = data.readings[0];
   const threshold = widget.config.onThreshold ?? 0;
   const stale = isStale(latest, now);
-  const isRunning = !stale && latest.value > threshold;
+  const isRunning = !stale && (latest.value > threshold || (countsPieces && threshold === 0 && (lastMinutes?.sum ?? 0) > 0));
   const status = stale ? { mark: "? ", label: "受信なし" } : isRunning ? { mark: "▶ ", label: "稼働中" } : { mark: "⏸ ", label: "停止中" };
   const dailyTarget = widget.config.dailyTarget;
   const achievementRate =
@@ -78,16 +83,19 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
 
   return (
     <div
-      className={`flex h-full flex-col items-center justify-center gap-2 rounded-lg border-2 px-2 ${
+      className={`flex h-full flex-col items-center gap-1.5 overflow-hidden rounded-lg [justify-content:safe_center] border-2 px-2 ${
         isRunning ? "border-green-500 bg-green-50" : "border-transparent bg-gray-100"
       }`}
     >
-      <GearIcon spinning={isRunning} className={isRunning ? "text-green-600" : "text-gray-500"} />
-      <p className="max-w-full truncate text-sm font-medium text-gray-700" title={sensor?.name}>
+      {/* 低い枠では、名前と状態を優先して、歯車を縮める */}
+      <div className="min-h-0 shrink overflow-hidden">
+        <GearIcon spinning={isRunning} className={isRunning ? "text-green-600" : "text-gray-500"} />
+      </div>
+      <p className="max-w-full shrink-0 truncate text-sm font-medium text-gray-700" title={sensor?.name}>
         {sensor?.name ?? "センサー"}
       </p>
       <span
-        className={`rounded-full px-4 py-1.5 text-lg font-bold ${
+        className={`shrink-0 whitespace-nowrap rounded-full px-4 py-1 text-lg font-bold ${
           isRunning ? "bg-green-700 text-white" : "bg-gray-600 text-white"
         }`}
       >
@@ -95,7 +103,8 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
         {status.label}
       </span>
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-center text-xs text-gray-500">
+      {/* 稼働のセンサー（0/1）の合計は、意味のある数にならないので出さない */}
+      {!isState && <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-center text-xs text-gray-500">
         <div>
           <p className="text-base font-semibold text-gray-800">
             {lastHour ? Math.round(lastHour.sum) : "—"}
@@ -108,7 +117,7 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
           </p>
           <p>本日累計 {totalUnit}</p>
         </div>
-      </div>
+      </div>}
 
       {achievementRate !== null && (
         <p className="text-xs text-gray-500">
