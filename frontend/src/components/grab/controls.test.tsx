@@ -36,6 +36,18 @@ describe("Rail", () => {
     expect(onChange).toHaveBeenLastCalledWith(150.5);
   });
 
+  it("近いつまみは下の段に置く。動かせる帯の両端のつまみ（期間など）は、近くても同じ段", () => {
+    const near = [
+      { id: "from", label: "始まり", value: 96, onChange: vi.fn() },
+      { id: "to", label: "終わり", value: 100, onChange: vi.fn() },
+    ];
+    const isLowered = () => screen.getByRole("slider", { name: "終わり" }).className.includes("top-[3.25rem]");
+    const { rerender } = render(<Rail label="しきい値" min={0} max={100} step={1} knobs={near} />);
+    expect(isLowered()).toBe(true);
+    rerender(<Rail label="期間" min={0} max={100} step={1} knobs={near} bars={[{ id: "span", label: "この幅", from: 96, to: 100, onChange: vi.fn() }]} />);
+    expect(isLowered()).toBe(false);
+  });
+
   it("帯は幅を保って動き、上下へ大きく引くと外れる", () => {
     const onChange = vi.fn();
     const onRemove = vi.fn();

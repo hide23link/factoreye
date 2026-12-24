@@ -70,6 +70,8 @@ const NEAR_PERCENT = 14;
 /** 下の段に置くつまみ。左から見て、上の段の直前のつまみに近いもの */
 function loweredKnobs(rail: RailProps): Set<string> {
   const lowered = new Set<string>();
+  // 動かせる帯の両端のつまみ（期間・勤務時間）は、いつも同じ段に置く
+  if (rail.bars?.length) return lowered;
   let upper = -Infinity;
   for (const knob of [...(rail.knobs ?? [])].sort((a, b) => a.value - b.value)) {
     const at = percent(knob.value, rail.min, rail.max);
