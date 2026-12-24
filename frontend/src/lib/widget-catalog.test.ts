@@ -41,4 +41,8 @@ describe("ラインモニター", () => {
     expect(widgetKind("LineMonitor")).toMatchObject({ width: 12, height: 16 });
     expect(widgetLabel("LineMonitor")).toBe("ラインモニター");
   });
+  it("詳細版は棚に出さないが、置いてあるものの名前は出せる", () => {
+    expect(widgetKind("LineMonitorDetail")).toBeUndefined();
+    expect(widgetLabel("LineMonitorDetail")).toBe("ラインモニター（詳細）");
+  });
 });
