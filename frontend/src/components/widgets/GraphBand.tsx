@@ -37,7 +37,7 @@ export function GraphBand({
   onOpenSettings?: () => void;
   locked?: boolean;
 }) {
-  const { takeSettingsFocus } = useWidgetFrame();
+  const { takeSettingsFocus, plain } = useWidgetFrame();
   const settingsButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (takeSettingsFocus?.()) settingsButton.current?.focus();
@@ -55,7 +55,7 @@ export function GraphBand({
         <span className="min-w-0 flex-1 truncate text-[15px] font-bold" title={title}>
           {title}
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1">
+        <span className={plain ? "hidden" : "inline-flex shrink-0 items-center gap-1"}>
           <button type="button" className={`${BUTTON} text-xl`} style={style} aria-label="前の期間へ送る"
             title={control.atEarliest ? "これより前のデータはありません" : "いまの期間の長さだけ、過去へ送る"}
             disabled={control.atEarliest}

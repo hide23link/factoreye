@@ -1,0 +1,33 @@
+/*
+ * スマホの画面の見た目のうち、PC と共有する部品（入力欄・確認の小窓・通知）に効かせる分。
+ * 文字は 14px 前後、押す所は 44px 以上にする（入力欄は 16px。iPhone が勝手に拡大しないように）。
+ */
+body.phone-ui [role="dialog"] button,
+body.phone-ui [role="status"] button,
+body.phone-ui [role="alert"] button,
+.phone-form button,
+.phone-form select,
+.phone-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+  min-height: 46px;
+  min-width: 44px;
+}
+
+body.phone-ui [role="dialog"] input:not([type="checkbox"]),
+body.phone-ui [role="dialog"] select,
+.phone-form select,
+.phone-form textarea,
+.phone-form input:not([type="checkbox"]):not([type="radio"]) {
+  font-size: 16px;
+}
+
+body.phone-ui [role="dialog"] {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+/* 横に送る場所を作らない（長いコードやキーは折り返す） */
+body.phone-ui pre,
+body.phone-ui code {
+  white-space: pre-wrap;
+  word-break: break-all;
+}

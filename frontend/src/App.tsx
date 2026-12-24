@@ -7,10 +7,11 @@
  *   復元できなければログイン画面を表示する
  *
  * 【誰が使うか】main.tsx が、通常の画面として描画する（/admin 以外のとき）。引数（props）はない。
+ * 【スマホ】幅 575px 以下では、この外枠を使わず、components/phone/PhoneApp.tsx の画面を出す。
  * 【画面の切り替え】ルーター（URL で画面を替える道具）は使わず、useUiStore の view を見て、
  * ダッシュボード・全体監視・セットアップガイド・設定のどれを出すかを選ぶ。
  * 【外枠の形】操作室の計器盤にならい、パソコンは左の縦のメニュー（設定の項目もここに並べる）、上の帯に「警報・注意」の表示灯・接続状態・時計を置く。
- * スマホは下のメニュー。色は theme.css（画面の明るさは 設定 › 表示）。
+ * 640px 未満は下のメニュー。色は theme.css（画面の明るさは 設定 › 表示）。
  * リンク（?dashboard=…&graph=…&range=…m）で開いたときは、ヘッダー・メニューを出さず、そのグラフ 1 つの画面（GraphLinkView）を出す。
  */
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,9 +22,12 @@ import { LoginPage } from "./components/auth/LoginPage";
 import { DashboardHome, LinkNotFoundNotice } from "./components/DashboardHome";
 import { DashboardNavList } from "./components/DashboardNavList";
 import { DashboardTabs } from "./components/DashboardTabs";
+import { HealthBadge } from "./components/HealthBadge";
+import { ImpersonationBanner } from "./components/ImpersonationBanner";
 import { NewSensorNotice } from "./components/NewSensorNotice";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { useAlarms, useDisplaySettings, useSensors } from "./hooks/queries";
+import { useNarrowScreen } from "./hooks/useNarrowScreen";
 import { useNow } from "./hooks/useNow";
 import { fetchDashboards, fetchMe, logout, refreshTokens } from "./lib/api";
 import { clearAuthLinkFromUrl, parseAuthLinkHash } from "./lib/auth-link";
@@ -31,7 +35,6 @@ import { clearGraphLinkFromUrl } from "./lib/graph-link";
 import { clearImpersonation, readImpersonation } from "./lib/impersonation";
 import { countDevicesAndSensors } from "./lib/overview";
 import { getStoredRefreshToken, useAuthStore } from "./store/useAuthStore";
-import { useHealthStore } from "./store/useHealthStore";
 import { openSettings } from "./store/useSettingsTabStore";
 import { followBrowserBack } from "./store/useTimeRangeStore";
 import { startThemeWatch, useThemeStore } from "./store/useThemeStore";
@@ -49,6 +52,7 @@ const SettingsPage = lazyNamed(() => import("./components/SettingsPage"), "Setti
 const SetupWizard = lazyNamed(() => import("./components/SetupWizard"), "SetupWizard");
 const OverviewPage = lazyNamed(() => import("./components/OverviewPage"), "OverviewPage");
 const LegalPage = lazyNamed(() => import("./components/LegalPage"), "LegalPage");
+const PhoneApp = lazyNamed(() => import("./components/phone/PhoneApp"), "PhoneApp");
 const GraphLinkView = lazyNamed(() => import("./components/link/GraphLinkView"), "GraphLinkView");
 
 /** 遅延読み込み中の表示。他の「読み込み中」と同じ見た目にする。 */
@@ -78,29 +82,6 @@ function NavIcon({ paths, size = 20 }: { paths: string[]; size?: number }) {
         <path key={d} d={d} />
       ))}
     </svg>
-  );
-}
-
-/** バックエンドとの接続状態。つながっていれば「LIVE」、切れていれば赤で知らせる。30 秒ごとに確かめ直す。 */
-function HealthBadge() {
-  const { health, error, check } = useHealthStore();
-
-  useEffect(() => {
-    // 表示の直後に1回確かめ、以後は30秒ごとに確かめる（画面を閉じたら止める）
-    void check();
-    const interval = setInterval(() => void check(), 30000);
-    return () => clearInterval(interval);
-  }, [check]);
-
-  const label = error ? "backend未接続" : health?.status === "ok" ? "LIVE" : "backend確認中";
-  const color = error ? "var(--fe-red)" : health?.status === "ok" ? "var(--fe-ok)" : "var(--fe-mut)";
-
-  return (
-    <div className="flex items-center gap-1.5 font-num text-xs" style={{ color }} title={error ? "サーバーにつながっていません" : "サーバーにつながっています"}>
-      <span className="h-2 w-2 rounded-full" style={{ background: color }} />
-      {/* 狭い画面（スマホ）では、上の帯を 1 行に収めるため、文字を隠して点だけにする（色と、押したときの title で分かる） */}
-      <span className="hidden sm:inline">{label}</span>
-    </div>
   );
 }
 
@@ -246,50 +227,6 @@ function BrandMark({ size = 30 }: { size?: number }) {
   );
 }
 
-/**
- * 管理者が利用者として閲覧中であることを示す。期限（短い）が過ぎたら、閲覧を終える。
- * 書き込みは記録されることも、ここで伝える。
- */
-function ImpersonationBanner() {
-  const impersonation = useAuthStore((s) => s.impersonation);
-  const clearAuth = useAuthStore((s) => s.clearAuth);
-
-  // 期限が過ぎたら、操作がなくても閲覧を終える
-  useEffect(() => {
-    if (!impersonation) return;
-    const check = () => {
-      if (Date.now() >= impersonation.expiresAt) clearAuth();
-    };
-    const interval = setInterval(check, 15000);
-    return () => clearInterval(interval);
-  }, [impersonation, clearAuth]);
-
-  if (!impersonation) return null;
-
-  return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center justify-between gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900"
-    >
-      <span>
-        管理者として閲覧中: {impersonation.email}（{impersonation.workspaceName}）。
-        {new Date(impersonation.expiresAt).toLocaleTimeString("ja-JP")} まで。書き込みは記録されます
-      </span>
-      <button
-        type="button"
-        onClick={() => {
-          clearAuth();
-          window.close();
-        }}
-        className="rounded border border-amber-400 px-2 py-0.5 hover:bg-amber-200"
-      >
-        閲覧を終える
-      </button>
-    </div>
-  );
-}
-
-
 /** スマホ用の下部ナビゲーション。画面の下に固定し、親指で押しやすい大きさにする（パソコンでは出さない）。 */
 function BottomNav() {
   const view = useUiStore((s) => s.view);
@@ -349,6 +286,9 @@ function AppShell() {
   // 画面表示モードに入っている間（ダッシュボードを選んでいるときだけ）は、常に暗くする
   const kiosk = useUiStore((s) => s.kiosk) && view === "main" && selectedDashboardId !== null;
 
+  // スマホの幅（575px 以下）は、専用の画面（components/phone）を出す
+  const phone = useNarrowScreen();
+
   // リンクの形がおかしい（ID が片方だけ）ときは、URL のリンクの部分を消す（ダッシュボードの画面に黄色の帯が出る）
   useEffect(() => {
     if (linkNotFound) clearGraphLinkFromUrl();
@@ -369,7 +309,15 @@ function AppShell() {
     <>
       <ServerThemeDefault />
       <KioskThemeLock kiosk={kiosk} />
-      <MainShell view={view} selectedDashboardId={selectedDashboardId} />
+      {phone ? (
+        <ChunkErrorBoundary>
+          <Suspense fallback={<PageFallback />}>
+            <PhoneApp />
+          </Suspense>
+        </ChunkErrorBoundary>
+      ) : (
+        <MainShell view={view} selectedDashboardId={selectedDashboardId} />
+      )}
       <LineSettingsHost />
     </>
   );

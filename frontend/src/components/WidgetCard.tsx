@@ -9,8 +9,9 @@
  * 直す前後で、枠の大きさ・中身の位置が変わらないようにする（帯や札は重ねて出す）。
  * 直すモードの間は、中身へのマウス操作（グラフのドラッグ選択など）を止める。
  *
- * 【誰が使うか】DashboardView.tsx が、ウィジェットの数だけ並べる。
+ * 【誰が使うか】DashboardView.tsx と phone/WidgetTile.tsx が、ウィジェットの数だけ並べる。
  * 【引数（props）】widget = このウィジェット、dashboard = 属するダッシュボード（どちらも DashboardView が渡す）。
+ * plainGraph = グラフの見出し帯に操作を出さない（スマホの画面 phone/WidgetTile.tsx）。
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -149,7 +150,7 @@ function dropLabel(widget: Widget, payload: Payload): string {
 }
 
 /** ウィジェットの枠（種類の中身。編集モードでは見出しと操作つき）。 */
-export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: DashboardDetail }) {
+export function WidgetCard({ widget, dashboard, plainGraph = false }: { widget: Widget; dashboard: DashboardDetail; plainGraph?: boolean }) {
   const editing = useEditorStore((s) => s.editing);
   const selected = useEditorStore((s) => s.selectedWidgetId === widget.id);
   const select = useEditorStore((s) => s.select);
@@ -229,7 +230,9 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   };
   const swipe = useSwipe({ onLeft: () => changeForm(1), onRight: () => changeForm(-1), disabled: !forms });
   const patchConfig = kiosk ? undefined : (change: Partial<WidgetConfig>) => actions.patchConfig(widget, change);
-  const cardFrame: WidgetFrame = isGraph
+  const cardFrame: WidgetFrame = isGraph && plainGraph
+    ? { plain: true }
+    : isGraph
     ? {
         onPatchConfig: patchConfig,
         renderActions: (close) => (

@@ -16,9 +16,10 @@ import { Responsive, WidthProvider } from "react-grid-layout/legacy";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
-import { useDashboard, useDashboards } from "../hooks/queries";
+import { useDashboard } from "../hooks/queries";
 import { useDashboardStep } from "../hooks/useDashboardStep";
 import { useDashboardTools } from "../hooks/useDashboardTools";
+import { useKioskMode } from "../hooks/useKioskMode";
 import { useSwipe } from "../lib/grab/use-swipe";
 import { useWidgetActions } from "../hooks/useWidgetActions";
 import { hideBin, isOverBin, showBin, useGrabStore } from "../lib/grab/store";
@@ -30,7 +31,6 @@ import { lazyNamed } from "../lib/lazyWithRetry";
 import { widgetKind } from "../lib/widget-catalog";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { useEditorStore } from "../store/useEditorStore";
-import { useKioskStore } from "../store/useKioskStore";
 import { initTimeRangeFromUrl, resetTimeRange } from "../store/useTimeRangeStore";
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget } from "../types";
@@ -180,9 +180,6 @@ function LoadedDashboard({
   const actions = useWidgetActions(dashboard);
   const kiosk = useUiStore((s) => s.kiosk);
   const setKiosk = useUiStore((s) => s.setKiosk);
-  const switchDashboard = useUiStore((s) => s.switchDashboard);
-  const { cycleSeconds, cycleExcluded } = useKioskStore();
-  const { data: allDashboards } = useDashboards();
   // 「リンクを作る」の窓を開いているか
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
 
@@ -199,51 +196,12 @@ function LoadedDashboard({
     setBarTick((n) => n + 1);
   };
 
-  // 自動切替: 間隔ごとに、対象のダッシュボードを順に表示する（切り替えると画面が作り直されるので、表示のたびに数え直す）
-  useEffect(() => {
-    if (!kiosk || cycleSeconds === 0 || !allDashboards) return;
-    const targets = allDashboards.filter((d) => d.id === dashboard.id || !cycleExcluded.includes(d.id));
-    if (targets.length < 2) return;
-    const timer = setTimeout(() => {
-      const at = targets.findIndex((d) => d.id === dashboard.id);
-      switchDashboard(targets[(at + 1) % targets.length].id);
-    }, cycleSeconds * 1000);
-    return () => clearTimeout(timer);
-  }, [kiosk, cycleSeconds, cycleExcluded, allDashboards, dashboard.id, switchDashboard]);
+  useKioskMode(dashboard.id);
 
   // 壁掛け表示は、横に払うと前後の画面へ移る
   const step = useDashboardStep(dashboard.id);
   const swipe = useSwipe({ onLeft: () => step(1), onRight: () => step(-1), disabled: !kiosk });
 
-  // 画面表示モード: 全画面にして、画面が消えないようにする。全画面を Esc などで抜けたら、モードも終える
-  useEffect(() => {
-    if (!kiosk) return;
-    let wakeLock: { release: () => Promise<void> } | null = null;
-    const requestWakeLock = () => {
-      // 対応していない端末（古いブラウザ）では何もしない。画面を隠したあと戻ったときは取り直す
-      void (navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<typeof wakeLock> } }).wakeLock
-        ?.request("screen")
-        .then((lock) => (wakeLock = lock))
-        .catch(() => undefined);
-    };
-    requestWakeLock();
-    const onVisible = () => document.visibilityState === "visible" && requestWakeLock();
-    const onFullscreenChange = () => {
-      if (!document.fullscreenElement) setKiosk(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => e.key === "Escape" && setKiosk(false);
-    document.addEventListener("visibilitychange", onVisible);
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-      document.removeEventListener("keydown", onKeyDown);
-      void wakeLock?.release().catch(() => undefined);
-      // 自動切替などで画面が作り直されただけ（モードは続く）なら、全画面は保つ
-      if (!useUiStore.getState().kiosk && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    };
-  }, [kiosk, setKiosk]);
   // 編集に入ったら、画面表示モードは終える
   useEffect(() => {
     if (editing) setKiosk(false);

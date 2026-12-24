@@ -17,6 +17,8 @@ export interface WidgetFrame {
   renderActions?: (close: () => void) => ReactNode;
   /** 全画面を閉じた直後だけ true を 1 回返す。見出し帯が出たとき、⚙ にフォーカスを戻すために使う */
   takeSettingsFocus?: () => boolean;
+  /** true なら、グラフの見出し帯に操作（◀ ▶・期間・⚙）を出さず、名前と期間だけにする（スマホの画面） */
+  plain?: boolean;
 }
 
 export const WidgetFrameContext = createContext<WidgetFrame>({});
