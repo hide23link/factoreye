@@ -44,6 +44,7 @@ const LineHistoryWidget = lazyNamed(() => import("./line/LineHistoryWidget"), "L
 const LineMeasureWidget = lazyNamed(() => import("./line/LineMeasureWidget"), "LineMeasureWidget");
 const LineListWidget = lazyNamed(() => import("./line/LineListWidget"), "LineListWidget");
 const LineMonitorWidget = lazyNamed(() => import("./widgets/LineMonitorWidget"), "LineMonitorWidget");
+const LineMonitorDetailWidget = lazyNamed(() => import("./widgets/LineMonitorDetailWidget"), "LineMonitorDetailWidget");
 const TargetStripWidget = lazyNamed(() => import("./widgets/TargetStripWidget"), "TargetStripWidget");
 const FloorPlanWidget = lazyNamed(() => import("./widgets/FloorPlanWidget"), "FloorPlanWidget");
 const DeviceTreeWidget = lazyNamed(() => import("./widgets/DeviceTreeWidget"), "DeviceTreeWidget");
@@ -79,6 +80,8 @@ function WidgetBody({ widget }: { widget: Widget }) {
       return <LineMeasureWidget widget={widget} />;
     case "LineList":
       return <LineListWidget widget={widget} />;
+    case "LineMonitorDetail":
+      return <LineMonitorDetailWidget widget={widget} />;
     case "LineMonitor":
       return <LineMonitorWidget widget={widget} />;
     case "TargetStrip":

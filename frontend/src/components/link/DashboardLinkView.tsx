@@ -63,6 +63,7 @@ import { StateTimelineWidget } from "../widgets/StateTimelineWidget";
 import { StatValueWidget } from "../widgets/StatValueWidget";
 import { TapeGaugeWidget } from "../widgets/TapeGaugeWidget";
 import { LineMonitorWidget } from "../widgets/LineMonitorWidget";
+import { LineMonitorDetailWidget } from "../widgets/LineMonitorDetailWidget";
 import { LineChartWidget } from "../line/LineChartWidget";
 import { LineFlowWidget } from "../line/LineFlowWidget";
 import { LineHistoryWidget } from "../line/LineHistoryWidget";
@@ -129,6 +130,8 @@ function ListWidgetBody({ widget, linkView }: { widget: Widget; linkView: LinkGr
       return <LineMeasureWidget widget={widget} />;
     case "LineList":
       return <LineListWidget widget={widget} />;
+    case "LineMonitorDetail":
+      return <LineMonitorDetailWidget widget={widget} />;
     case "LineMonitor":
       return <LineMonitorWidget widget={widget} />;
     case "TargetStrip":

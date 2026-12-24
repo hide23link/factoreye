@@ -35,3 +35,10 @@ describe("達成ストリップ", () => {
     expect(widgetLabel("TargetStrip")).toBe("達成ストリップ");
   });
 });
+
+describe("ラインモニター", () => {
+  it("棚にあり、ラインモニターの名前で置ける", () => {
+    expect(widgetKind("LineMonitor")).toMatchObject({ width: 12, height: 16 });
+    expect(widgetLabel("LineMonitor")).toBe("ラインモニター");
+  });
+});

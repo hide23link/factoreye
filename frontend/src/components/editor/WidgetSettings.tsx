@@ -160,6 +160,7 @@ function TypeSettings({ widget, actions }: SectionProps) {
           </button>
         </Section>
       );
+    case "LineMonitorDetail":
     case "LineMonitor":
       return <LineMonitorSettings widget={widget} actions={actions} />;
     case "TargetStrip":
@@ -925,24 +926,29 @@ function LineMonitorSettings({ widget, actions }: SectionProps) {
           onCommit={(v) => void changeConfig(actions, widget, { lineStopSeconds: v ?? undefined })}
         />
       </Section>
-      <Section title="通信なしとみなす秒数" note={`この時間、何も受信しなければ通信なし。0 は判定しない（${MIN_OFFLINE_SECONDS}秒より短くはできません）。機器が送る間隔の1.5倍以上にします`}>
-        <NumberField
-          label="通信なしとみなす秒数"
-          value={config.lineOfflineSeconds ?? DEFAULT_OFFLINE_SECONDS}
-          min={0}
-          onCommit={(v) => void changeConfig(actions, widget, { lineOfflineSeconds: v === null ? undefined : v > 0 ? Math.max(MIN_OFFLINE_SECONDS, v) : 0 })}
-        />
-      </Section>
-      <Section title="本日の目標の個数" note="空欄なら、達成率を出しません">
-        <NumberField
-          label="本日の目標の個数"
-          value={config.lineTargetCount ?? null}
-          min={1}
-          allowEmpty
-          placeholder="なし"
-          onCommit={(v) => void changeConfig(actions, widget, { lineTargetCount: v ?? undefined })}
-        />
-      </Section>
+      {/* 詳細版は、通信なしと目標を使わない */}
+      {widget.type === "LineMonitor" && (
+        <>
+          <Section title="通信なしとみなす秒数" note={`この時間、何も受信しなければ通信なし。0 は判定しない（${MIN_OFFLINE_SECONDS}秒より短くはできません）。機器が送る間隔の1.5倍以上にします`}>
+            <NumberField
+              label="通信なしとみなす秒数"
+              value={config.lineOfflineSeconds ?? DEFAULT_OFFLINE_SECONDS}
+              min={0}
+              onCommit={(v) => void changeConfig(actions, widget, { lineOfflineSeconds: v === null ? undefined : v > 0 ? Math.max(MIN_OFFLINE_SECONDS, v) : 0 })}
+            />
+          </Section>
+          <Section title="本日の目標の個数" note="空欄なら、達成率を出しません">
+            <NumberField
+              label="本日の目標の個数"
+              value={config.lineTargetCount ?? null}
+              min={1}
+              allowEmpty
+              placeholder="なし"
+              onCommit={(v) => void changeConfig(actions, widget, { lineTargetCount: v ?? undefined })}
+            />
+          </Section>
+        </>
+      )}
     </>
   );
 }

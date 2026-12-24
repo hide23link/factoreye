@@ -38,6 +38,7 @@ export function assignSensor(widget: Widget, sensor: Sensor, mode: AssignMode): 
         message: mode === "add" ? `「${sensor.name}」を状態の帯に追加しました` : `状態の帯を「${sensor.name}」に入れ替えました`,
       };
     }
+    case "LineMonitorDetail":
     case "LineMonitor": {
       // 単位が「秒」なら間隔のセンサー、それ以外は通過数のセンサーとして入れる（どちらも流れる順に 2 つまで）
       const isCycle = ["秒", "s", "sec"].includes(sensor.unit.trim());
