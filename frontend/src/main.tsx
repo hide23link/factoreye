@@ -12,6 +12,7 @@ import { createRoot } from "react-dom/client";
 
 import App from "./App";
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
+import { GrabLayer } from "./components/grab/GrabLayer";
 import "./index.css";
 import { lazyNamed } from "./lib/lazyWithRetry";
 import { queryClient } from "./queryClient";
@@ -38,7 +39,10 @@ createRoot(rootElement).render(
           </Suspense>
         </ChunkErrorBoundary>
       ) : (
-        <App />
+        <>
+          <App />
+          <GrabLayer />
+        </>
       )}
     </QueryClientProvider>
   </StrictMode>,

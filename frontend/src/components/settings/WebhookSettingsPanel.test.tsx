@@ -1,7 +1,8 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
+import { drag, resetGrab } from "../../test/grab";
+import { renderWithQueryClient, screen, waitFor, within } from "../../test/test-utils";
 import type { WebhookSubscription } from "../../types";
 import { WebhookSettingsPanel } from "./WebhookSettingsPanel";
 
@@ -24,7 +25,8 @@ const webhook: WebhookSubscription = {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  resetGrab();
+  vi.clearAllMocks();
 });
 
 describe("WebhookSettingsPanel", () => {
@@ -33,7 +35,7 @@ describe("WebhookSettingsPanel", () => {
     renderWithQueryClient(<WebhookSettingsPanel />);
 
     expect(await screen.findByText(webhook.url)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "有効" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "送る" })).toBeChecked();
   });
 
   it("新規追加フォームでcreateWebhookSubscriptionが呼ばれる", async () => {
@@ -42,8 +44,9 @@ describe("WebhookSettingsPanel", () => {
     vi.mocked(api.createWebhookSubscription).mockResolvedValue(webhook);
     renderWithQueryClient(<WebhookSettingsPanel />);
 
+    await user.click(await screen.findByRole("button", { name: "新しい送り先" }));
     await user.type(
-      await screen.findByPlaceholderText("https://hooks.zapier.com/..."),
+      screen.getByPlaceholderText("https://hooks.zapier.com/..."),
       webhook.url,
     );
     await user.click(screen.getByRole("button", { name: "追加" }));
@@ -56,7 +59,7 @@ describe("WebhookSettingsPanel", () => {
     );
   });
 
-  it("有効/無効の切り替えでupdateWebhookSubscriptionが呼ばれる", async () => {
+  it("「止める・送る」の切り替えでupdateWebhookSubscriptionが呼ばれる", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchWebhookSubscriptions).mockResolvedValue([webhook]);
     vi.mocked(api.updateWebhookSubscription).mockResolvedValue({
@@ -65,7 +68,7 @@ describe("WebhookSettingsPanel", () => {
     });
     renderWithQueryClient(<WebhookSettingsPanel />);
 
-    await user.click(await screen.findByRole("button", { name: "有効" }));
+    await user.click(await screen.findByRole("radio", { name: "止める" }));
 
     await waitFor(() =>
       expect(api.updateWebhookSubscription).toHaveBeenCalledWith(webhook.id, {
@@ -113,5 +116,44 @@ describe("WebhookSettingsPanel の削除の確認と失敗", () => {
     await user.click(buttons[buttons.length - 1]);
 
     expect(await screen.findByText(/Webhookの削除に失敗しました/)).toBeInTheDocument();
+  });
+});
+
+describe("WebhookSettingsPanel のつかむ操作", () => {
+  const box = () => within(screen.getByRole("list", { name: "送り先の一覧" })).getByRole("listitem");
+
+  it("「きっかけ」を送り先の箱へ運ぶと、同じ URL に足す", async () => {
+    vi.mocked(api.fetchWebhookSubscriptions).mockResolvedValue([webhook]);
+    vi.mocked(api.createWebhookSubscription).mockResolvedValue(webhook);
+    renderWithQueryClient(<WebhookSettingsPanel />);
+    await screen.findByText(webhook.url);
+
+    drag(screen.getByRole("button", { name: "アラームが発生するたび" }), { to: [10, 10], over: box() });
+
+    await waitFor(() =>
+      expect(api.createWebhookSubscription).toHaveBeenCalledWith({ eventType: "alarm.triggered", url: webhook.url }),
+    );
+  });
+
+  it("同じきっかけは、二重に足せない", async () => {
+    vi.mocked(api.fetchWebhookSubscriptions).mockResolvedValue([webhook]);
+    renderWithQueryClient(<WebhookSettingsPanel />);
+    await screen.findByText(webhook.url);
+
+    drag(screen.getByRole("button", { name: "センサー値を受信するたび" }), { to: [10, 10], over: box() });
+
+    expect(api.createWebhookSubscription).not.toHaveBeenCalled();
+  });
+
+  it("帯を Delete しても、確認してから削除する", async () => {
+    vi.mocked(api.fetchWebhookSubscriptions).mockResolvedValue([webhook]);
+    renderWithQueryClient(<WebhookSettingsPanel />);
+    const title = await screen.findByText(webhook.url);
+
+    title.closest<HTMLElement>("[data-grab-source]")?.focus();
+    await userEvent.keyboard("{Delete}");
+
+    expect(screen.getByRole("dialog")).toHaveTextContent(webhook.url);
+    expect(api.deleteWebhookSubscription).not.toHaveBeenCalled();
   });
 });

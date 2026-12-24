@@ -15,7 +15,7 @@
 import type { Sensor, Widget } from "../types";
 import { graphSensorIds } from "./graph-config";
 import { isGraphWidget } from "./graph-link";
-import { narrowHeightPx, narrowStyleHeight, widgetsInReadingOrder } from "./narrow-layout";
+import { narrowHeightPx, narrowStyleHeight, widgetsInPhoneOrder } from "./narrow-layout";
 
 /** グラフのカードの大きさ。half = 画面の半分（既定）、full = 帯を除く画面いっぱい */
 export type GraphSize = "half" | "full";
@@ -31,9 +31,9 @@ export function isSmallListWidget(widget: Pick<Widget, "type">): boolean {
   return SMALL_TYPES.has(widget.type);
 }
 
-/** 一覧に出す部品を、並べる順にして返す（すべての種類を出す） */
-export function listWidgets(widgets: readonly Widget[]): Widget[] {
-  return widgetsInReadingOrder(widgets);
+/** 一覧に出す部品を、並べる順にして返す（すべての種類を出す）。順は、スマホの画面と同じ（並べ替えていなければ読み順） */
+export function listWidgets(widgets: readonly Widget[], layoutConfig?: Record<string, unknown>): Widget[] {
+  return widgetsInPhoneOrder(widgets, layoutConfig);
 }
 
 /**

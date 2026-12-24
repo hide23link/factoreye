@@ -2,6 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 // 既定は docker-compose の backend。別のポートで動かすとき（手元の確認）は環境変数 BACKEND_URL で変える
 export const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
@@ -50,4 +51,41 @@ export function exportFormatVersion(): number {
   const version = readFileSync(path, "utf8").match(/^VERSION\s*=\s*(\d+)/m)?.[1];
   if (version === undefined) throw new Error("migrate_saas_to_oss.py に VERSION が見つかりません");
   return Number(version);
+}
+
+/** 取り込みの「内容を確認」に使う、センサー 1 件の書き出しファイル（gzip の JSON Lines） */
+export function sampleExportFile() {
+  const workspaceId = "00000000-0000-4000-8000-000000000001";
+  const now = new Date().toISOString();
+  const lines = [
+    {
+      format: "factoreye-workspace-export",
+      // 書き出し形式の版（backend の VERSION。取り込み側は、版が違うファイルを拒否する）
+      version: exportFormatVersion(),
+      workspace_id: workspaceId,
+      exported_at: now,
+      // 取り込み先と同じスキーマ版でないと取り込めない（backend の移行を足すたびに変わるので、ファイルから読む）
+      alembic_version: currentAlembicHead(),
+    },
+    {
+      t: "sensors",
+      r: {
+        id: "00000000-0000-4000-8000-000000000002",
+        workspace_id: workspaceId,
+        name: "移行テスト用センサー",
+        ingest_key: `e2e-migrate-${Date.now()}`,
+        unit: "℃",
+        threshold_min_warning: null,
+        threshold_min_critical: null,
+        threshold_max_warning: null,
+        threshold_max_critical: null,
+        threshold_dead_band: 0,
+        enabled: true,
+        created_at: now,
+        updated_at: now,
+      },
+    },
+  ];
+  const buffer = gzipSync(lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+  return { name: "workspace.jsonl.gz", mimeType: "application/gzip", buffer };
 }

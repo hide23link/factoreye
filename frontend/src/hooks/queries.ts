@@ -31,6 +31,7 @@ import {
   fetchSensors,
   fetchWebhookSubscriptions,
 } from "../lib/api";
+import { sortDashboards } from "../lib/dashboard-order";
 
 // 画面を更新する間隔（ミリ秒）。ポーリング（一定間隔で取り直す）の周期
 export const POLL_INTERVAL_MS = 5000;
@@ -52,7 +53,7 @@ export const useDevices = () =>
 
 /** ダッシュボードの一覧。enabled を false にすると取りに行かない（必要な段階だけ取りたいとき。既定は取る）。 */
 export const useDashboards = (enabled = true) =>
-  useQuery({ queryKey: ["dashboards"], queryFn: fetchDashboards, enabled });
+  useQuery({ queryKey: ["dashboards"], queryFn: fetchDashboards, select: sortDashboards, enabled });
 
 /** 1つのダッシュボードの詳細（5 秒ごとに取り直す）。id が無いときは取りに行かない。 */
 export const useDashboard = (id: string | null) =>

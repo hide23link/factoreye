@@ -1,8 +1,9 @@
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen, waitFor } from "../test/test-utils";
+import { act, renderWithQueryClient, screen, waitFor } from "../test/test-utils";
 import { useAuthStore } from "../store/useAuthStore";
+import { useNewSensorStore } from "../store/useNewSensorStore";
 import { useUiStore } from "../store/useUiStore";
 import type { Sensor } from "../types";
 import { NewSensorNotice } from "./NewSensorNotice";
@@ -181,5 +182,21 @@ describe("NewSensorNotice", () => {
     release();
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY) ?? "[]")).toEqual(["a", "b"]));
     expect(api.addWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it("下の棚が出ている間は、カードを出さず、棚に知らせる。棚で「見た」にすると記録する", async () => {
+    window.localStorage.setItem(KEY, JSON.stringify(["a"]));
+    useNewSensorStore.setState({ trayShown: true });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("a", "A"), sensor("b", "B")]);
+    renderWithQueryClient(<NewSensorNotice />);
+
+    await waitFor(() => expect(useNewSensorStore.getState().sensors.map((s) => s.id)).toEqual(["b"]));
+    expect(screen.queryByRole("status")).toBeNull();
+
+    act(() => useNewSensorStore.getState().markSeen(["b"]));
+
+    expect(useNewSensorStore.getState().sensors).toEqual([]);
+    expect(JSON.parse(window.localStorage.getItem(KEY) ?? "[]")).toEqual(["a", "b"]);
+    useNewSensorStore.setState({ trayShown: false });
   });
 });

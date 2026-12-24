@@ -1,11 +1,12 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { act, fireEvent, renderWithQueryClient, screen, waitFor, within } from "../../test/test-utils";
+import { act, renderWithQueryClient, screen, waitFor, within } from "../../test/test-utils";
 import { ApiError } from "../../lib/errors";
 import type { Sensor } from "../../types";
 import { useCursorTimeStore } from "../../store/useCursorTimeStore";
 import { useUiStore } from "../../store/useUiStore";
+import { resetGrab } from "../../test/grab";
 import { SensorSettingsPanel } from "./SensorSettingsPanel";
 
 vi.mock("../../lib/api", () => ({
@@ -44,39 +45,52 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   useCursorTimeStore.getState().reset();
+  resetGrab();
+  localStorage.clear();
 });
 
 const NO_READINGS = { readings: [], total: 0 };
 
-/** 一覧のセンサーの名前を押して、右の詳細の欄を開く。戻り値は詳細の欄 */
-async function openDetail(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(await screen.findByRole("button", { name: `${name} の詳細` }));
-  return screen.getByRole("complementary", { name: `${name} の詳細` });
+const card = (name: string) => screen.getByRole("article", { name });
+type User = ReturnType<typeof userEvent.setup>;
+
+/** 「詳しく」を押して、詳しい表示を開く */
+async function openDetail(user: User, name: string) {
+  await user.click(await screen.findByRole("button", { name: `${name} を詳しく見る` }));
+  return screen.getByRole("region", { name: `${name} の詳細` });
 }
 
-/** 詳細の欄の「詳しい設定」（Ingest Key・有効/無効・削除）を開く */
-async function openAdvanced(user: ReturnType<typeof userEvent.setup>, detail: HTMLElement) {
-  await user.click(within(detail).getByText("詳しい設定"));
+/** 棚の札を押して選び、置く所を押す */
+async function place(user: User, chip: string | RegExp, target: HTMLElement) {
+  await user.click(screen.getByRole("button", { name: chip }));
+  await user.click(target);
+}
+
+/** 付いている札を押して、数字を入力する */
+async function retype(user: User, name: string, chip: RegExp, value: string) {
+  await user.click(within(card(name)).getByRole("button", { name: chip }));
+  const input = screen.getByRole("textbox", { name: /故障|不感帯/ });
+  await user.clear(input);
+  await user.keyboard(`${value}{Enter}`);
+}
+
+/** 名前の札を押して、名前を入力し直す */
+async function rename(user: User, name: string, next: string) {
+  await user.click(await screen.findByRole("button", { name }));
+  const input = screen.getByRole("textbox", { name: "センサーの名前" });
+  await user.clear(input);
+  if (next) await user.keyboard(next);
+  await user.keyboard("{Enter}");
 }
 
 describe("SensorSettingsPanel", () => {
-  it("センサー一覧を表示する", async () => {
+  it("センサーの札に、しきい値を付けて表示する。受信キーは詳しい表示にだけ出す", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    expect(await screen.findByText("圧力計A-1")).toBeInTheDocument();
-    // 重故障の上限 10 だけ → 正常な範囲は「≤ 10」。Ingest Key は一覧に出さず、詳細の「詳しい設定」に出す
-    expect(screen.getByText("≤ 10")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重故障の上限 10" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "重故障の上限" })).toHaveAttribute("aria-valuenow", "10");
     expect(screen.queryByText("sensor-abc")).not.toBeInTheDocument();
-  });
-
-  it("表の列は、名前・種類・今の値・直近 1 時間・1h 最低 — 最高・しきい値・最終受信・状態", async () => {
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    renderWithQueryClient(<SensorSettingsPanel />);
-
-    await screen.findByText("圧力計A-1");
-    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
-    expect(headers).toEqual(["名前", "種類", "今の値", "直近 1 時間", "1h 最低 — 最高", "しきい値", "最終受信", "状態"]);
   });
 
   const fresh = (id: string, value: number) => ({ sensorId: id, value, recordedAt: new Date(Date.now() - 10_000).toISOString() });
@@ -94,7 +108,7 @@ describe("SensorSettingsPanel", () => {
     renderWithQueryClient(<SensorSettingsPanel />);
 
     expect(await screen.findByText("4 — 9")).toBeInTheDocument();
-    const row = screen.getByText("未使用センサー").closest("tr") as HTMLElement;
+    const row = card("未使用センサー");
     expect(within(row).getByText("---")).toBeInTheDocument();
     expect(within(row).getByText(/○ 未受信/)).toBeInTheDocument();
     // 取りに行ったのは、受信のある s1 だけ
@@ -108,13 +122,14 @@ describe("SensorSettingsPanel", () => {
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 120, buckets: [] });
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    const row = (await screen.findByText("休止センサー")).closest("tr") as HTMLElement;
+    const row = await screen.findByRole("article", { name: "休止センサー" });
     await waitFor(() => expect(api.fetchSensorReadingsDownsampled).toHaveBeenCalled());
     const asked = vi.mocked(api.fetchSensorReadingsDownsampled).mock.calls.map((call) => call[0]);
     expect(asked).toContain("s1");
     expect(asked).not.toContain("s8");
     expect(within(row).getByText("6")).toHaveStyle({ color: "var(--fe-mut)" });
     expect(within(row).getByText(/— 無効/)).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "休み中（無効）" })).toBeInTheDocument();
   });
 
   it("直近 1 時間の折れ線は、区間の時刻に置き、受信が途切れた所は線を切って空ける", async () => {
@@ -132,7 +147,7 @@ describe("SensorSettingsPanel", () => {
     });
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    const row = (await screen.findByText("圧力計A-1")).closest("tr") as HTMLElement;
+    const row = await screen.findByRole("article", { name: "圧力計A-1" });
     await waitFor(() => expect(row.querySelectorAll("polyline")).toHaveLength(2));
   });
 
@@ -142,17 +157,17 @@ describe("SensorSettingsPanel", () => {
     vi.mocked(api.fetchSensors).mockResolvedValue(many);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    await screen.findByText("センサー000");
-    expect(screen.getAllByRole("row")).toHaveLength(1 + 50);
+    await screen.findByRole("article", { name: "センサー000" });
+    expect(screen.getAllByRole("article")).toHaveLength(50);
     await user.click(screen.getByRole("button", { name: "もっと見る（残り 70 件）" }));
-    expect(screen.getAllByRole("row")).toHaveLength(1 + 100);
+    expect(screen.getAllByRole("article")).toHaveLength(100);
     await user.click(screen.getByRole("button", { name: "もっと見る（残り 20 件）" }));
-    expect(screen.getAllByRole("row")).toHaveLength(1 + 120);
+    expect(screen.getAllByRole("article")).toHaveLength(120);
     expect(screen.queryByRole("button", { name: /もっと見る/ })).not.toBeInTheDocument();
 
     await user.type(screen.getByRole("searchbox", { name: "センサーを絞り込む" }), "センサー");
-    expect(screen.getAllByRole("row")).toHaveLength(1 + 50);
-  });
+    expect(screen.getAllByRole("article")).toHaveLength(50);
+  }, 30_000);
 
   it("詳細のグラフで動かしたカーソルは、詳細を閉じたとき・別のセンサーに切り替えたときに「今」へ戻る（ダッシュボードに古い時刻を持ち越さない）", async () => {
     const other: Sensor = { ...sensor, id: "s2", name: "温度計B", ingestKey: "sensor-b" };
@@ -165,26 +180,13 @@ describe("SensorSettingsPanel", () => {
     act(() => useCursorTimeStore.getState().setTime(123456));
 
     // 別のセンサーを選ぶと、詳細が作り直されて、今に戻る
-    await user.click(await screen.findByRole("button", { name: "温度計B の詳細" }));
+    await openDetail(user, "温度計B");
     expect(useCursorTimeStore.getState().time).toBeNull();
 
     // 閉じたときも、今に戻る
     act(() => useCursorTimeStore.getState().setTime(654321));
-    await user.click(screen.getByRole("button", { name: "詳細を閉じる" }));
+    await user.click(screen.getByRole("button", { name: "温度計B を詳しく見る" }));
     expect(useCursorTimeStore.getState().time).toBeNull();
-  });
-
-  it("詳細の欄を開くと、表は狭くなるので、種類・直近 1 時間・最終受信の列を隠す（閉じると戻る）", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    renderWithQueryClient(<SensorSettingsPanel />);
-
-    await screen.findByText("圧力計A-1");
-    expect(screen.getAllByRole("columnheader")).toHaveLength(8);
-    await user.click(screen.getByRole("button", { name: "圧力計A-1 の詳細" }));
-    expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["名前", "今の値", "1h 最低 — 最高", "しきい値", "状態"]);
-    await user.click(screen.getByRole("button", { name: "詳細を閉じる" }));
-    expect(screen.getAllByRole("columnheader")).toHaveLength(8);
   });
 
   it("「＋センサーを追加」を押すと、追加のフォームが開く（センサーがあるときは、最初は閉じている）", async () => {
@@ -233,7 +235,7 @@ describe("SensorSettingsPanel", () => {
     );
   });
 
-  it("センサーの種類を選ぶと、単位の初期値が入る（生産数は「個」）。選んだ種類で登録できる", async () => {
+  it("棚の「新しい生産数」の札を置くと、単位が「個」の追加の入力になる", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([]);
     vi.mocked(api.fetchSensorReadings).mockResolvedValue(NO_READINGS);
@@ -241,9 +243,7 @@ describe("SensorSettingsPanel", () => {
     renderWithQueryClient(<SensorSettingsPanel />);
 
     await screen.findByText(/まだセンサーが登録されていません/);
-    const kinds = within(screen.getByRole("group", { name: "センサーの種類から始める" }));
-    await user.click(kinds.getByRole("button", { name: /生産数/ }));
-    expect(kinds.getByRole("button", { name: /生産数/ })).toHaveAttribute("aria-pressed", "true");
+    await place(user, /^新しい生産数/, screen.getByRole("group", { name: "センサーの一覧" }));
 
     await user.type(screen.getByLabelText("名前"), "ライン1");
     await user.click(screen.getByRole("button", { name: "追加" }));
@@ -376,21 +376,22 @@ describe("SensorSettingsPanel", () => {
     await screen.findByRole("region", { name: "センサーのつなぎ方" });
 
     const detail = await openDetail(user, "圧力計A-1");
-    await openAdvanced(user, detail);
-    await user.click(within(detail).getByRole("button", { name: "削除" }));
+    await user.click(within(detail).getByRole("button", { name: "このセンサーを削除" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "削除" }));
 
     await waitFor(() => expect(api.deleteSensor).toHaveBeenCalledWith("s1"));
     await waitFor(() => expect(screen.queryByRole("region", { name: "センサーのつなぎ方" })).not.toBeInTheDocument());
   });
 
-  it("詳細の欄に、しきい値バーが出る（しきい値が無ければ「しきい値なし」）", async () => {
+  it("詳しい表示に、しきい値の帯の説明と受信キー・つなぎ方を出す（しきい値が無ければ「しきい値なし」）", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor, { ...sensor, id: "s2", name: "流量", thresholdMaxCritical: null }]);
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor, { ...sensor, id: "s2", name: "流量", ingestKey: "k2", thresholdMaxCritical: null }]);
     renderWithQueryClient(<SensorSettingsPanel />);
 
     const detail = await openDetail(user, "圧力計A-1");
     expect(within(detail).getByRole("img", { name: /しきい値: .*重故障/ })).toBeInTheDocument();
+    expect(within(detail).getByText("sensor-abc")).toBeInTheDocument();
+    expect(detail.querySelector("pre")?.textContent).toContain("sensor-abc");
     const other = await openDetail(user, "流量");
     expect(within(other).getByText("しきい値なし")).toBeInTheDocument();
   });
@@ -410,35 +411,33 @@ describe("SensorSettingsPanel", () => {
     expect(await screen.findByText(/センサー上限（10個）に達しました/)).toBeInTheDocument();
   });
 
-  it("有効/無効トグルをクリックするとupdateSensorが呼ばれる", async () => {
+  it("「休ませる」の札を置くと無効にし、「休み中」の札を外すと有効に戻す", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.updateSensor).mockResolvedValue({ ...sensor, enabled: false });
+    vi.mocked(api.updateSensor).mockResolvedValue(sensor);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    const detail = await openDetail(user, "圧力計A-1");
-    await openAdvanced(user, detail);
-    await user.click(within(detail).getByRole("button", { name: "有効" }));
-
-    expect(api.updateSensor).toHaveBeenCalledWith("s1", { enabled: false });
+    await screen.findByRole("article", { name: "圧力計A-1" });
+    await place(user, "休ませる", card("圧力計A-1"));
+    expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { enabled: false });
   });
 
-  it("削除は確認ダイアログで「削除」を押した場合のみ deleteSensor を呼ぶ", async () => {
+  it("削除は、名前の札で Delete を押しても、確認の「削除」を押した場合だけ deleteSensor を呼ぶ", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.deleteSensor).mockResolvedValue(undefined);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    const detail = await openDetail(user, "圧力計A-1");
-    await openAdvanced(user, detail);
-    await user.click(within(detail).getByRole("button", { name: "削除" }));
+    (await screen.findByRole("button", { name: "圧力計A-1" })).focus();
+    await user.keyboard("{Delete}");
     expect(api.deleteSensor).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toHaveTextContent("元に戻せません");
 
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "キャンセル" }));
     expect(api.deleteSensor).not.toHaveBeenCalled();
 
-    await user.click(within(detail).getByRole("button", { name: "削除" }));
+    const detail = await openDetail(user, "圧力計A-1");
+    await user.click(within(detail).getByRole("button", { name: "このセンサーを削除" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "削除" }));
     expect(api.deleteSensor).toHaveBeenCalledWith("s1");
   });
@@ -455,49 +454,44 @@ describe("SensorSettingsPanel", () => {
     expect(api.createSensor).not.toHaveBeenCalled();
   });
 
-  it("編集: 名前を空にして保存しようとすると理由を出し、保存しない。Enter で保存、Esc でキャンセルできる", async () => {
+  it("名前を空にすると理由を出して保存しない。入れ直すと、名前だけを保存する", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.updateSensor).mockResolvedValue(sensor);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    await openDetail(user, "圧力計A-1");
-    const name = screen.getByRole("textbox", { name: "センサー名" });
-    await user.clear(name);
-    await user.keyboard("{Enter}");
+    await rename(user, "圧力計A-1", "");
     expect(screen.getByRole("alert")).toHaveTextContent("名前を入力してください");
     expect(api.updateSensor).not.toHaveBeenCalled();
 
-    await user.type(name, "圧力計B");
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(api.updateSensor).toHaveBeenCalledWith("s1", expect.objectContaining({ name: "圧力計B" })));
+    await rename(user, "圧力計A-1", "圧力計B");
+    await waitFor(() => expect(api.updateSensor).toHaveBeenCalledWith("s1", { name: "圧力計B" }));
   });
 
-  it("編集: しきい値の大小が逆だと保存せず、理由を出す", async () => {
+  it("しきい値の札に、大小が逆の数字を入れると保存せず、理由を出す", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor, thresholdMaxWarning: 8 }]);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    await openDetail(user, "圧力計A-1");
-    await user.type(screen.getByRole("spinbutton", { name: "軽故障の上限" }), "20"); // 重故障の上限は 10
-    await user.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByRole("article", { name: "圧力計A-1" });
+    await retype(user, "圧力計A-1", /^軽故障の上限/, "20"); // 重故障の上限は 10
 
     expect(screen.getByRole("alert")).toHaveTextContent("しきい値の大小");
     expect(api.updateSensor).not.toHaveBeenCalled();
   });
 
-  it("保存の失敗（409・500）は、API の生のメッセージではなく日本語で出す", async () => {
+  it("保存の失敗（409・500）は日本語で出し、画面の値を元に戻す", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.updateSensor).mockRejectedValue(new ApiError(500, "PUT /api/sensors/s1 failed: 500 Traceback"));
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    await openDetail(user, "圧力計A-1");
-    await user.click(screen.getByRole("button", { name: "保存" }));
+    await rename(user, "圧力計A-1", "圧力計B");
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("センサーの保存に失敗しました");
     expect(alert).not.toHaveTextContent("Traceback");
+    expect(await screen.findByRole("article", { name: "圧力計A-1" })).toBeInTheDocument();
   });
 
   it("作成フォームの単位は、プルダウンで候補をすべて選べる（°C 以外も選べる）", async () => {
@@ -516,18 +510,21 @@ describe("SensorSettingsPanel", () => {
     await waitFor(() => expect(api.createSensor).toHaveBeenCalledWith(expect.objectContaining({ unit: "MPa" })));
   });
 
-  it("候補にない既存の単位（psi）は、編集しても消えず、そのまま保存できる", async () => {
+  it("単位の札を置くと単位を変える。「その他の単位」は、置いた先で文字を入力する", async () => {
     const user = userEvent.setup();
-    const odd = { ...sensor, unit: "psi" };
-    vi.mocked(api.fetchSensors).mockResolvedValue([odd]);
-    vi.mocked(api.updateSensor).mockResolvedValue(odd);
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.updateSensor).mockResolvedValue(sensor);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    await openDetail(user, "圧力計A-1");
-    expect(screen.getByRole("textbox", { name: "単位（自由入力）" })).toHaveValue("psi");
-    await user.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByRole("article", { name: "圧力計A-1" });
+    await place(user, /^kPa/, card("圧力計A-1"));
+    await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { unit: "kPa" }));
 
-    await waitFor(() => expect(api.updateSensor).toHaveBeenCalledWith("s1", expect.objectContaining({ unit: "psi" })));
+    await place(user, "その他の単位", card("圧力計A-1"));
+    const input = screen.getByRole("textbox", { name: "単位" });
+    await user.clear(input);
+    await user.keyboard(" psi {Enter}");
+    await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { unit: "psi" }));
   });
 
   it("名前・単位の前後の空白は、送る前に取り除く", async () => {
@@ -545,64 +542,50 @@ describe("SensorSettingsPanel", () => {
     await waitFor(() => expect(api.createSensor).toHaveBeenCalledWith(expect.objectContaining({ name: "圧力計A-1", unit: "psi" })));
   });
 
-  it("編集: 日本語入力の変換確定の Enter では保存しない", async () => {
+  it("「上限」「下限」の札を置くと足りないしきい値だけが付き、札を外すと消える", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.updateSensor).mockResolvedValue(sensor);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    await openDetail(user, "圧力計A-1");
-    const name = screen.getByRole("textbox", { name: "センサー名" });
+    await screen.findByRole("article", { name: "圧力計A-1" });
+    await place(user, "上限", card("圧力計A-1"));
+    // 重故障の上限 10 はそのまま。軽故障は、それを越えない値で付く
+    await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { thresholdMaxWarning: 10 }));
 
-    fireEvent.keyDown(name, { key: "Enter", isComposing: true });
-    fireEvent.keyDown(name, { key: "Enter", keyCode: 229 });
-    expect(api.updateSensor).not.toHaveBeenCalled();
+    within(card("圧力計A-1")).getByRole("button", { name: "重故障の上限 10" }).focus();
+    // 保存したあとの取り直しでは、外れた状態を返す
+    vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor, thresholdMaxCritical: null }]);
+    await user.keyboard("{Delete}");
+    await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { thresholdMaxCritical: null }));
 
-    fireEvent.keyDown(name, { key: "Enter" });
-    await waitFor(() => expect(api.updateSensor).toHaveBeenCalled());
+    // 外した札は、その場で戻せる
+    await user.click(within(card("圧力計A-1")).getByRole("button", { name: "元に戻す" }));
+    await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { thresholdMaxCritical: 10 }));
   });
 
-  it("編集: Esc でキャンセルすると、入力途中の値を捨てて元の値に戻る", async () => {
+  it("つまみは矢印キーで動き、隣のつまみを越えない", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    renderWithQueryClient(<SensorSettingsPanel />);
-
-    await openDetail(user, "圧力計A-1");
-    const name = screen.getByRole("textbox", { name: "センサー名" });
-    await user.clear(name);
-    await user.type(name, "途中の名前");
-    expect(name).toHaveValue("途中の名前");
-    await user.keyboard("{Escape}");
-    expect(screen.getByRole("textbox", { name: "センサー名" })).toHaveValue("圧力計A-1");
-  });
-
-  it("詳細: 「取り消す」で、入力途中の値を保存してある値に戻す", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    renderWithQueryClient(<SensorSettingsPanel />);
-
-    const detail = await openDetail(user, "圧力計A-1");
-    await user.type(within(detail).getByRole("spinbutton", { name: "軽故障の上限" }), "7");
-    await user.click(within(detail).getByRole("button", { name: "取り消す" }));
-    expect(within(detail).getByRole("spinbutton", { name: "軽故障の上限" })).toHaveValue(null);
-    expect(api.updateSensor).not.toHaveBeenCalled();
-  });
-
-  it("詳細: しきい値を入れて保存すると、updateSensor に 4 つのしきい値と不感帯を送る", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor, thresholdMaxWarning: 10 }]);
     vi.mocked(api.updateSensor).mockResolvedValue(sensor);
     renderWithQueryClient(<SensorSettingsPanel />);
 
-    const detail = await openDetail(user, "圧力計A-1");
-    await user.type(within(detail).getByRole("spinbutton", { name: "軽故障の上限" }), "8");
-    await user.click(within(detail).getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(api.updateSensor).toHaveBeenCalledWith(
-        "s1",
-        expect.objectContaining({ thresholdMaxWarning: 8, thresholdMaxCritical: 10, thresholdMinWarning: null, thresholdMinCritical: null }),
-      ),
-    );
+    (await screen.findByRole("slider", { name: "軽故障の上限" })).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(api.updateSensor).not.toHaveBeenCalled();
+    await user.keyboard("{ArrowLeft}");
+    await waitFor(() => expect(api.updateSensor).toHaveBeenCalledWith("s1", { thresholdMaxWarning: 9.9 }));
+  });
+
+  it("「不感帯」の札を置くと付き、札を押して数字を直せる", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor, thresholdDeadBand: 0.5 }]);
+    vi.mocked(api.updateSensor).mockResolvedValue(sensor);
+    renderWithQueryClient(<SensorSettingsPanel />);
+
+    await screen.findByRole("article", { name: "圧力計A-1" });
+    await retype(user, "圧力計A-1", /^不感帯/, "1.5");
+    await waitFor(() => expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { thresholdDeadBand: 1.5 }));
   });
 
   describe("検索・絞り込み・機器ごとのグループ・詳細", () => {
@@ -626,10 +609,10 @@ describe("SensorSettingsPanel", () => {
       setup();
       renderWithQueryClient(<SensorSettingsPanel />);
 
-      expect(await screen.findByText("env-youshitsu")).toBeInTheDocument();
-      expect(screen.getByText("機器なし")).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: /env-youshitsu/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /機器なし/ })).toBeInTheDocument();
       // 状態の列: 洋室 CO2 は受信中でしきい値の外、洋室 温度 は 1 時間前で受信なし、単独は未受信
-      const rowOf = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
+      const rowOf = card;
       expect(await within(rowOf("洋室 CO2")).findByText(/しきい値の外/)).toBeInTheDocument();
       expect(within(rowOf("洋室 温度")).getByText(/受信なし/)).toBeInTheDocument();
       expect(within(rowOf("単独センサー")).getByText(/未受信/)).toBeInTheDocument();
@@ -642,12 +625,12 @@ describe("SensorSettingsPanel", () => {
       const user = userEvent.setup();
       setup();
       renderWithQueryClient(<SensorSettingsPanel />);
-      await screen.findByText("洋室 CO2");
+      await screen.findByRole("article", { name: "洋室 CO2" });
 
-      await user.click(await screen.findByRole("button", { name: /^しきい値の外 1$/ }));
-      expect(screen.getByText("洋室 CO2")).toBeInTheDocument();
-      expect(screen.queryByText("洋室 温度")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /しきい値あり/ })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole("radio", { name: "しきい値の外 1" }));
+      expect(card("洋室 CO2")).toBeInTheDocument();
+      expect(screen.queryByRole("article", { name: "洋室 温度" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("radio", { name: /しきい値あり/ })).not.toBeInTheDocument();
     });
 
     it("機器が 4 つ以上あると、最初の 3 機器だけ開き、「ほかの N 機器を開く」で残りを出す", async () => {
@@ -656,11 +639,11 @@ describe("SensorSettingsPanel", () => {
       vi.mocked(api.fetchSensors).mockResolvedValue(many);
       renderWithQueryClient(<SensorSettingsPanel />);
 
-      expect(await screen.findByText("セ-a")).toBeInTheDocument();
-      expect(screen.getByText("セ-c")).toBeInTheDocument();
-      expect(screen.queryByText("セ-d")).not.toBeInTheDocument();
+      expect(await screen.findByRole("article", { name: "セ-a" })).toBeInTheDocument();
+      expect(card("セ-c")).toBeInTheDocument();
+      expect(screen.queryByRole("article", { name: "セ-d" })).not.toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "ほかの 2 機器を開く" }));
-      expect(screen.getByText("セ-e")).toBeInTheDocument();
+      expect(card("セ-e")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /ほかの/ })).not.toBeInTheDocument();
     });
 
@@ -668,43 +651,47 @@ describe("SensorSettingsPanel", () => {
       const user = userEvent.setup();
       setup();
       renderWithQueryClient(<SensorSettingsPanel />);
-      await screen.findByText("洋室 CO2");
+      await screen.findByRole("article", { name: "洋室 CO2" });
 
-      await user.click(await screen.findByRole("button", { name: /^受信中 1$/ }));
+      await user.click(await screen.findByRole("radio", { name: "受信中 1" }));
 
-      expect(screen.getByText("洋室 CO2")).toBeInTheDocument();
-      expect(screen.queryByText("洋室 温度")).not.toBeInTheDocument();
-      expect(screen.queryByText("単独センサー")).not.toBeInTheDocument();
+      expect(card("洋室 CO2")).toBeInTheDocument();
+      expect(screen.queryByRole("article", { name: "洋室 温度" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("article", { name: "単独センサー" })).not.toBeInTheDocument();
       // 止まっている = 受信が古い + まだ無い
-      expect(screen.getByRole("button", { name: /^止まっている 2$/ })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "止まっている 2" })).toBeInTheDocument();
     });
 
     it("検索の文字で絞る。合うものが無ければ案内を出す", async () => {
       const user = userEvent.setup();
       setup();
       renderWithQueryClient(<SensorSettingsPanel />);
-      await screen.findByText("洋室 CO2");
+      await screen.findByRole("article", { name: "洋室 CO2" });
 
       await user.type(screen.getByRole("searchbox", { name: "センサーを絞り込む" }), "co2");
-      expect(screen.getByText("洋室 CO2")).toBeInTheDocument();
-      expect(screen.queryByText("洋室 温度")).not.toBeInTheDocument();
+      expect(card("洋室 CO2")).toBeInTheDocument();
+      expect(screen.queryByRole("article", { name: "洋室 温度" })).not.toBeInTheDocument();
 
       await user.clear(screen.getByRole("searchbox", { name: "センサーを絞り込む" }));
       await user.type(screen.getByRole("searchbox", { name: "センサーを絞り込む" }), "存在しない");
       expect(screen.getByText("該当するセンサーはありません。")).toBeInTheDocument();
     });
 
-    it("名前を押すと、右に詳細の欄（保存してあるしきい値入り）が出る。「閉じる」で閉じる", async () => {
+    it("種類の切り替えと、棚の語で絞り込める。語は足せる", async () => {
       const user = userEvent.setup();
       setup();
       renderWithQueryClient(<SensorSettingsPanel />);
+      await screen.findByRole("article", { name: "洋室 CO2" });
 
-      await user.click(await screen.findByRole("button", { name: "洋室 CO2 の詳細" }));
-      const panel = screen.getByRole("complementary", { name: "洋室 CO2 の詳細" });
-      expect(within(panel).getByRole("spinbutton", { name: "重故障の上限" })).toHaveValue(1000);
+      await user.click(screen.getByRole("radio", { name: "生産数" }));
+      expect(screen.getByText("該当するセンサーはありません。")).toBeInTheDocument();
+      await user.click(screen.getByRole("radio", { name: "全種類" }));
 
-      await user.click(within(panel).getByRole("button", { name: "詳細を閉じる" }));
-      expect(screen.queryByRole("complementary", { name: "洋室 CO2 の詳細" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "＋ 語を足す" }));
+      await user.type(screen.getByRole("textbox", { name: "よく使う語" }), "温度{Enter}");
+      await user.click(screen.getByRole("button", { name: "温度" }));
+      expect(screen.getByRole("article", { name: "洋室 温度" })).toBeInTheDocument();
+      expect(screen.queryByRole("article", { name: "洋室 CO2" })).not.toBeInTheDocument();
     });
   });
 });

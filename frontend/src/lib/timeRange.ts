@@ -214,3 +214,18 @@ export function describeRange(range: TimeRange): string {
 export function spanHours(range: TimeRange, now: number): number {
   return spanOf(range, now) / HOUR;
 }
+
+/** ミリ秒を、datetime-local の入力欄の書式（YYYY-MM-DDTHH:mm、端末の時刻）にする */
+export function toLocalInput(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 入力した開始と終了（ミリ秒）を期間にする。使えなければ理由の文 */
+export function customRange(from: number, to: number, maxMs: number): { range: TimeRange } | { error: string } {
+  const range = absoluteRange(from, to);
+  if (!range) return { error: "終了は開始より後にしてください" };
+  if (to - from > maxMs) return { error: `表示できる期間は ${Math.round(maxMs / (24 * HOUR))} 日までです` };
+  return { range };
+}

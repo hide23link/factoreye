@@ -7,10 +7,11 @@
  *   復元できなければログイン画面を表示する
  *
  * 【誰が使うか】main.tsx が、通常の画面として描画する（/admin 以外のとき）。引数（props）はない。
+ * 【スマホ】幅 575px 以下では、この外枠を使わず、components/phone/PhoneApp.tsx の画面を出す。
  * 【画面の切り替え】ルーター（URL で画面を替える道具）は使わず、useUiStore の view を見て、
- * ダッシュボード・全体監視・設定・セットアップガイドのどれを出すかを選ぶ。
- * 【外枠の形】操作室の計器盤にならい、パソコンは左の縦のメニュー、上の帯に「警報・注意」の表示灯・接続状態・時計を置く。
- * スマホは下のメニュー。色は theme.css（画面の明るさは 設定 › 表示）。
+ * ダッシュボード・全体監視・セットアップガイド・設定のどれを出すかを選ぶ。
+ * 【外枠の形】操作室の計器盤にならい、パソコンは左の縦のメニュー（設定の項目もここに並べる）、上の帯に「警報・注意」の表示灯・接続状態・時計を置く。
+ * 640px 未満は下のメニュー。色は theme.css（画面の明るさは 設定 › 表示）。
  * リンク（?dashboard=…&graph=…&range=…m）で開いたときは、ヘッダー・メニューを出さず、そのグラフ 1 つの画面（GraphLinkView）を出す。
  */
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,8 +22,12 @@ import { LoginPage } from "./components/auth/LoginPage";
 import { DashboardHome, LinkNotFoundNotice } from "./components/DashboardHome";
 import { DashboardNavList } from "./components/DashboardNavList";
 import { DashboardTabs } from "./components/DashboardTabs";
+import { HealthBadge } from "./components/HealthBadge";
+import { ImpersonationBanner } from "./components/ImpersonationBanner";
 import { NewSensorNotice } from "./components/NewSensorNotice";
+import { SettingsMenu } from "./components/SettingsMenu";
 import { useAlarms, useDisplaySettings, useSensors } from "./hooks/queries";
+import { useNarrowScreen } from "./hooks/useNarrowScreen";
 import { useNow } from "./hooks/useNow";
 import { fetchDashboards, fetchMe, logout, refreshTokens } from "./lib/api";
 import { clearAuthLinkFromUrl, parseAuthLinkHash } from "./lib/auth-link";
@@ -30,7 +35,7 @@ import { clearGraphLinkFromUrl } from "./lib/graph-link";
 import { clearImpersonation, readImpersonation } from "./lib/impersonation";
 import { countDevicesAndSensors } from "./lib/overview";
 import { getStoredRefreshToken, useAuthStore } from "./store/useAuthStore";
-import { useHealthStore } from "./store/useHealthStore";
+import { openSettings } from "./store/useSettingsTabStore";
 import { followBrowserBack } from "./store/useTimeRangeStore";
 import { startThemeWatch, useThemeStore } from "./store/useThemeStore";
 import { useUiStore } from "./store/useUiStore";
@@ -47,6 +52,7 @@ const SettingsPage = lazyNamed(() => import("./components/SettingsPage"), "Setti
 const SetupWizard = lazyNamed(() => import("./components/SetupWizard"), "SetupWizard");
 const OverviewPage = lazyNamed(() => import("./components/OverviewPage"), "OverviewPage");
 const LegalPage = lazyNamed(() => import("./components/LegalPage"), "LegalPage");
+const PhoneApp = lazyNamed(() => import("./components/phone/PhoneApp"), "PhoneApp");
 const GraphLinkView = lazyNamed(() => import("./components/link/GraphLinkView"), "GraphLinkView");
 
 /** 遅延読み込み中の表示。他の「読み込み中」と同じ見た目にする。 */
@@ -64,8 +70,8 @@ const IS_MULTI_TENANT = import.meta.env.VITE_AUTH_MODE === "multi_tenant";
 const NAV_ITEMS: { value: AppView; label: string; short: string; icon: string[] }[] = [
   { value: "main", label: "ダッシュボード", short: "計器盤", icon: ["M3 17l5-6 4 4 4-7 5 9", "M3 21h18"] },
   { value: "overview", label: "全体監視", short: "全体", icon: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M3 14h7v7H3z", "M14 14h7v7h-7z"] },
-  { value: "settings", label: "設定", short: "設定", icon: ["M12 9a3 3 0 100 6 3 3 0 000-6z", "M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"] },
   { value: "wizard", label: "セットアップガイド", short: "ガイド", icon: ["M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z", "M20 17v4H6.5"] },
+  { value: "settings", label: "設定", short: "設定", icon: ["M12 9a3 3 0 100 6 3 3 0 000-6z", "M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"] },
 ];
 
 /** メニューの絵（線の絵）。飾りなので読み上げない */
@@ -76,29 +82,6 @@ function NavIcon({ paths, size = 20 }: { paths: string[]; size?: number }) {
         <path key={d} d={d} />
       ))}
     </svg>
-  );
-}
-
-/** バックエンドとの接続状態。つながっていれば「LIVE」、切れていれば赤で知らせる。30 秒ごとに確かめ直す。 */
-function HealthBadge() {
-  const { health, error, check } = useHealthStore();
-
-  useEffect(() => {
-    // 表示の直後に1回確かめ、以後は30秒ごとに確かめる（画面を閉じたら止める）
-    void check();
-    const interval = setInterval(() => void check(), 30000);
-    return () => clearInterval(interval);
-  }, [check]);
-
-  const label = error ? "backend未接続" : health?.status === "ok" ? "LIVE" : "backend確認中";
-  const color = error ? "var(--fe-red)" : health?.status === "ok" ? "var(--fe-ok)" : "var(--fe-mut)";
-
-  return (
-    <div className="flex items-center gap-1.5 font-num text-xs" style={{ color }} title={error ? "サーバーにつながっていません" : "サーバーにつながっています"}>
-      <span className="h-2 w-2 rounded-full" style={{ background: color }} />
-      {/* 狭い画面（スマホ）では、上の帯を 1 行に収めるため、文字を隠して点だけにする（色と、押したときの title で分かる） */}
-      <span className="hidden sm:inline">{label}</span>
-    </div>
   );
 }
 
@@ -169,15 +152,18 @@ function UserBadge() {
     <div className="flex items-center gap-2 text-xs text-gray-500">
       <span>{me.workspaceName}</span>
       <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">{me.plan}</span>
-      <button
-        type="button"
-        onClick={() => void logout()}
-        className="text-gray-500 hover:text-gray-600"
-      >
+      {/* パソコンは左のメニューのいちばん下にある */}
+      <button type="button" onClick={() => void logout()} className="text-gray-500 hover:text-gray-600 sm:hidden">
         ログアウト
       </button>
     </div>
   );
+}
+
+/** メニューの項目を押したとき。「設定」は、いつも最初の項目（センサー）から開く */
+function openView(view: AppView) {
+  if (view === "settings") openSettings();
+  else useUiStore.getState().setView(view);
 }
 
 /**
@@ -186,7 +172,6 @@ function UserBadge() {
  */
 function SideRail() {
   const view = useUiStore((s) => s.view);
-  const setView = useUiStore((s) => s.setView);
 
   return (
     <nav aria-label="メインメニュー" className="sticky top-0 hidden h-screen w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-gray-200 px-2 py-3 sm:flex" style={{ background: "var(--fe-chrome)" }}>
@@ -199,7 +184,7 @@ function SideRail() {
           <div key={item.value} className="flex flex-col">
             <button
               type="button"
-              onClick={() => setView(item.value)}
+              onClick={() => openView(item.value)}
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               title={item.label}
@@ -211,10 +196,23 @@ function SideRail() {
               <span aria-hidden="true">{item.label}</span>
             </button>
             {item.value === "main" && <DashboardNavList />}
+            {item.value === "settings" && <SettingsMenu layout="rail" isActive={view === "settings"} />}
           </div>
         );
       })}
+      <LogoutButton />
     </nav>
+  );
+}
+
+/** 左のメニューのいちばん下の「ログアウト」（SaaS 版だけ） */
+function LogoutButton() {
+  const me = useAuthStore((s) => s.me);
+  if (!IS_MULTI_TENANT || !me) return null;
+  return (
+    <button type="button" onClick={() => void logout()} className="mt-3 shrink-0 rounded px-2.5 py-1.5 text-left text-[13px] text-gray-500 hover:bg-gray-100 hover:text-gray-900">
+      ログアウト
+    </button>
   );
 }
 
@@ -229,54 +227,9 @@ function BrandMark({ size = 30 }: { size?: number }) {
   );
 }
 
-/**
- * 管理者が利用者として閲覧中であることを示す。期限（短い）が過ぎたら、閲覧を終える。
- * 書き込みは記録されることも、ここで伝える。
- */
-function ImpersonationBanner() {
-  const impersonation = useAuthStore((s) => s.impersonation);
-  const clearAuth = useAuthStore((s) => s.clearAuth);
-
-  // 期限が過ぎたら、操作がなくても閲覧を終える
-  useEffect(() => {
-    if (!impersonation) return;
-    const check = () => {
-      if (Date.now() >= impersonation.expiresAt) clearAuth();
-    };
-    const interval = setInterval(check, 15000);
-    return () => clearInterval(interval);
-  }, [impersonation, clearAuth]);
-
-  if (!impersonation) return null;
-
-  return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center justify-between gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900"
-    >
-      <span>
-        管理者として閲覧中: {impersonation.email}（{impersonation.workspaceName}）。
-        {new Date(impersonation.expiresAt).toLocaleTimeString("ja-JP")} まで。書き込みは記録されます
-      </span>
-      <button
-        type="button"
-        onClick={() => {
-          clearAuth();
-          window.close();
-        }}
-        className="rounded border border-amber-400 px-2 py-0.5 hover:bg-amber-200"
-      >
-        閲覧を終える
-      </button>
-    </div>
-  );
-}
-
-
 /** スマホ用の下部ナビゲーション。画面の下に固定し、親指で押しやすい大きさにする（パソコンでは出さない）。 */
 function BottomNav() {
   const view = useUiStore((s) => s.view);
-  const setView = useUiStore((s) => s.setView);
 
   return (
     <nav aria-label="画面の切り替え" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-gray-200 sm:hidden" style={{ background: "var(--fe-chrome)" }}>
@@ -284,7 +237,7 @@ function BottomNav() {
         <button
           key={item.value}
           type="button"
-          onClick={() => setView(item.value)}
+          onClick={() => openView(item.value)}
           aria-current={view === item.value ? "page" : undefined}
           className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] ${
             view === item.value ? "font-bold text-gray-900 shadow-[inset_0_2px_0_rgb(var(--blue-600))]" : "text-gray-500"
@@ -333,6 +286,9 @@ function AppShell() {
   // 画面表示モードに入っている間（ダッシュボードを選んでいるときだけ）は、常に暗くする
   const kiosk = useUiStore((s) => s.kiosk) && view === "main" && selectedDashboardId !== null;
 
+  // スマホの幅（575px 以下）は、専用の画面（components/phone）を出す
+  const phone = useNarrowScreen();
+
   // リンクの形がおかしい（ID が片方だけ）ときは、URL のリンクの部分を消す（ダッシュボードの画面に黄色の帯が出る）
   useEffect(() => {
     if (linkNotFound) clearGraphLinkFromUrl();
@@ -353,8 +309,17 @@ function AppShell() {
     <>
       <ServerThemeDefault />
       <KioskThemeLock kiosk={kiosk} />
-      <MainShell view={view} selectedDashboardId={selectedDashboardId} />
-      <LineSettingsHost />
+      {phone ? (
+        <ChunkErrorBoundary>
+          <Suspense fallback={<PageFallback />}>
+            <PhoneApp />
+          </Suspense>
+        </ChunkErrorBoundary>
+      ) : (
+        <MainShell view={view} selectedDashboardId={selectedDashboardId} />
+      )}
+      {/* スマホは、ラインの設定を専用の画面で開く（PhoneApp） */}
+      {!phone && <LineSettingsHost />}
     </>
   );
 }

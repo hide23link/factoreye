@@ -22,6 +22,7 @@ npx playwright test --project=chromium  # chromium だけ
 cd .. && docker compose down
 ```
 
+- 幅 575px 以下は別の画面なので、テストも分ける。`tests/phone/` は `mobile-chrome` だけ、ほかはパソコンのプロジェクトだけで流れる
 - 接続先の既定は `http://localhost:3001`。別のポートで動かしているときは `E2E_BASE_URL` で変える
 - CI で必須なのは chromium だけ（ほかは互換性の確認用。`.github/workflows/e2e-test.yml`）
 

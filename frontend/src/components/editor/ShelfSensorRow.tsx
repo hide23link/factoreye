@@ -13,12 +13,12 @@ import { Sparkline } from "./Sparkline";
 import { WidgetIcon } from "./WidgetIcon";
 
 import { useInView } from "../../hooks/useInView";
+import { useGrabSource } from "../../lib/grab/use-grab-source";
 import { useSensorSnapshot } from "../../hooks/useSensorSnapshot";
 import { SENSOR_KIND_LABEL } from "../../lib/sensor-kind";
 import { widgetChoicesFor, widgetLabel } from "../../lib/widget-catalog";
 import { widgetPreview } from "../../lib/widget-preview";
 import { PreviewTip } from "./PreviewTip";
-import { useEditorStore } from "../../store/useEditorStore";
 import type { Sensor, WidgetType } from "../../types";
 
 interface SensorRowProps {
@@ -31,22 +31,16 @@ interface SensorRowProps {
 }
 
 export const SensorRow = memo(function SensorRow({ sensor, needle, selected, onToggleSelect, onAdd, onAddAs }: SensorRowProps) {
-  const setDragging = useEditorStore((s) => s.setDragging);
   // 画面に見えている行だけ取得する（センサーが多くても、全行を取りに行かない）
   const { ref, inView } = useInView<HTMLLIElement>();
   const { kind, shown, dotClass, series } = useSensorSnapshot(sensor, inView);
+  // 名前の所をつかんで、画面へ置く。指の上下の動きは、一覧のスクロールに残す
+  const grab = useGrabSource({ payload: { kind: "sensor", id: sensor.id, label: sensor.name }, touchAction: "pan-y" });
 
   return (
     <li
       ref={ref}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData("text/plain", sensor.name);
-        e.dataTransfer.effectAllowed = "copy";
-        setDragging({ kind: "sensor", sensorId: sensor.id });
-      }}
-      onDragEnd={() => setDragging(null)}
-      className={`flex cursor-grab flex-col gap-1 rounded-lg border px-2 py-1.5 hover:border-blue-500 active:cursor-grabbing ${
+      className={`flex flex-col gap-1 rounded-lg border px-2 py-1.5 hover:border-blue-500 ${
         selected ? "border-blue-500 bg-blue-50" : "border-gray-200 bg-white"
       }`}
     >
@@ -66,7 +60,7 @@ export const SensorRow = memo(function SensorRow({ sensor, needle, selected, onT
           既定の幅: 名前は 1 行目に幅いっぱいで出し（長くても 2 行まで）、種類・推移線・値は 2 行目に並べる。名前が値に押されて切れないようにする。
           窓を広げて 380px 以上になったら、名前は 1 行にして、値などを右に並べる（index.css の container query）。
         */}
-        <div className="shelf-row-main min-w-0 flex-1">
+        <div {...grab.props} aria-label={`${sensor.name}をつかんで置く`} className="shelf-row-main min-w-0 flex-1 cursor-grab">
           <div className="shelf-row-name line-clamp-2 break-words text-sm font-semibold leading-tight" title={sensor.name}>
             <Highlight text={sensor.name} needle={needle} />
           </div>

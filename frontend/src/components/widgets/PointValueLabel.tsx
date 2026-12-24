@@ -16,6 +16,7 @@ import { useSyncExternalStore } from "react";
 import { DefaultZIndexes, ZIndexLayer, usePlotArea, useXAxisScale, useYAxisScale } from "recharts";
 
 import type { PointerTracker } from "../../hooks/usePointerTracker";
+import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import {
   HOVER_MAX_DX,
   HOVER_MAX_DY,
@@ -60,6 +61,7 @@ export function PointValueLabel({
     right: useYAxisScale("right"),
   };
   const plot = usePlotArea();
+  const coarse = useCoarsePointer();
   if (!mouse || !xScale || !plot) return null;
 
   // 線ごとに、点を px にする（縦軸の範囲の外・値が決まらない点は除く）
@@ -78,7 +80,8 @@ export function PointValueLabel({
   });
   const picked = pickHoveredPoint(mouse, lines, {
     maxDx: HOVER_MAX_DX,
-    maxDy: HOVER_MAX_DY,
+    // 指は線を正確に押せないので、縦の距離では消さない
+    maxDy: coarse ? Infinity : HOVER_MAX_DY,
     ignoreY: bar,
   });
   if (!picked) return null;

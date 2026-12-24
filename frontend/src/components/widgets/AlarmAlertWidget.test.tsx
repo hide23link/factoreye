@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
+import { fireEvent, renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
 import type { Alarm, Sensor } from "../../types";
 import { AlarmAlertWidget } from "./AlarmAlertWidget";
 
@@ -157,6 +157,9 @@ describe("AlarmAlertWidget", () => {
     renderWithQueryClient(<AlarmAlertWidget />);
 
     await user.click(await screen.findByRole("button", { name: "すべて確認" }));
+    // 件数を出して確かめてから、実行する
+    expect(api.acknowledgeAlarm).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "2 件を確認する" }));
 
     await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledTimes(2));
     expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin");
@@ -172,4 +175,24 @@ describe("AlarmAlertWidget", () => {
     expect(await screen.findByRole("button", { name: "すべて確認" })).toBeDisabled();
   });
 
+
+  it("未確認の行を横に払うと確認する。少しの動きでは確認しない", async () => {
+    vi.mocked(api.fetchAlarms).mockImplementation(async (status) =>
+      status === "active" ? { alarms: [criticalAlarm], total: 1 } : { alarms: [], total: 0 },
+    );
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.acknowledgeAlarm).mockClear();
+    vi.mocked(api.acknowledgeAlarm).mockResolvedValue({ ...criticalAlarm, status: "acknowledged" });
+    renderWithQueryClient(<AlarmAlertWidget />);
+    const row = await screen.findByRole("group", { name: "圧力計A のアラーム" });
+    const swipe = (distance: number) => {
+      fireEvent.pointerDown(row, { pointerId: 1, button: 0, clientX: 200, clientY: 10 });
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: 200 - distance, clientY: 10 });
+    };
+
+    swipe(10);
+    expect(api.acknowledgeAlarm).not.toHaveBeenCalled();
+    swipe(120);
+    await waitFor(() => expect(api.acknowledgeAlarm).toHaveBeenCalledWith("a1", "admin"));
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Widget } from "../types";
-import { groupNarrowWidgets, narrowHeightPx, widgetsInReadingOrder } from "./narrow-layout";
+import { narrowHeightPx, widgetsInPhoneOrder, widgetsInReadingOrder } from "./narrow-layout";
 
 describe("スマホの縦 1 列の並び", () => {
   const w = (id: string, row: number, column: number, type: Widget["type"] = "StatValue", config: Widget["config"] = {}): Widget => ({
@@ -32,19 +32,18 @@ describe("スマホの縦 1 列の並び", () => {
     expect(narrowHeightPx(w("d", 1, 1, "DeviceTree"))).toBe(200);
   });
 
-  it("計器が 2 つ続くところは 2 列に並べ、奇数個の最後や、計器でないものは 1 列のまま", () => {
-    const groups = groupNarrowWidgets([
-      w("t1", 1, 1, "TapeGauge"),
-      w("t2", 1, 4, "TapeGauge"),
-      w("t3", 1, 7, "TapeGauge"),
-      w("g", 2, 1, "SensorGraph"),
-      w("t4", 3, 1, "TapeGauge"),
-    ]);
-    expect(groups.map((g) => ({ pair: g.pair, ids: g.widgets.map((x) => x.id) }))).toEqual([
-      { pair: true, ids: ["t1", "t2"] },
-      { pair: false, ids: ["t3"] },
-      { pair: false, ids: ["g"] },
-      { pair: false, ids: ["t4"] },
-    ]);
+});
+
+describe("widgetsInPhoneOrder", () => {
+  const at = (id: string, gridColumn: number, gridRow: number) => ({ id, type: "StatValue", gridColumn, gridRow, gridWidth: 3, gridHeight: 3, config: {} }) as unknown as Widget;
+  const widgets = [at("b", 4, 1), at("a", 1, 1), at("c", 1, 4)];
+  const ids = (config?: Record<string, unknown>) => widgetsInPhoneOrder(widgets, config).map((w) => w.id);
+
+  it("並べ替えていなければ読み順", () => expect(ids({ order: 1 })).toEqual(["a", "b", "c"]));
+  it("並べ替えた順に出し、消えた ID は無視する", () => expect(ids({ phoneOrder: ["c", "消えた", "a", "b"] })).toEqual(["c", "a", "b"]));
+  it("順番に無い部品は、読み順で後ろ", () => expect(ids({ phoneOrder: ["c"] })).toEqual(["c", "a", "b"]));
+  it("壊れた値（取り込みなどで ID が変わった・形が違う）でも落ちない", () => {
+    expect(ids({ phoneOrder: ["x", 1, null] })).toEqual(["a", "b", "c"]);
+    expect(ids({ phoneOrder: "abc" })).toEqual(["a", "b", "c"]);
   });
 });

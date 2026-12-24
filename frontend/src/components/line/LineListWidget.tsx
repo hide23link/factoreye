@@ -49,10 +49,10 @@ export function LineListWidget({ widget }: { widget: Widget }) {
       </div>
     );
   }
-  return <List dashboardId={widget.dashboardId} lines={lines} shifts={shifts} onSettings={kiosk ? null : () => open()} />;
+  return <List dashboardId={widget.dashboardId} lines={lines} shifts={shifts} onSettings={kiosk ? null : (lineId) => open({ lineId })} />;
 }
 
-function List({ dashboardId, lines, shifts, onSettings }: { dashboardId: string; lines: Line[]; shifts: Shift[]; onSettings: (() => void) | null }) {
+function List({ dashboardId, lines, shifts, onSettings }: { dashboardId: string; lines: Line[]; shifts: Shift[]; onSettings: ((lineId: string) => void) | null }) {
   const { rows, retry } = useLineList(lines, shifts);
   const picked = useLineSelectStore((s) => s.picked[dashboardId]);
   const pick = useLineSelectStore((s) => s.pick);
@@ -73,7 +73,7 @@ function List({ dashboardId, lines, shifts, onSettings }: { dashboardId: string;
           </span>
         ))}
         {onSettings && (
-          <button type="button" className={`${BUTTON} ml-auto`} onClick={onSettings} aria-label="ラインの設定" title="ラインの設定">
+          <button type="button" className={`${BUTTON} ml-auto`} onClick={() => onSettings(selected.id)} aria-label="ラインの設定" title="ラインの設定">
             ⚙
           </button>
         )}

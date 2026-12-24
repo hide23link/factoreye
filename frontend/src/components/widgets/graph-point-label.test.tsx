@@ -128,6 +128,7 @@ function hoverAt(container: HTMLElement, point: { x: number; y: number }) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   useTimeRangeStore.setState({ range: DEFAULT_RANGE });
 });
 
@@ -153,6 +154,21 @@ describe("値の札のつなぎ込み（ふつうのグラフ）", () => {
     expect(container.querySelector(".recharts-tooltip-cursor")).toBeNull();
     // recharts 3 は線を重なり順で描くので、札は最前面（label）の層に置く。層の外だと、線の下に隠れる
     expect(label.closest('[class*="recharts-zIndex-layer_2000"]')).not.toBeNull();
+  });
+
+  it("指の画面では、線から縦に離れた所を押しても札が出る", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("coarse"), addEventListener: () => {}, removeEventListener: () => {} }));
+    useFixedRange();
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor("s1", "温度", "°C")]);
+    mockReadings();
+    const { container } = renderWithQueryClient(<SensorGraphWidget widget={widget("SensorGraph", { timeRangeHours: 1 }, "s1")} />);
+    await waitFor(() => expect(container.querySelector("path.recharts-line-curve")).not.toBeNull());
+    const point = pointOf(container, 0);
+    const wrapper = container.querySelector("svg.recharts-surface")?.parentElement?.parentElement as HTMLElement;
+
+    fireEvent.click(wrapper, { clientX: point.x, clientY: point.y + 90 });
+
+    expect((await screen.findByTestId("point-value-label")).textContent).toContain("10 ℃");
   });
 
   it("リンクの画面（linkView）でも札が出る（以前は、点が光るだけで数字が出なかった）", async () => {

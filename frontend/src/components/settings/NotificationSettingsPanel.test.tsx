@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { drag, resetGrab } from "../../test/grab";
 import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
 import type { NotificationSettings } from "../../types";
 import { NotificationSettingsPanel } from "./NotificationSettingsPanel";
@@ -21,26 +22,30 @@ const settings: NotificationSettings = {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  resetGrab();
+  vi.clearAllMocks();
 });
 
+const chip = (name: string | RegExp) => screen.getByRole("button", { name });
+const box = (name: string) => screen.getByRole("region", { name: `${name}のとき` });
+
+/** 棚の札を、枠へ運ぶ */
+function putChip(name: string | RegExp, target: string) {
+  drag(chip(name), { to: [10, 10], over: box(target) });
+}
+
 describe("NotificationSettingsPanel", () => {
-  it("取得した設定を入力欄に反映する", async () => {
+  it("取得した設定を、札・切り替え・つまみに反映する", async () => {
     vi.mocked(api.fetchNotificationSettings).mockResolvedValue(settings);
     renderWithQueryClient(<NotificationSettingsPanel />);
 
-    expect(
-      await screen.findByDisplayValue(settings.discordWebhookUrlCritical),
-    ).toBeInTheDocument();
-    expect(screen.getByDisplayValue(settings.discordWebhookUrlWarning)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "通知を有効にする" })).toBeChecked();
-    expect(
-      screen.getByRole("checkbox", { name: /重故障が解決しないまま/ }),
-    ).toBeChecked();
-    expect(screen.getByDisplayValue("15")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: `Discord: ${settings.discordWebhookUrlCritical}` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Discord: ${settings.discordWebhookUrlWarning}` })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "知らせる" })).toBeChecked();
+    expect(screen.getByRole("spinbutton", { name: "再通知の間隔" })).toHaveAttribute("aria-valuetext", "15分");
   });
 
-  it("保存ボタンでupdateNotificationSettingsが呼ばれる", async () => {
+  it("札を置いて URL を入れ、「保存」で updateNotificationSettings が呼ばれる", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchNotificationSettings).mockResolvedValue({
       discordWebhookUrlCritical: "",
@@ -51,13 +56,13 @@ describe("NotificationSettingsPanel", () => {
     });
     vi.mocked(api.updateNotificationSettings).mockResolvedValue(settings);
     renderWithQueryClient(<NotificationSettingsPanel />);
+    await screen.findByRole("button", { name: "Discord" });
 
-    const inputs = await screen.findAllByPlaceholderText(
-      "https://discord.com/api/webhooks/...",
-    );
-    await user.type(inputs[0], settings.discordWebhookUrlCritical);
-    await user.type(inputs[1], settings.discordWebhookUrlWarning);
-    await user.click(screen.getByRole("checkbox", { name: /重故障が解決しないまま/ }));
+    putChip("Discord", "重故障");
+    await user.type(screen.getByRole("textbox"), `${settings.discordWebhookUrlCritical}{Enter}`);
+    putChip("Discord", "軽故障");
+    await user.type(screen.getByRole("textbox"), `${settings.discordWebhookUrlWarning}{Enter}`);
+    putChip(/^繰り返し知らせる/, "重故障");
     await user.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() =>
@@ -68,6 +73,25 @@ describe("NotificationSettingsPanel", () => {
         criticalRepeatEnabled: true,
         criticalRepeatIntervalMinutes: 30,
       }),
+    );
+  });
+
+  it("札を Delete で外せる。繰り返しは軽故障に付かない", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.fetchNotificationSettings).mockResolvedValue({ ...settings, criticalRepeatEnabled: false });
+    vi.mocked(api.updateNotificationSettings).mockResolvedValue(settings);
+    renderWithQueryClient(<NotificationSettingsPanel />);
+    const attached = await screen.findByRole("button", { name: `Discord: ${settings.discordWebhookUrlWarning}` });
+
+    attached.focus();
+    await user.keyboard("{Delete}");
+    putChip(/^繰り返し知らせる/, "軽故障");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(api.updateNotificationSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ discordWebhookUrlWarning: "", criticalRepeatEnabled: false }),
+      ),
     );
   });
 });

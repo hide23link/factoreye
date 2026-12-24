@@ -9,6 +9,8 @@
  * 一度に出す・追加するのは最大 8 件まで（残りは編集画面のセンサー棚から追加できる旨を案内し、「見た」にする）。
  * 追加が途中で失敗したら、足せた分は「見た」にし、作ったダッシュボードは覚えておく。再試行では残りだけを足す。
  *
+ * ダッシュボードの下の棚が出ている間は、カードを出さず、棚の「新着」の札にする（useNewSensorStore へ知らせる）。
+ *
  * 【誰が使うか】App.tsx の MainShell が、上の帯の下に 1 つ差し込む。引数（props）はない。
  * 【取得】センサー一覧は useSensors（5 秒ごとの取り直しで検知）。ミニグラフは直近 5 時間の値（30 秒ごと）。
  */
@@ -24,6 +26,7 @@ import { bottomRow, findFreeSpot } from "../lib/grid-placement";
 import { MAX_NOTICE_SENSORS, addSeen, findNewSensorIds, readSeenSensorIds, splitForAdd, writeSeenSensorIds } from "../lib/new-sensors";
 import { widgetKind } from "../lib/widget-catalog";
 import { useAuthStore } from "../store/useAuthStore";
+import { useNewSensorStore } from "../store/useNewSensorStore";
 import { useUiStore } from "../store/useUiStore";
 import type { Sensor } from "../types";
 import { Sparkline } from "./editor/Sparkline";
@@ -53,6 +56,7 @@ export function NewSensorNotice() {
   const selectDashboard = useUiStore((s) => s.selectDashboard);
   const kiosk = useUiStore((s) => s.kiosk);
   const impersonating = useAuthStore((s) => s.impersonation !== null);
+  const trayShown = useNewSensorStore((s) => s.trayShown);
   const scope = useAuthStore((s) => s.me?.workspaceId) ?? "local";
 
   // この端末が見たセンサー ID（null = 初回）。利用者が替わったら読み直す。描き直しでは読み直さない
@@ -140,7 +144,18 @@ export function NewSensorNotice() {
   // 1 つだけのときは、値が届いているかで見出しを変える（ミニグラフの取得と同じ問い合わせ）
   const { values: firstValues } = useSparkline(rows.length === 1 ? rows[0].id : null, MINI_HOURS, MINI_POINTS, 30000);
 
-  if (shown.length === 0 || kiosk) return null;
+  // 下の棚の「新着」の札に知らせる（描くたびに同じ内容なら、更新しない）
+  const latestMarkSeen = useRef(markSeen);
+  latestMarkSeen.current = markSeen;
+  const shownKey = shown.map((s) => `${s.id}:${s.name}`).join();
+  useEffect(() => {
+    useNewSensorStore.setState({ sensors: shown, markSeen: (ids) => latestMarkSeen.current(ids) });
+    // shown は描くたびに作り直されるので、中身の変化は shownKey で見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownKey]);
+  useEffect(() => () => useNewSensorStore.setState({ sensors: [] }), []);
+
+  if (shown.length === 0 || kiosk || trayShown) return null;
 
   const hasData = firstValues.length > 0;
   const heading =

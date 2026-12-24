@@ -1,7 +1,8 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
+import { drag, resetGrab } from "../../test/grab";
+import { fireEvent, renderWithQueryClient, screen, waitFor } from "../../test/test-utils";
 import type { MigrationStatus } from "../../types";
 import { MigrationSettingsPanel } from "./MigrationSettingsPanel";
 
@@ -17,6 +18,7 @@ const selfHosted: MigrationStatus = { mode: "self_hosted", canExport: true, canI
 const saas: MigrationStatus = { mode: "multi_tenant", canExport: true, canImport: false };
 
 afterEach(() => {
+  resetGrab();
   vi.restoreAllMocks();
 });
 
@@ -84,7 +86,8 @@ describe("MigrationSettingsPanel", () => {
       withNotifications: false,
     });
 
-    await user.click(screen.getByRole("button", { name: "この内容で取り込む" }));
+    // 右へ引く帯を、キーボードで実行する（座標の無い click）
+    fireEvent.click(screen.getByRole("button", { name: "右へ引いて、この内容で取り込む" }));
 
     await waitFor(() =>
       expect(api.importWorkspaceFile).toHaveBeenLastCalledWith(file, {
@@ -109,7 +112,7 @@ describe("MigrationSettingsPanel", () => {
     await user.click(screen.getByRole("button", { name: "内容を確認" }));
 
     expect(await screen.findByText(/スキーマ版が違います/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "この内容で取り込む" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "右へ引いて、この内容で取り込む" })).not.toBeInTheDocument();
   });
 
   it("通知設定の切り替えで確認結果を消す", async () => {
@@ -127,9 +130,20 @@ describe("MigrationSettingsPanel", () => {
     await user.click(screen.getByRole("button", { name: "内容を確認" }));
     expect(await screen.findByText("センサー: 1 件")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("checkbox", { name: /通知設定も移す/ }));
+    await user.click(screen.getByRole("radio", { name: "通知も移す" }));
 
     expect(screen.queryByText("センサー: 1 件")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "この内容で取り込む" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "右へ引いて、この内容で取り込む" })).not.toBeInTheDocument();
+  });
+
+  it("「全データ」の札を「ファイル」の枠へ運ぶと書き出す", async () => {
+    vi.mocked(api.fetchMigrationStatus).mockResolvedValue(selfHosted);
+    vi.mocked(api.downloadWorkspaceExport).mockResolvedValue(new Blob(["x"]));
+    renderWithQueryClient(<MigrationSettingsPanel />);
+    const chip = await screen.findByRole("button", { name: "📦 全データ" });
+
+    drag(chip, { to: [10, 10], over: screen.getByText(/ファイル: 「全データ」/) });
+
+    await waitFor(() => expect(api.downloadWorkspaceExport).toHaveBeenCalled());
   });
 });

@@ -48,11 +48,19 @@ function selectText(element: HTMLElement | null) {
   selection?.addRange(range);
 }
 
-export function GraphLinkDialog({ dashboard, onClose }: { dashboard: DashboardDetail; onClose: () => void }) {
+export function GraphLinkDialog({
+  dashboard,
+  onClose,
+  initialGraphId = WHOLE_DASHBOARD,
+}: {
+  dashboard: DashboardDetail;
+  onClose: () => void;
+  initialGraphId?: string;
+}) {
   const titleId = useId();
   const { data: sensors } = useSensors();
   const graphs = dashboard.widgets.filter(isGraphWidget);
-  const [graphId, setGraphId] = useState(WHOLE_DASHBOARD);
+  const [graphId, setGraphId] = useState(initialGraphId);
   const [minutes, setMinutes] = useState(LINK_DEFAULT_MINUTES);
   // 「ほか ◯ 分」の入力中の文字。正しい分数（10〜10080）のときだけ、リンクに使う
   const [minutesDraft, setMinutesDraft] = useState(String(LINK_DEFAULT_MINUTES));

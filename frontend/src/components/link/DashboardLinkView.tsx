@@ -414,7 +414,7 @@ export function DashboardLinkView({
     );
   }
 
-  const widgets = listWidgets(dashboard.widgets).slice(0, preview ? PREVIEW_COUNT : undefined);
+  const widgets = listWidgets(dashboard.widgets, dashboard.layoutConfig).slice(0, preview ? PREVIEW_COUNT : undefined);
   const tiles = valueTiles(widgets, sensors);
   // 横向き（高さが小さい）のときは、帯を 1 行にする（見本は縦向きの形に固定）
   const compact = !preview;

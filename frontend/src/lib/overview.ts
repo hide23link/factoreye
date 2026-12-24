@@ -24,6 +24,11 @@ export type StripState = "critical" | "warning" | "normal" | "never";
 // 最後の受信がこれより古いと「受信なし（止まっている）」とみなす。機器の多くは 1 分ごとに送るため、15 分あれば取りこぼしと見分けられる
 export const STALE_MS = 15 * 60_000;
 
+/** 最後の受信（無ければ undefined）が古すぎて、今の様子が分からないか */
+export function isStale(latest: Reading | undefined, now: number): boolean {
+  return latest === undefined || now - new Date(latest.recordedAt).getTime() > STALE_MS;
+}
+
 /** 札の中の 1 センサー分 */
 export interface StripSensor {
   sensor: Sensor;

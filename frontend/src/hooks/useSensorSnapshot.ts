@@ -7,9 +7,11 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchSensorReadings, fetchSensorReadingsAggregate } from "../lib/api";
+import { isStale } from "../lib/overview";
 import { classifySeverity } from "../lib/severity";
 import { guessSensorKind, type SensorKind } from "../lib/sensor-kind";
 import type { Sensor } from "../types";
+import { useNow } from "./useNow";
 import { useSparkline } from "./useSparkline";
 
 /** 今日の 0 時（ローカル）を、ISO 文字列で返す（本日の累計の起点） */
@@ -29,7 +31,7 @@ const SNAPSHOT_STALE_MS = 15_000;
 
 export interface SensorSnapshot {
   kind: SensorKind;
-  /** 画面に出す値（生産数は本日の累計、稼働は「稼働中／停止中」、それ以外は最新の測定値）。取得前は "—" */
+  /** 画面に出す値（生産数は本日の累計、稼働は「稼働中／停止中／受信なし」、それ以外は最新の測定値）。取得前は "—" */
   shown: string;
   /** 状態の点の色（Tailwind のクラス） */
   dotClass: string;
@@ -64,6 +66,15 @@ export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnaps
   // 生産数は、区間の合計（平均 × 件数 ＝ その 10 分に作った数）。送信の間隔が揺れても、生産のペースどおりの線になる
   const series = kind === "count" ? spark.buckets.map((b) => b.avg * b.count) : spark.values;
   const latest = data?.readings[0]?.value;
+  // 古い値で「稼働中」と言わない。受信が止まると描き直されないので、時計で見直す
+  const now = useNow(SNAPSHOT_REFRESH_MS);
+  const stopped = kind === "state" && latest !== undefined && isStale(data?.readings[0], now);
+
+  const stateText = () => {
+    if (latest === undefined) return "—";
+    if (stopped) return "受信なし";
+    return latest > 0 ? "稼働中" : "停止中";
+  };
 
   const shown =
     kind === "count"
@@ -71,18 +82,14 @@ export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnaps
         ? Math.round(today.sum).toLocaleString("ja-JP")
         : "—"
       : kind === "state"
-        ? latest === undefined
-          ? "—"
-          : latest > 0
-            ? "稼働中"
-            : "停止中"
+        ? stateText()
         : latest === undefined
           ? "—"
           : latest.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
 
   // 状態の点: しきい値を超えていれば橙・赤、稼働は動いていれば緑、受信が無ければ灰色
   const dotClass =
-    latest === undefined
+    latest === undefined || stopped
       ? "bg-gray-400"
       : kind === "state"
         ? latest > 0

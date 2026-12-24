@@ -20,11 +20,12 @@ export default defineConfig({
   },
   // chromium は必須（CI で失敗するとマージ不可）。それ以外は互換性の確認用で、CI では失敗しても
   // マージを止めない（.github/workflows/e2e-test.yml の matrix 参照）。
+  // 幅 575px 以下は別の画面なので、流れも別に書く（tests/phone/ はスマホだけ、ほかはパソコンだけ）
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "phone/**" },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testIgnore: "phone/**" },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: "phone/**" },
     // スマホ縦画面（タブレット・現場の携帯端末を想定）
-    { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
+    { name: "mobile-chrome", use: { ...devices["Pixel 7"] }, testMatch: "phone/**/*.spec.ts" },
   ],
 });

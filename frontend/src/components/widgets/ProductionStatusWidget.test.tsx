@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithQueryClient, screen } from "../../test/test-utils";
+import { act, renderWithQueryClient, screen } from "../../test/test-utils";
 import type { Sensor, Widget } from "../../types";
 import { ProductionStatusWidget } from "./ProductionStatusWidget";
 
@@ -27,6 +27,12 @@ const sensor: Sensor = {
   updatedAt: "2024-01-01T00:00:00.000Z",
 };
 
+/** 今から minutes 分前の受信 1 件 */
+const reading = (value: number, minutes = 0) => ({
+  readings: [{ sensorId: "s1", value, recordedAt: new Date(Date.now() - minutes * 60_000).toISOString() }],
+  total: 1,
+});
+
 function makeWidget(config: Widget["config"] = {}): Widget {
   return {
     id: "w1",
@@ -50,10 +56,7 @@ afterEach(() => {
 describe("ProductionStatusWidget", () => {
   it("閾値を超えていれば稼働中、直近1時間/本日累計を表示する", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
-      readings: [{ sensorId: "s1", value: 5, recordedAt: "2024-01-01T00:00:00.000Z" }],
-      total: 1,
-    });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(5));
     vi.mocked(api.fetchSensorReadingsAggregate)
       .mockResolvedValueOnce({ sum: 42, count: 10 }) // 直近1時間
       .mockResolvedValueOnce({ sum: 300, count: 50 }); // 本日累計
@@ -67,7 +70,7 @@ describe("ProductionStatusWidget", () => {
 
   it("測定値は最新の 1 件だけを取りに行く（limit=1）", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(0));
     vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 0, count: 0 });
 
     renderWithQueryClient(<ProductionStatusWidget widget={makeWidget()} />);
@@ -78,10 +81,7 @@ describe("ProductionStatusWidget", () => {
 
   it("1 件だけでも、しきい値以下なら停止中、超えれば稼働中（件数が少なくても判定は同じ）", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
-      readings: [{ sensorId: "s1", value: 5, recordedAt: "2024-01-01T00:00:00.000Z" }],
-      total: 1,
-    });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(5));
     vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 0, count: 0 });
 
     renderWithQueryClient(<ProductionStatusWidget widget={makeWidget({ onThreshold: 5 })} />);
@@ -91,7 +91,7 @@ describe("ProductionStatusWidget", () => {
 
   it("dailyTarget未設定時は達成率を表示しない", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(0));
     vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 0, count: 0 });
 
     renderWithQueryClient(<ProductionStatusWidget widget={makeWidget()} />);
@@ -102,7 +102,7 @@ describe("ProductionStatusWidget", () => {
 
   it("dailyTarget設定時は達成率を計算して表示する", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(0));
     vi.mocked(api.fetchSensorReadingsAggregate)
       .mockResolvedValueOnce({ sum: 0, count: 0 }) // 直近1時間
       .mockResolvedValueOnce({ sum: 50, count: 10 }); // 本日累計
@@ -123,11 +123,6 @@ describe("ProductionStatusWidget", () => {
     expect(screen.getByText("センサーが設定されていません")).toBeInTheDocument();
   });
 
-  const reading = (value: number) => ({
-    readings: [{ sensorId: "s1", value, recordedAt: "2024-01-01T00:00:00.000Z" }],
-    total: 1,
-  });
-
   it("稼働中は緑のカードで歯車が回る（motion-safe）。停止中は灰色で、歯車は回らない", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 1, count: 1 });
@@ -143,5 +138,42 @@ describe("ProductionStatusWidget", () => {
     expect(await screen.findByText("停止中")).toBeInTheDocument();
     expect(stopped.container.firstElementChild).not.toHaveClass("border-green-500");
     expect(stopped.container.querySelector("g.motion-safe\\:animate-spin")).toBeNull();
+  });
+
+  it("最後の受信が 15 分より古ければ、稼働中にせず「受信なし」（歯車も回らない）", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 1, count: 1 });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(5, 16));
+
+    const view = renderWithQueryClient(<ProductionStatusWidget widget={makeWidget()} />);
+
+    expect(await screen.findByText("受信なし")).toBeInTheDocument();
+    expect(screen.queryByText("稼働中")).not.toBeInTheDocument();
+    expect(view.container.querySelector("g.motion-safe\\:animate-spin")).toBeNull();
+  });
+
+  it("直近 1 時間に受信が 1 件も無ければ「受信なし」（停止中とは言わない）", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 0, count: 0 });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
+
+    renderWithQueryClient(<ProductionStatusWidget widget={makeWidget()} />);
+
+    expect(await screen.findByText("受信なし")).toBeInTheDocument();
+    expect(screen.queryByText("停止中")).not.toBeInTheDocument();
+  });
+
+  it("開いたままで受信が止まったら、15 分を過ぎた所で「受信なし」に変わる", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensorReadingsAggregate).mockResolvedValue({ sum: 1, count: 1 });
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(5, 14));
+    renderWithQueryClient(<ProductionStatusWidget widget={makeWidget()} />);
+    expect(await screen.findByText("稼働中")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+
+    expect(screen.getByText("受信なし")).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

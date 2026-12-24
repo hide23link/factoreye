@@ -1,18 +1,20 @@
 /**
  * 全体監視の画面。全部の機器（機器に属さないセンサーは 1 つずつ）を札にして、警報・注意・正常・未受信の欄に並べる。
  * 右には今日の記録（アラームの発生・解消）を新しい順に出す。管制塔で、全部の便の札を並べて見るのと同じ考え方。
+ * 記録の発生中のアラームは、横に払うか「確認」で確認済みにできる。
  * 状態の決め方は lib/overview.ts。最新の値は 1 回の取得（GET /api/sensors/latest）でまとめて取る。
  *
  * 【誰が使うか】App.tsx が、メニューで「全体監視」を選んだときに出す。引数（props）はない。
  */
-import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { useAlarms, useDashboards, useLatestReadings, useSensors } from "../hooks/queries";
-import { fetchDashboard } from "../lib/api";
+import { useAlarms, useLatestReadings, useSensors } from "../hooks/queries";
+import { useAcknowledgeAlarm } from "../hooks/useAcknowledgeAlarm";
+import { useFloorPlanWidget } from "../hooks/useFloorPlanWidget";
 import { useNow } from "../hooks/useNow";
+import { useSwipe } from "../lib/grab/use-swipe";
 import { buildStrips, countDevicesAndSensors, countStates, formatSensorValue, formatShortAge, type Strip, type StripState } from "../lib/overview";
-import type { Alarm, Sensor, Widget } from "../types";
+import type { Alarm, Sensor } from "../types";
 import { ErrorNotice } from "./ErrorNotice";
 import { FloorPlanWidget } from "./widgets/FloorPlanWidget";
 
@@ -28,30 +30,6 @@ const BAYS: { state: StripState; title: string; color: string }[] = [
   { state: "normal", title: "正常", color: "var(--fe-mut)" },
   { state: "never", title: "未受信", color: "var(--fe-mut)" },
 ];
-
-/**
- * 配置図のウィジェット（どれかのダッシュボードに置いたもの）。無ければ null。
- * 配置は、ウィジェットの設定として保存されているので、ここでは、その最初の 1 つを探して出す。
- * ダッシュボードの中身は、すでに開いて取っていれば、その取得を使う（キーが同じ）。ここでは取り直し続けない。
- */
-function useFloorPlanWidget(): { widget: Widget | null; loading: boolean } {
-  const { data: dashboards } = useDashboards();
-  const details = useQueries({
-    queries: (dashboards ?? []).map((dashboard) => ({
-      queryKey: ["dashboard", dashboard.id],
-      queryFn: () => fetchDashboard(dashboard.id),
-      staleTime: 60_000,
-    })),
-  });
-  // すべての詳細が取れるまで、配置図を選ばない（1 つずつ取れるので、先に取れた後ろの配置図が採用され、のちに入れ替わるのを防ぐ）
-  const loading = dashboards === undefined || details.some((detail) => detail.isLoading);
-  if (loading) return { widget: null, loading: true };
-  for (const detail of details) {
-    const found = detail.data?.widgets.find((widget) => widget.type === "FloorPlan");
-    if (found) return { widget: found, loading: false };
-  }
-  return { widget: null, loading: false };
-}
 
 /** 全体監視の画面の本体 */
 export function OverviewPage() {
@@ -224,28 +202,56 @@ function describeValues(strip: Strip): string {
 
 /** 記録の一覧（時刻・種類・内容）。解消したものは灰色 */
 function AlarmLog({ alarms, sensorById }: { alarms: ReadonlyArray<Alarm>; sensorById: Map<string, Sensor> }) {
+  const { acknowledge, pending, error } = useAcknowledgeAlarm();
   if (alarms.length === 0) return <p className="px-3 py-3 text-sm text-gray-500">アラームの記録はありません。</p>;
   return (
-    <ol className="flex flex-col">
-      {alarms.map((alarm) => {
-        const sensor = sensorById.get(alarm.sensorId);
-        const resolved = alarm.status === "resolved";
-        const kind = resolved ? "解消" : alarm.severity === "critical" ? "警報" : "注意";
-        const color = resolved ? "var(--fe-mut)" : alarm.severity === "critical" ? "var(--fe-red)" : "var(--fe-amb)";
-        const side = alarm.thresholdBreached === "max" ? "上限超え" : "下限割れ";
-        return (
-          <li key={alarm.id} className="grid grid-cols-[5.5rem_2.5rem_minmax(0,1fr)] gap-2 border-b border-gray-200 px-3 py-1.5 text-xs last:border-b-0">
-            <span className="font-num text-gray-500">{formatLogTime(alarm.triggeredAt)}</span>
-            <span className="font-bold" style={{ color }}>
-              {kind}
-            </span>
-            <span className={resolved ? "text-gray-500" : "text-gray-900"}>
-              {sensor?.name ?? "削除されたセンサー"} {side} <span className="font-num">{formatSensorValue(alarm.value, sensor?.unit ?? "")}</span>
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      {error && (
+        <p role="alert" className="px-3 py-1 text-sm text-red-600">
+          {error}
+        </p>
+      )}
+      <ol className="flex flex-col">
+        {alarms.map((alarm) => (
+          <AlarmLogRow
+            key={alarm.id}
+            alarm={alarm}
+            sensor={sensorById.get(alarm.sensorId)}
+            pending={pending}
+            onAcknowledge={() => acknowledge([alarm.id])}
+          />
+        ))}
+      </ol>
+    </>
+  );
+}
+
+/** 記録の 1 行。発生中は、横に払うか「確認」で確認済みにする */
+function AlarmLogRow({ alarm, sensor, pending, onAcknowledge }: { alarm: Alarm; sensor: Sensor | undefined; pending: boolean; onAcknowledge: () => void }) {
+  const isActive = alarm.status === "active";
+  const swipe = useSwipe({ onLeft: onAcknowledge, onRight: onAcknowledge, disabled: !isActive || pending });
+  const resolved = alarm.status === "resolved";
+  const kind = resolved ? "解消" : alarm.severity === "critical" ? "警報" : "注意";
+  const color = resolved ? "var(--fe-mut)" : alarm.severity === "critical" ? "var(--fe-red)" : "var(--fe-amb)";
+  const side = alarm.thresholdBreached === "max" ? "上限超え" : "下限割れ";
+  const name = sensor?.name ?? "削除されたセンサー";
+  return (
+    <li {...swipe} className="grid select-none grid-cols-[5.5rem_2.5rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-gray-200 px-3 py-1.5 text-xs last:border-b-0">
+      <span className="font-num text-gray-500">{formatLogTime(alarm.triggeredAt)}</span>
+      <span className="font-bold" style={{ color }}>
+        {kind}
+      </span>
+      <span className={resolved ? "text-gray-500" : "text-gray-900"}>
+        {name} {side} <span className="font-num">{formatSensorValue(alarm.value, sensor?.unit ?? "")}</span>
+      </span>
+      {isActive ? (
+        <button type="button" disabled={pending} onClick={onAcknowledge} aria-label={`${name}を確認`} className="min-h-9 rounded border border-gray-300 px-2 hover:bg-gray-100 disabled:opacity-40">
+          確認
+        </button>
+      ) : (
+        <span className="text-gray-500">{alarm.status === "acknowledged" ? "確認済み" : ""}</span>
+      )}
+    </li>
   );
 }
 

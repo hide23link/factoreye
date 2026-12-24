@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, renderWithQueryClient, screen } from "../test/test-utils";
+import { cleanup, fireEvent, renderWithQueryClient, screen } from "../test/test-utils";
 import { useKioskStore } from "../store/useKioskStore";
 import { useUiStore } from "../store/useUiStore";
 import { KioskBar } from "./KioskBar";
@@ -47,16 +47,33 @@ describe("KioskBar", () => {
     expect(useUiStore.getState()).toMatchObject({ selectedDashboardId: "b", kiosk: true });
   });
 
-  it("自動切替の間隔を選ぶと、切替の対象を外せる。設定は端末に保存される", async () => {
+  it("自動で切り替える間隔を選ぶと、出さない画面を外せる。設定は端末に保存される", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<KioskBar dashboardId="a" onExit={() => {}} onInteract={() => {}} />);
 
-    await user.selectOptions(await screen.findByLabelText("自動切替の間隔"), "30");
-    await user.click(screen.getByText("切替の対象"));
-    await user.click(screen.getByRole("checkbox", { name: "ボードc" }));
+    // 札を押すたびに、次の間隔になる（オフ → 15秒 → 30秒）
+    const dial = await screen.findByRole("spinbutton", { name: "自動で切り替え" });
+    await user.click(dial);
+    await user.click(dial);
+    await user.click(screen.getByRole("button", { name: /ボードc/ }));
 
+    expect(screen.getByRole("button", { name: /ボードc/ })).toHaveAttribute("aria-pressed", "false");
     expect(useKioskStore.getState()).toMatchObject({ cycleSeconds: 30, cycleExcluded: ["c"] });
     expect(JSON.parse(localStorage.getItem("factoreye.kiosk") ?? "{}")).toEqual({ cycleSeconds: 30, cycleExcluded: ["c"] });
+  });
+
+  it("終える帯は、押しただけでは終えず、Enter で終える", async () => {
+    const onExit = vi.fn();
+    const user = userEvent.setup();
+    renderWithQueryClient(<KioskBar dashboardId="a" onExit={onExit} onInteract={() => {}} />);
+    const pull = screen.getByRole("button", { name: /壁掛けを終える/ });
+
+    fireEvent.click(pull, { detail: 1 });
+    expect(onExit).not.toHaveBeenCalled();
+
+    pull.focus();
+    await user.keyboard("{Enter}");
+    expect(onExit).toHaveBeenCalledTimes(1);
   });
 
   it("操作すると onInteract を呼ぶ（バーが隠れるまでの時間を延ばすため）", async () => {
