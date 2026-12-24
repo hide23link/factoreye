@@ -10,9 +10,12 @@ import { drag, resetGrab } from "../../test/grab";
 import { act, fireEvent, renderHook, renderWithQueryClient, screen, waitFor, within } from "../../test/test-utils";
 import type { Alarm, DashboardDetail, Sensor, Widget } from "../../types";
 import { useNarrowScreen } from "../../hooks/useNarrowScreen";
+import { startLimit } from "../settings/sensor-scale";
 import { AlarmAlertWidget } from "../widgets/AlarmAlertWidget";
 import { PhoneApp } from "./PhoneApp";
 import { Stepper } from "./ui";
+import { useDraftGuard } from "./useDraftGuard";
+import { tileHeight } from "./widget-info";
 
 vi.mock("../../lib/api", () => ({
   fetchHealth: vi.fn(),
@@ -370,5 +373,45 @@ describe("15. 通知と期間のボタン", () => {
     await me.click(screen.getByRole("button", { name: /大きく見る/ }));
 
     expect(screen.queryByRole("button", { name: "24時間" })).not.toBeInTheDocument();
+  });
+});
+
+describe("再評価で見つかったもの", () => {
+  it("危険を先に入れても、注意は今の値と危険の間に入る。危険は注意の外側に入る", () => {
+    const critical = startLimit(sensor, "thresholdMaxCritical", 26);
+    const warning = startLimit({ ...sensor, thresholdMaxCritical: critical }, "thresholdMaxWarning", 26);
+    expect(warning).toBeGreaterThan(26);
+    expect(warning).toBeLessThan(critical);
+    expect(startLimit({ ...sensor, thresholdMaxWarning: 90 }, "thresholdMaxCritical", 26)).toBeGreaterThan(90);
+    const low = startLimit(sensor, "thresholdMinCritical", 26);
+    const lowWarning = startLimit({ ...sensor, thresholdMinCritical: low }, "thresholdMinWarning", 26);
+    expect(lowWarning).toBeLessThan(26);
+    expect(lowWarning).toBeGreaterThan(low);
+  });
+
+  it("7 インチのタッチ画面（800x480）は PC の画面、横のスマホ（932x430）はスマホの画面", () => {
+    media((query) => query === "(pointer: coarse)");
+    vi.stubGlobal("screen", { width: 800, height: 480 });
+    expect(renderHook(() => useNarrowScreen()).result.current).toBe(false);
+    vi.stubGlobal("screen", { width: 932, height: 430 });
+    expect(renderHook(() => useNarrowScreen()).result.current).toBe(true);
+  });
+
+  it("保存が終わる前に画面を離れても、2 つ戻らない", () => {
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const twice = renderHook(() => useDraftGuard(true));
+    twice.result.current.leave();
+    twice.result.current.leave();
+    expect(back).toHaveBeenCalledTimes(1);
+    const gone = renderHook(() => useDraftGuard(true));
+    gone.unmount();
+    gone.result.current.leave();
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+  });
+
+  it("線の多いグラフは、凡例の分だけ高くする", () => {
+    const graph = (ids: string[]) => widget("g", "", { type: "SensorGraph", sensorId: ids[0], config: { sensorIds: ids } });
+    expect(tileHeight(graph(["a", "b", "c"]))).toBeGreaterThan(tileHeight(graph(["a"])) as number);
   });
 });

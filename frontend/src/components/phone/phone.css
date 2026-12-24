@@ -46,8 +46,9 @@ body.phone-ui [role="status"] button {
   flex: none;
 }
 
-/* 部品の中のボタン・選択欄（アラームの「確認」、配置図の「配置を編集」など）も、指で押せる大きさにする */
-body.phone-ui main :is(button, select, input:not([type="checkbox"]):not([type="radio"])) {
+/* 部品の中のボタン・選択欄（アラームの「確認」、配置図の「配置を編集」など）も、指で押せる大きさにする。
+   「画面」の部品（inert）は全体が 1 つのボタンなので、中は広げない（凡例がグラフの場所を取らないように） */
+body.phone-ui main :is(button, select, input:not([type="checkbox"]):not([type="radio"])):not([inert] *) {
   min-height: 44px;
   min-width: 44px;
 }

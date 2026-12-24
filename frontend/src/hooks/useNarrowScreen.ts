@@ -1,14 +1,16 @@
 import { useSyncExternalStore } from "react";
 
-// この幅・短い辺以下は、スマホの画面（components/phone）を出す
+// この幅以下は、スマホの画面（components/phone）を出す
 const LIMIT = 575;
+// 横に回したスマホの短い辺は 440px ほど。480px の 7 インチのタッチ画面（壁掛けの Raspberry Pi など）は、PC の画面のまま
+const PHONE_SHORT_SIDE = 479;
 const NARROW = `(max-width: ${LIMIT}px)`;
 const COARSE = "(pointer: coarse)";
 
 /** 幅が狭いか、指の端末で短い辺が狭いか。短い辺で見るので、端末を横に回しても画面は切り替わらない（入力中の内容が残る） */
 function isPhone(): boolean {
   if (window.matchMedia?.(NARROW).matches === true) return true;
-  return window.matchMedia?.(COARSE).matches === true && Math.min(window.screen.width, window.screen.height) <= LIMIT;
+  return window.matchMedia?.(COARSE).matches === true && Math.min(window.screen.width, window.screen.height) <= PHONE_SHORT_SIDE;
 }
 
 function subscribe(onChange: () => void) {

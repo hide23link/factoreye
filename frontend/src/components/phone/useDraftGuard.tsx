@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "../ConfirmDialog";
 import { back, useLeaveGuard } from "./nav";
@@ -21,7 +21,16 @@ export function useDraftGuard(changed: boolean) {
       return true;
     }, []),
   );
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  // 戻るのは 1 回だけ。保存を待つ間に画面を離れていたら、何もしない（もう 1 つ前まで戻らないように）
   const leave = () => {
+    if (leaving.current || !mounted.current) return;
     leaving.current = true;
     back();
   };

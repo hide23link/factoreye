@@ -71,5 +71,18 @@ export function startLimit(sensor: Sensor, key: LimitKey, value: number | null):
   if (value === null) return placed;
   const margin = (scale.max - scale.min) * (critical ? 0.2 : 0.1);
   const away = snap(upper ? value + margin : value - margin, scale.step);
-  return upper ? Math.max(placed, away) : Math.min(placed, away);
+  return insideOrder(sensor, key, upper ? Math.max(placed, away) : Math.min(placed, away), value, scale);
+}
+
+/** 注意（軽故障）が危険（重故障）より先に出るように、同じ側のもう一方と重なる値をずらす */
+function insideOrder(sensor: Sensor, key: LimitKey, start: number, value: number | null, scale: Scale): number {
+  const critical = key.endsWith("Critical");
+  const other = sensor[(critical ? key.replace("Critical", "Warning") : key.replace("Warning", "Critical")) as LimitKey];
+  if (other === null) return start;
+  const sign = key.startsWith("thresholdMax") ? 1 : -1;
+  const gap = (scale.max - scale.min) * 0.1;
+  if (critical) return (start - other) * sign > 0 ? start : snap(other + sign * gap, scale.step);
+  if ((other - start) * sign > 0) return start;
+  const room = value !== null && (other - value) * sign > 0;
+  return snap(room ? (value + other) / 2 : other - sign * gap, scale.step);
 }

@@ -54,7 +54,14 @@ export function NewDevicePage() {
   // キーは 1 回しか出せないので、作っている間と小窓が出ている間は、端末の「戻る」を受け付けない
   const shown = useRef(false);
   shown.current = created !== null;
-  useLeaveGuard(useCallback(() => shown.current || queryClient.isMutating() > 0, [queryClient]));
+  useLeaveGuard(
+    useCallback(() => {
+      if (shown.current) return true;
+      if (queryClient.isMutating() === 0) return false;
+      useEditorStore.getState().showToast("キーを作っています。終わるまで待ってください");
+      return true;
+    }, [queryClient]),
+  );
   return (
     <Screen title="機器を追加">
       <div className="phone-form">

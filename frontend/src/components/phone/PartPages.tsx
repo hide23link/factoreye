@@ -129,7 +129,8 @@ export function BigPage({ id }: { id: string }) {
   if (!dashboard || !widget) return <Missing loading={!dashboard} />;
   const graph = isGraphWidget(widget);
   const timed = graph || widget.type === "TargetStrip" || widget.type === "StateTimeline";
-  const height = graph ? "60vh" : isHalfWidth(widget.type) ? 320 : tileHeight(widget);
+  // 配置図は、編集中に「まだ置いていない機器」が下に並ぶので、中身に合わせて伸ばす
+  const height = graph ? "60vh" : widget.type === "FloorPlan" ? "auto" : isHalfWidth(widget.type) ? 320 : tileHeight(widget);
   return (
     <Screen title={name}>
       <div className="grid grid-cols-2">

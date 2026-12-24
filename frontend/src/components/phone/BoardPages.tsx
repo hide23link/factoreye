@@ -175,8 +175,17 @@ function BoardEditBody({ dashboard }: { dashboard: DashboardDetail }) {
   const changed = name.trim() !== base.name || description !== base.description;
   const { leave, dialog } = useDraftGuard(changed);
   const shown = !cycleExcluded.includes(dashboardId);
+  const [saving, setSaving] = useState(false);
+  const [nameMissing, setNameMissing] = useState(false);
   const submit = async () => {
+    setNameMissing(!name.trim());
+    if (!name.trim()) return;
     if (!changed) return leave();
+    setSaving(true);
+    await saveChanges();
+    setSaving(false);
+  };
+  const saveChanges = async () => {
     if (!(await renameTo(dashboard, name.trim()))) return;
     if (description !== base.description) {
       const saved = await save.mutateAsync({ description }).then(
@@ -205,10 +214,10 @@ function BoardEditBody({ dashboard }: { dashboard: DashboardDetail }) {
         value={shown}
         onChange={(next) => update({ cycleExcluded: next ? cycleExcluded.filter((id) => id !== dashboardId) : [...cycleExcluded, dashboardId] })}
       />
-      <ErrorText>{error ?? (save.isError ? describeActionError(save.error, "説明の保存") : null)}</ErrorText>
+      <ErrorText>{nameMissing ? "名前を入れてください。" : error ?? (save.isError ? describeActionError(save.error, "説明の保存") : null)}</ErrorText>
       <Stack>
-        <Button tone="primary" onClick={() => void submit()}>
-          保存する
+        <Button tone="primary" disabled={saving} onClick={() => void submit()}>
+          {saving ? "保存しています…" : "保存する"}
         </Button>
       </Stack>
       {dialog}

@@ -15,7 +15,10 @@ export const isHalfWidth = (type: WidgetType) => HALF.has(type);
 
 export function tileHeight(widget: Widget): number | "auto" {
   if (HALF.has(widget.type)) return 200;
-  if (widget.type === "SensorGraph" || widget.type === "MultiSensorComparison") return 280;
+  // グラフは、線が増えると凡例が増えるので、その分だけ高くする（線を描く場所を残す）
+  if (widget.type === "SensorGraph" || widget.type === "MultiSensorComparison") {
+    return 280 + 40 * Math.min(5, Math.max(0, sensorIdsOfWidget(widget).length - 1));
+  }
   // 達成ストリップは、センサー 1 つが約 55px。ほかに説明・目盛り・凡例
   if (widget.type === "TargetStrip") return 140 + 56 * Math.max(1, sensorIdsOfWidget(widget).length);
   return narrowStyleHeight(widget);
