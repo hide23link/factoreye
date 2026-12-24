@@ -1,17 +1,19 @@
 /**
  * ラインの部品「ライン全体図」。工程を左から右へ、並列の号機を縦に並べ、号機ごとの状態・今の間隔・生産数を出す。
+ * 号機の測定値も出し、範囲外は赤と「⚠」、異常はコードの名前を出す。
  * 狭いとき（スマホなど）は上から下へ並べる。入りきらないときは表示を詰め、それでも入らなければ部品の中でスクロールする。
  *
  * 【誰が使うか】WidgetCard.tsx と DashboardLinkView.tsx が、種類が "LineFlow" のときに出す。
  */
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment } from "react";
 
 import type { LineData } from "../../hooks/useLineData";
-import { useElementSize } from "../../hooks/useElementSize";
 import { useNarrowScreen } from "../../hooks/useNarrowScreen";
 import { PART_COLOR, PART_LABEL, PART_MARK, formatSeconds, passedSince, type StationView } from "../../lib/line-state";
+import { isMeasured } from "../../lib/line-definition";
 import type { Line, Widget } from "../../types";
 import { LinePart } from "./LinePart";
+import { useFit } from "./useFit";
 
 export function LineFlowWidget({ widget }: { widget: Widget }) {
   return <LinePart widget={widget} minBody={100}>{(line, data) => <Flow line={line} data={data} />}</LinePart>;
@@ -28,21 +30,8 @@ const TALL = 300;
  */
 const DENSEST = 4;
 
-function useFit(count: number) {
-  const ref = useRef<HTMLDivElement>(null);
-  const size = useElementSize(ref);
-  const key = `${size.width}x${size.height}:${count}`;
-  const [fit, setFit] = useState({ key, level: 0 });
-  const level = fit.key === key ? fit.level : 0;
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && level < DENSEST && el.scrollHeight > el.clientHeight + 1) setFit({ key, level: level + 1 });
-  }, [key, level]);
-  return { ref, level, width: size.width, height: size.height };
-}
-
 function Flow({ line, data }: { line: Line; data: LineData }) {
-  const { ref, level, width, height } = useFit(data.views.length);
+  const { ref, level, width, height } = useFit(data.views.length, DENSEST);
   const phone = useNarrowScreen();
   const chips = level === DENSEST;
   // PC の低い部品は、狭くても縦に並べない（最初の 1〜2 台しか見えなくなるため）
@@ -82,19 +71,34 @@ function Station({ view, level, shiftStart }: { view: StationView; level: number
   const color = PART_COLOR[state];
   const count = passedSince(signals.passes, shiftStart) * station.perSignal;
   // 通信なしの号機の値は「—」
+  const measures = view.items.filter((v) => v.item.kind === "value");
+  const alarm = view.items.find((v) => v.item.kind === "alarm" && v.bad);
+  const label = state === "alarm" && alarm ? alarm.text : PART_LABEL[state];
+  const warned = measures.some((v) => v.bad);
+  const counted = isMeasured(station);
   const values = state === "offline" ? "—" : `${estimated && interval !== null ? "約" : ""}${formatSeconds(interval)} / ${count.toLocaleString("ja-JP")}個`;
   const inline = level >= 2;
   return (
     <div
       className={`min-w-0 rounded-lg border-2 px-1.5 [overflow-wrap:anywhere] ${level === 0 ? "py-0.5" : "flex flex-wrap items-baseline gap-x-1.5"} ${inline ? "text-[11px]" : ""} ${state === "none" ? "border-dashed" : ""}`}
       style={{ borderColor: color, background: `color-mix(in srgb, ${color} 7%, #fff)` }}
-      title={`${station.name} ${PART_LABEL[state]}`}
+      title={[`${station.name} ${label}`, ...view.items.map((v) => `${v.item.name} ${v.text}`)].join(" / ")}
     >
       <p className={`font-bold leading-tight ${inline ? "" : "text-sm"}`}>{station.name}</p>
       <p className={`whitespace-nowrap font-extrabold leading-tight ${inline ? "" : "text-sm"}`} style={{ color }}>
-        {PART_MARK[state]} {level < 4 && PART_LABEL[state]}
+        {PART_MARK[state]} {level < 4 && label}
+        {warned && <span className="text-[#c01d3b]"> ⚠</span>}
       </p>
-      {level < 3 && state !== "none" && state !== "unset" && <p className={`tabular-nums leading-tight text-[#4a5d85] ${inline ? "" : "w-full text-xs"}`}>{values}</p>}
+      {level < 3 && counted && state !== "unset" && <p className={`tabular-nums leading-tight text-[#4a5d85] ${inline ? "" : "w-full text-xs"}`}>{values}</p>}
+      {level === 0 && measures.length > 0 && (
+        <p className="flex w-full flex-wrap gap-x-2 text-xs tabular-nums leading-tight">
+          {measures.map((v) => (
+            <span key={v.item.id} className={v.bad ? "font-extrabold text-[#c01d3b]" : ""}>
+              {v.text}
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

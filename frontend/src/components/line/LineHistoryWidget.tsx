@@ -1,6 +1,6 @@
 /**
- * ラインの部品「停止・遅れ・異常の履歴」。この直の停止・遅れ・通信なしを新しい順に出し、号機で絞れる。
- * （異常は PLC の項目を足すときに入れる）
+ * ラインの部品「停止・遅れ・異常の履歴」。この直の停止・遅れ・通信なし・異常・測定値の範囲外を新しい順に出し、号機で絞れる。
+ * 復旧した分も残す。
  *
  * 【誰が使うか】WidgetCard.tsx と DashboardLinkView.tsx が、種類が "LineHistory" のときに出す。
  */
@@ -48,8 +48,8 @@ const PHONE_ROWS = 10;
 /** 一度に描く件数の上限 */
 const MAX_ROWS = 100;
 
-const EMPTY = "この直の停止・遅れはありません";
-const KIND = { stop: ["停止", "#c01d3b"], slow: ["注意", "#b45309"], offline: ["通信なし", "#64748b"] } as const;
+const EMPTY = "この直の停止・遅れ・異常はありません";
+const KIND = { stop: ["停止", "#c01d3b"], slow: ["注意", "#b45309"], offline: ["通信なし", "#64748b"], alarm: ["異常", "#c01d3b"], range: ["注意", "#b45309"] } as const;
 
 function History({ data, stationId }: { data: LineData; stationId: string | undefined }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
       {narrow ? (
         <ul className="text-xs tabular-nums">
           {shown.map((row) => (
-            <Item key={`${row.stationId}-${row.kind}-${row.time}`} row={row} />
+            <Item key={rowKey(row)} row={row} />
           ))}
           {rows.length === 0 && <li className="px-1.5 py-2 text-[#4a5d85]">{EMPTY}</li>}
         </ul>
@@ -83,7 +83,7 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
         </thead>
         <tbody>
           {shown.map((row) => (
-            <Row key={`${row.stationId}-${row.kind}-${row.time}`} row={row} withPlace={withPlace} />
+            <Row key={rowKey(row)} row={row} withPlace={withPlace} />
           ))}
           {rows.length === 0 && (
             <tr>
@@ -104,7 +104,14 @@ function History({ data, stationId }: { data: LineData; stationId: string | unde
   );
 }
 
-const stateWord = (row: HistoryRow) => (row.ongoing && row.kind === "stop" ? "停止中" : KIND[row.kind][0]);
+const rowKey = (row: HistoryRow) => `${row.stationId}-${row.itemId ?? ""}-${row.kind}-${row.time}`;
+
+function stateWord(row: HistoryRow): string {
+  if (row.kind === "stop") return row.ongoing ? "停止中" : KIND.stop[0];
+  if (row.kind !== "alarm" && row.kind !== "range") return KIND[row.kind][0];
+  // 通信なしで途切れた異常・範囲外は、復旧したか分からない
+  return row.ongoing ? "発生中" : row.recovered ? "復旧" : "不明";
+}
 
 function Item({ row }: { row: HistoryRow }) {
   return (

@@ -141,6 +141,7 @@ function TypeSettings({ widget, actions }: SectionProps) {
     case "LineFlow":
     case "LineChart":
     case "LineHistory":
+    case "LineMeasure":
       return (
         <Section title="ライン">
           <p className="text-sm text-gray-500">表示するラインや期間は、部品の上の欄で選びます。工程・号機・センサーは、ラインの設定で変えます（同じラインを出す部品すべてに反映されます）。</p>

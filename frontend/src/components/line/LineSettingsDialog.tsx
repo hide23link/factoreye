@@ -1,5 +1,5 @@
 /**
- * ラインの設定の窓。ラインの追加・削除・並べ替えと、ラインごとの基準、工程と号機、号機のセンサー、
+ * ラインの設定の窓。ラインの追加・削除・並べ替えと、ラインごとの基準、工程と号機、号機のセンサーと項目（測定値・信号）、
  * 工場の直と休憩（全ライン共通）を入力する。
  * 入力は下書きで、「保存」を押すまで画面の部品には反映しない（ほかの画面が先に保存していたら、保存できない）。
  *
@@ -12,10 +12,11 @@ import { useLineConfig, useSensors } from "../../hooks/queries";
 import { useOldMonitorLines } from "../../hooks/useOldMonitorLines";
 import { saveLineConfig } from "../../lib/api";
 import { describeActionError, errorStatus } from "../../lib/errors";
-import { MAX_LINES, MAX_STAGES, MAX_STATIONS, copyLine, formatDuration, lineProblem, moved, newLine, newStage, newStation, placeName, stopLimit } from "../../lib/line-definition";
+import { ITEM_KINDS, ITEM_NAMES, MAX_ITEMS, MAX_LINES, MAX_STAGES, MAX_STATIONS, copyLine, formatDuration, lineProblem, moved, newItem, newLine, newStage, newStation, placeName, stopLimit } from "../../lib/line-definition";
 import { effectiveShifts, shiftProblem } from "../../lib/shifts";
 import { useLineDialogStore, type LineDialogTarget } from "../../store/useLineDialogStore";
-import type { Line, LineConfig, LineStage, LineStation, Sensor } from "../../types";
+import { limitsOf, rangeText } from "../../lib/line-items";
+import type { Line, LineConfig, LineItem, LineStage, LineStation, Sensor } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { NumberField } from "../editor/controls";
 import { ShiftFields } from "./ShiftFields";
@@ -332,19 +333,7 @@ interface StationProps {
 
 function StationFields({ station, sensors, first, last, onChange, onMove, onRemove }: StationProps) {
   const set = (change: Partial<LineStation>) => onChange({ ...station, ...change });
-  const sensorSelect = (label: string, value: string | null, commit: (id: string | null) => void) => (
-    <Field label={label}>
-      <select aria-label={label} className={INPUT} value={value ?? ""} onChange={(e) => commit(e.target.value || null)}>
-        <option value="">なし</option>
-        {value !== null && !sensors?.some((s) => s.id === value) && <option value={value}>{sensors ? "未設定（削除されたセンサー）" : "読み込み中..."}</option>}
-        {sensors?.map((sensor) => (
-          <option key={sensor.id} value={sensor.id}>
-            {sensor.name}（{sensor.unit}）
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
+  const sensorSelect = (label: string, value: string | null, commit: (id: string | null) => void) => <SensorSelect label={label} value={value} sensors={sensors} onChange={commit} />;
   return (
     <div className="mt-2 border-t border-dashed border-gray-200 pt-2">
       <div className={GRID}>
@@ -358,6 +347,18 @@ function StationFields({ station, sensors, first, last, onChange, onMove, onRemo
           <NumberField label="この号機の基準の間隔（秒）" value={station.baseSeconds} min={0.1} max={86400} allowEmpty placeholder="ラインと同じ" onCommit={(baseSeconds) => set({ baseSeconds })} />
         </Field>
       </div>
+      {station.items.map((item) => (
+        <ItemFields
+          key={item.id}
+          item={item}
+          sensors={sensors}
+          onChange={(next) => set({ items: station.items.map((t) => (t.id === next.id ? next : t)) })}
+          onRemove={() => set({ items: station.items.filter((t) => t.id !== item.id) })}
+        />
+      ))}
+      <button type="button" className={`${BUTTON} mt-2 border-dashed`} disabled={station.items.length >= MAX_ITEMS} onClick={() => set({ items: [...station.items, newItem()] })}>
+        ＋ 項目（測定値・信号）
+      </button>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <button type="button" className={BUTTON} disabled={first} onClick={() => onMove(-1)}>
           ↑
@@ -369,6 +370,65 @@ function StationFields({ station, sensors, first, last, onChange, onMove, onRemo
           号機を削除
         </button>
       </div>
+    </div>
+  );
+}
+
+function SensorSelect({ label, value, sensors, onChange }: { label: string; value: string | null; sensors: Sensor[] | undefined; onChange: (id: string | null) => void }) {
+  return (
+    <Field label={label}>
+      <select aria-label={label} className={INPUT} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">なし</option>
+        {value !== null && !sensors?.some((s) => s.id === value) && <option value={value}>{sensors ? "未設定（削除されたセンサー）" : "読み込み中..."}</option>}
+        {sensors?.map((sensor) => (
+          <option key={sensor.id} value={sensor.id}>
+            {sensor.name}（{sensor.unit}）
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+/** 範囲はセンサーのしきい値を使うので、ここでは入力せず、今の値を見せる */
+function itemNote(item: LineItem, sensors: Sensor[] | undefined): string | null {
+  const sensor = sensors?.find((s) => s.id === item.sensorId);
+  if (item.kind !== "value" || !sensor) return null;
+  return `範囲: ${rangeText({ ...limitsOf(sensor), unit: sensor.unit === "-" ? "" : sensor.unit })}（センサーの設定のアラームしきい値）`;
+}
+
+function ItemFields({ item, sensors, onChange, onRemove }: { item: LineItem; sensors: Sensor[] | undefined; onChange: (item: LineItem) => void; onRemove: () => void }) {
+  const set = (change: Partial<LineItem>) => onChange({ ...item, ...change });
+  // 名前を変えていなければ、種類に合わせて付け直す
+  const changeKind = (kind: LineItem["kind"]) => set({ kind, name: item.name === ITEM_NAMES[item.kind] ? ITEM_NAMES[kind] : item.name });
+  const note = itemNote(item, sensors);
+  return (
+    <div role="group" aria-label={`項目 ${item.name}`} className="mt-2 border-l-4 border-gray-200 pl-2">
+      <div className={GRID}>
+        {/* 選択肢の文が長いので、横いっぱいに使う（切れないように） */}
+        <div className="col-span-full min-w-0">
+          <Field label="項目の種類">
+            <select aria-label="項目の種類" className={INPUT} value={item.kind} onChange={(e) => changeKind(e.target.value as LineItem["kind"])}>
+              {Object.entries(ITEM_KINDS).map(([kind, label]) => (
+                <option key={kind} value={kind}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Name label="項目の名前" value={item.name} onChange={(name) => set({ name })} />
+        <SensorSelect label="項目のセンサー" value={item.sensorId} sensors={sensors} onChange={(sensorId) => set({ sensorId })} />
+        {item.kind === "alarm" && (
+          <Field label="コードの名前">
+            <input aria-label="コードの名前" className={INPUT} maxLength={500} placeholder="1=過負荷, 2=扉が開" value={item.codes} onChange={(e) => set({ codes: e.target.value })} />
+          </Field>
+        )}
+      </div>
+      {note && <p className="mt-1 text-xs text-gray-500">{note}</p>}
+      <button type="button" className={`${BUTTON} mt-1 text-red-600`} onClick={onRemove}>
+        項目を削除
+      </button>
     </div>
   );
 }

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Line } from "../types";
 import { tailRange, toSignals, type Sample } from "./line-data";
-import { newLine, newStation } from "./line-definition";
-import { judgeStation, passedSince, summarizeLine, type StationView } from "./line-state";
+import { newItem, newLine, newStation } from "./line-definition";
+import type { ItemSource } from "./line-items";
+import { historyRows, judgeStation, passedSince, summarizeLine, type StationView } from "./line-state";
 import type { ShiftTime } from "./shifts";
 
 const NOW = 10_000_000;
@@ -11,7 +12,7 @@ const NOW = 10_000_000;
 const WORK: ShiftTime = { start: 0, end: NOW * 2, off: [] };
 /** 5 秒ごとの受信。agoSeconds 秒前で終わる */
 const samples = (value: number, agoSeconds = 0): Sample[] =>
-  Array.from({ length: 60 }, (_, i) => ({ time: NOW - (agoSeconds + (59 - i) * 5) * 1000, n: 1, sum: value, avg: value, max: value }));
+  Array.from({ length: 60 }, (_, i) => ({ time: NOW - (agoSeconds + (59 - i) * 5) * 1000, n: 1, sum: value, min: value, avg: value, max: value }));
 
 function judge(line: Line, count: Sample[] | null, cycle: Sample[] | null, perSignal = 1): StationView {
   const station = { ...line.stages[0].stations[0], countSensorId: "c", cycleSensorId: "t", perSignal };
@@ -60,5 +61,50 @@ describe("期間より前の受信を読む範囲", () => {
   it("読んだ期間に、最後の受信より前が 200 区間分あれば要らない", () => {
     expect(tailRange(5_000_000, 0, 5)).toBeNull();
     expect(tailRange(-90_000_000, 0, 5)).toEqual({ from: -91_000_000, to: -89_995_000 });
+  });
+});
+
+describe("項目（測定値・信号）", () => {
+  const sensor = { unit: "℃", thresholdMinWarning: null, thresholdMinCritical: null, thresholdMaxWarning: 80, thresholdMaxCritical: null };
+  const source = (kind: ItemSource["item"]["kind"], list: Sample[]): ItemSource => ({ item: { ...newItem(), kind, name: "温度", sensorId: "s" }, sensor, samples: list, latest: undefined });
+
+  function withItems(counted: boolean, items: ItemSource[], agoSeconds = 0): StationView {
+    // 通過は 5 秒ごと
+    const line = { ...newLine("a"), baseSeconds: 5 };
+    const station = { ...line.stages[0].stations[0], countSensorId: counted ? "c" : null, items: items.map((i) => i.item) };
+    line.stages[0].stations = [station];
+    const signals = toSignals(counted ? samples(1) : null, null);
+    return judgeStation({ line, station, stage: line.stages[0], signals, items, missing: false, lastSeen: NOW - agoSeconds * 1000, lastCycleAt: null, work: WORK, now: NOW });
+  }
+  const line = newLine("a");
+
+  it("運転信号が 0 なら、通過があっても待たずに停止として記録する", () => {
+    const view = withItems(true, [source("run", [...samples(1, 10), ...samples(0).slice(-2)])]);
+    expect(view.state).toBe("stop");
+    // 1 つ目は、直の始まりから最初の通過までの停止
+    expect(view.stops).toHaveLength(2);
+    expect(view.stops[1].seconds).toBeLessThan(view.limit);
+  });
+
+  it("異常の間は停止になり、復旧した異常も履歴に残る", () => {
+    expect(withItems(true, [source("alarm", samples(2))]).state).toBe("alarm");
+    const recovered = withItems(true, [source("alarm", [...samples(2, 100), ...samples(0).slice(-19)])]);
+    expect(recovered.state).toBe("ok");
+    expect(historyRows([recovered]).filter((r) => r.kind === "alarm")).toMatchObject([{ text: "異常: コード2", ongoing: false, recovered: true }]);
+  });
+
+  it("測定値の範囲外は状態を変えず、注意に出す", () => {
+    const view = withItems(true, [source("value", samples(90))]);
+    expect(view.state).toBe("ok");
+    expect(summarizeLine(line, [view], WORK, NOW).warns).toEqual(["工程1: 温度 90℃"]);
+  });
+
+  it("項目だけの号機は「測定のみ」か「運転中」。黙れば「通信なし」で、停止にしない", () => {
+    expect(withItems(false, [source("value", samples(20))]).state).toBe("meas");
+    const running = withItems(false, [source("run", samples(1))]);
+    expect(running.state).toBe("run");
+    const lost = withItems(false, [source("run", samples(1, 100))], 100);
+    expect(lost).toMatchObject({ state: "offline", stops: [] });
+    expect(lost.items[0].text).toBe("—");
   });
 });

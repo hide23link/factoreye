@@ -151,12 +151,23 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   },
   {
     type: "LineHistory",
-    label: "停止・遅れの履歴",
-    description: "本日の停止・遅れ・通信なしの記録。地点で絞れる",
+    label: "停止・遅れ・異常の履歴",
+    description: "この直の停止・遅れ・通信なし・異常・範囲外の記録。地点で絞れる",
     width: 4,
     height: 10,
     minWidth: 3,
     minHeight: 4,
+    suitedSensor: null,
+    defaultConfig: {},
+  },
+  {
+    type: "LineMeasure",
+    label: "測定値と信号",
+    description: "号機の温度・電流などの今の値と直近30分の線、運転信号、異常コードを出す",
+    width: 4,
+    height: 6,
+    minWidth: 3,
+    minHeight: 3,
     suitedSensor: null,
     defaultConfig: {},
   },
@@ -180,7 +191,7 @@ export function widgetKind(type: WidgetType): WidgetKind | undefined {
 }
 
 /** ライン定義を見る部品（センサーを直接は持たない） */
-export const isLinePart = (type: WidgetType) => type === "LineKpi" || type === "LineFlow" || type === "LineChart" || type === "LineHistory";
+export const isLinePart = (type: WidgetType) => type === "LineKpi" || type === "LineFlow" || type === "LineChart" || type === "LineHistory" || type === "LineMeasure";
 
 export function widgetLabel(type: WidgetType): string {
   return widgetKind(type)?.label ?? LEGACY_LABEL[type] ?? type;

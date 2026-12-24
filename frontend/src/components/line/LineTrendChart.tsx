@@ -1,45 +1,51 @@
 /**
  * 「間隔と生産数の推移」のグラフ。上の段が間隔（上ほど早い。基準の幅を緑の帯に）、下の段が区切りごとの生産数（濃い棒）と
  * 累計（うしろの薄い棒。直ごとに 0 から）・計画（破線）。停止は赤、通信なしは灰色に塗る（休憩と直の外は塗らない）。ほかの号機の間隔を重ねられる。
- * 指す（触れる）と、その時刻の値を出す。大きさは、置いた枠に合わせる。
+ * 測定値を重ねると、右に目盛りを出す。指す（触れる）と、その時刻の値を出す。大きさは、置いた枠に合わせる。
  *
  * 【誰が使うか】components/line/LineChartWidget.tsx。
  */
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef } from "react";
 
 import type { LineData } from "../../hooks/useLineData";
 import { useElementSize } from "../../hooks/useElementSize";
 import { excludeRanges } from "../../lib/line-monitor";
 import { shiftAt, workSeconds } from "../../lib/shifts";
-import { OVER_COLORS, binSeconds, binsOf, type Bin } from "../../lib/line-chart";
+import { AXIS_WIDTH, binSeconds, binsOf, seriesAt, valueSeries, type Bin } from "../../lib/line-chart";
 import { formatSeconds, troubleRanges, type StationView } from "../../lib/line-state";
 import { placeName } from "../../lib/line-definition";
+import type { ItemView } from "../../lib/line-items";
 import { formatChartTime } from "../../lib/time";
 import type { Line, Shift } from "../../types";
+import { OwnScaleLines, TimeTicks } from "./chart-parts";
+import { TEXT } from "./line-style";
+import { usePointedTime } from "./usePointedTime";
 
 const LEFT = 34;
 const RIGHT = 6;
-const TEXT = { fontSize: 11, fill: "#0d2150" };
 
 interface Props {
   line: Line;
   data: LineData;
   /** 見る対象（1 つの号機、または出口の並列の号機） */
   views: StationView[];
-  over: StationView[];
+  over: { view: StationView; color: string }[];
+  /** 重ねる測定値 */
+  values: { item: ItemView; name: string; color: string }[];
   spanMs: number;
   shifts: Shift[];
 }
 
-export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Props) {
+export function LineTrendChart({ line, data, views, over, values, spanMs, shifts }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const size = useElementSize(ref);
-  const [pointed, setPointed] = useState<number | null>(null);
   const W = Math.max(200, size.width || 600);
   const H = Math.max(120, size.height || 320);
   const { now, width } = data;
   const from = now - spanMs;
-  const pw = W - LEFT - RIGHT;
+  const right = RIGHT + values.length * AXIS_WIDTH;
+  const pw = W - LEFT - right;
+  const { pointed, handlers } = usePointedTime({ from, now, spanMs, width: W, left: LEFT, plot: pw });
   const x = (time: number) => LEFT + ((Math.max(from, Math.min(now, time)) - from) / spanMs) * pw;
 
   // 並列の出口は、速度の合計の逆数が基準
@@ -48,7 +54,9 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
   const step = binSeconds(base, width, spanMs, pw);
   const shiftStartOf = (time: number) => shiftAt(shifts, time).start;
   const bins = binsOf(views, from, now, step, shiftStartOf);
-  const overBins = over.map((view) => binsOf([view], from, now, step, shiftStartOf));
+  const overBins = over.map(({ view }) => binsOf([view], from, now, step, shiftStartOf));
+  const valueStep = Math.max(width, Math.ceil(spanMs / 1000 / (pw / 3)));
+  const series = values.map(({ item, name, color }) => valueSeries(item, name, color, from, now, valueStep));
   const { off } = data.work;
 
   const two = H >= 220;
@@ -62,8 +70,8 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
   const colorOf = (value: number) => (value > base * (1 + tolerance) ? "#b45309" : value < base * (1 - tolerance) ? "#1668d6" : "#0c7a39");
 
   // 停止と通信なしは、対象の全部がそうだった時間を塗る代わりに、号機ごとの範囲を重ねて塗る（薄い色なので重なりが分かる）
-  const ranges = views.map((view) =>
-    troubleRanges({
+  const ranges = views.map((view) => {
+    const found = troubleRanges({
       passTimes: view.signals.passes.map((p) => p.time),
       receipts: view.signals.receipts,
       periodic: view.periodic,
@@ -73,8 +81,9 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
       confirmedAt: view.periodic && view.lastSeen !== null ? Math.min(now, view.lastSeen) : now,
       now,
       off,
-    }),
-  );
+    });
+    return { offlineRanges: found.offlineRanges, stops: [...excludeRanges(found.stops, view.signalStops), ...excludeRanges(view.signalStops, found.offlineRanges)] };
+  });
   const shade = (top: number, height: number) => (
     <g opacity={0.14}>
       {ranges.flatMap((r, i) => [
@@ -105,15 +114,6 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
   const yCount = (value: number) => t2 + h2 - (value / countHigh) * h2;
   const yTotal = (value: number) => t2 + h2 - (value / totalHigh) * h2;
 
-  const tickStep = [60, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200].map((s) => s * 1000).find((s) => (s / spanMs) * pw >= 52) ?? 86_400_000;
-  const ticks: number[] = [];
-  for (let t = Math.ceil(from / tickStep) * tickStep; t <= now; t += tickStep) if (x(t) > LEFT + 14 && x(t) < W - 20) ticks.push(t);
-
-  const point = (event: PointerEvent<SVGSVGElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const at = from + ((((event.clientX - box.left) / (box.width || 1)) * W - LEFT) / pw) * spanMs;
-    setPointed(Math.max(from, Math.min(now, at)));
-  };
   const index = pointed === null ? -1 : bins.findIndex((b) => pointed >= b.time && pointed < b.time + step * 1000);
   const stepName = step >= 60 ? `${step / 60}分` : `${step}秒`;
 
@@ -124,9 +124,7 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
         className="absolute inset-0 h-full w-full cursor-crosshair touch-pan-y tabular-nums"
         role="img"
         aria-label="間隔と生産数の推移"
-        onPointerMove={point}
-        onPointerDown={point}
-        onPointerLeave={(e) => e.pointerType === "mouse" && setPointed(null)}
+        {...handlers}
       >
         <text x={LEFT} y={11} {...TEXT} fontWeight={700}>
           {W < 300 ? "間隔（秒）" : "間隔（秒・上ほど早い）"} 赤＝停止 灰＝通信なし
@@ -139,11 +137,12 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
             {v >= 600 ? `${Math.round(v / 60)}分` : Number(v.toFixed(v < 10 ? 1 : 0))}
           </text>
         ))}
-        <line x1={LEFT} x2={W - RIGHT} y1={y(base)} y2={y(base)} stroke="#0c7a39" strokeWidth={1.5} />
+        <line x1={LEFT} x2={W - right} y1={y(base)} y2={y(base)} stroke="#0c7a39" strokeWidth={1.5} />
         {overBins.map((list, i) => (
-          <g key={over[i].station.id}>{stepLines(list, () => OVER_COLORS[i], "4 3")}</g>
+          <g key={over[i].view.station.id}>{stepLines(list, () => over[i].color, "4 3")}</g>
         ))}
         {stepLines(bins, colorOf)}
+        <OwnScaleLines list={series} x={x} top={t1} height={h1} axisLeft={W - right} step={valueStep} />
         {two && (
           <>
             <text x={LEFT} y={t2 - 4} {...TEXT} fontWeight={700}>
@@ -160,7 +159,7 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
               const color = b.time + step * 1000 > now ? "#5b9be8" : b.count >= Math.floor(((plan * workSeconds(b.time, b.time + step * 1000, off)) / step) * (1 - tolerance)) ? "#0c7a39" : "#d97706";
               return <rect key={b.time} x={a + (z - a) * 0.2} y={yCount(b.count)} width={Math.max(0, (z - a) * 0.6)} height={t2 + h2 - yCount(b.count)} fill={color} />;
             })}
-            <line x1={LEFT} x2={W - RIGHT} y1={yCount(plan)} y2={yCount(plan)} stroke="#b45309" strokeWidth={1.5} strokeDasharray="6 4" />
+            <line x1={LEFT} x2={W - right} y1={yCount(plan)} y2={yCount(plan)} stroke="#b45309" strokeWidth={1.5} strokeDasharray="6 4" />
             {[0, countHigh].map((v) => (
               <text key={v} x={LEFT - 3} y={yCount(v) + (v ? 9 : 0)} textAnchor="end" {...TEXT}>
                 {v}
@@ -168,11 +167,7 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
             ))}
           </>
         )}
-        {ticks.map((t) => (
-          <text key={t} x={x(t)} y={H - 4} textAnchor="middle" {...TEXT}>
-            {formatChartTime(t, false).slice(0, 5)}
-          </text>
-        ))}
+        <TimeTicks from={from} now={now} x={x} spanMs={spanMs} plot={pw} left={LEFT} right={W - right} y={H - 4} />
         {pointed !== null && <line x1={x(pointed)} x2={x(pointed)} y1={t1} y2={two ? t2 + h2 : t1 + h1} stroke="#10346e" />}
       </svg>
       {index >= 0 && pointed !== null && (
@@ -183,9 +178,14 @@ export function LineTrendChart({ line, data, views, over, spanMs, shifts }: Prop
             生産 {bins[index].count}個（{stepName}間）
           </p>
           <p>累計 {bins[index].total.toLocaleString("ja-JP")}個</p>
-          {over.map((view, i) => (
-            <p key={view.station.id} style={{ color: OVER_COLORS[i] }}>
+          {over.map(({ view, color }, i) => (
+            <p key={view.station.id} style={{ color }}>
               {placeName(view.stage, view.station)} {formatSeconds(overBins[i][index]?.interval ?? null)}
+            </p>
+          ))}
+          {series.map((line) => (
+            <p key={line.id} style={{ color: line.color }}>
+              {line.name} {seriesAt(line, pointed, valueStep)}
             </p>
           ))}
         </div>

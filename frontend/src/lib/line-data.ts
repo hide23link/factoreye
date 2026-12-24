@@ -53,12 +53,13 @@ export interface Sample {
   time: number;
   n: number;
   sum: number;
+  min: number;
   avg: number;
   max: number;
 }
 
 export const toSamples = (buckets: readonly DownsampledBucket[], width: number): Sample[] =>
-  buckets.map((b) => ({ time: new Date(b.start).getTime() + (width * 1000) / 2, n: b.count, sum: b.avg * b.count, avg: b.avg, max: b.max }));
+  buckets.map((b) => ({ time: new Date(b.start).getTime() + (width * 1000) / 2, n: b.count, sum: b.avg * b.count, min: b.min, avg: b.avg, max: b.max }));
 
 /** 通過（信号の数） */
 export interface Pass {

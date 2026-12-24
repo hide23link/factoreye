@@ -55,7 +55,7 @@ describe("直の時間", () => {
 });
 
 /** from〜to に、10 秒ごとに 1 個 */
-const passing = (from: number, to: number): Sample[] => Array.from({ length: (to - from) / 10_000 + 1 }, (_, i) => ({ time: from + i * 10_000, n: 1, sum: 1, avg: 1, max: 1 }));
+const passing = (from: number, to: number): Sample[] => Array.from({ length: (to - from) / 10_000 + 1 }, (_, i) => ({ time: from + i * 10_000, n: 1, sum: 1, min: 1, avg: 1, max: 1 }));
 
 function read(shifts: Shift[], samples: Sample[], now: number, target: number | null = null) {
   const line = { ...newLine("a"), shiftTarget: target };
@@ -102,7 +102,7 @@ describe("休憩・時間外と停止", () => {
 
   it("通信なしも、休憩と直の外の時間は数えない", () => {
     // 通過がない間も 0 を 10 秒ごとに送る機器。12:00 に電源を切り、休憩明け
-    const sent = passing(jst(24, "11:00"), jst(24, "12:00")).map((s, i) => (i % 2 ? { ...s, sum: 0, avg: 0, max: 0 } : s));
+    const sent = passing(jst(24, "11:00"), jst(24, "12:00")).map((s, i) => (i % 2 ? { ...s, sum: 0, min: 0, avg: 0, max: 0 } : s));
     expect(read(DAY_SHIFT, sent, jst(24, "13:00") + 10_000).summary.state).not.toBe("offline");
     expect(read(DAY_SHIFT, sent, jst(24, "13:01")).summary.state).toBe("offline");
   });

@@ -5,7 +5,8 @@
  */
 import type { Line, LineSpan } from "../types";
 import { median } from "./line-monitor";
-import { passedSince, type StationView } from "./line-state";
+import { formatValue, type ItemView } from "./line-items";
+import { formatSeconds, passedSince, type StationView } from "./line-state";
 
 export function spanMsOf(span: LineSpan, line: Line, now: number, shiftStart: number): number {
   if (span === "24h") return 86_400_000;
@@ -58,4 +59,65 @@ export function binsOf(views: readonly StationView[], from: number, now: number,
     bins.push({ time, interval: median(values), count, total });
   }
   return bins;
+}
+
+export interface ValueBin {
+  /** 区切りの中央 */
+  time: number;
+  avg: number;
+  min: number;
+  max: number;
+}
+
+/** 測定値を、区切りごとの平均・最小・最大にまとめる（受信の無い区切りは作らない） */
+export function valueBins(item: ItemView, from: number, now: number, step: number): ValueBin[] {
+  const size = step * 1000;
+  const groups = new Map<number, ItemView["samples"]>();
+  for (const sample of item.samples) {
+    if (sample.time < from || sample.time > now) continue;
+    const key = Math.floor(sample.time / size);
+    groups.set(key, [...(groups.get(key) ?? []), sample]);
+  }
+  return [...groups].map(([key, list]) => {
+    const n = list.reduce((sum, s) => sum + s.n, 0);
+    return {
+      time: Math.min(now, (key + 0.5) * size),
+      avg: list.reduce((sum, s) => sum + s.sum, 0) / n,
+      min: Math.min(...list.map((s) => s.min)),
+      max: Math.max(...list.map((s) => s.max)),
+    };
+  });
+}
+
+export const isOutside = (item: ItemView, bin: ValueBin) => (item.hi !== null && bin.max > item.hi) || (item.lo !== null && bin.min < item.lo);
+
+/** 重ね線の右の目盛り 1 本の幅（px） */
+export const AXIS_WIDTH = 34;
+/** この長さまでの受信の空きは、線でつなぐ（ミリ秒） */
+export const JOIN_MS = 120_000;
+
+/** 自分の目盛りを持つ線（重ねる測定値と、測定値のグラフに重ねる号機の間隔） */
+export interface Series {
+  id: string;
+  name: string;
+  color: string;
+  dashed: boolean;
+  points: { time: number; value: number; bad: boolean }[];
+  format: (value: number) => string;
+}
+
+export function valueSeries(item: ItemView, name: string, color: string, from: number, now: number, step: number): Series {
+  const points = valueBins(item, from, now, step).map((bin) => ({ time: bin.time, value: bin.avg, bad: isOutside(item, bin) }));
+  return { id: item.item.id, name, color, dashed: false, points, format: (v) => `${formatValue(v)}${item.unit}` };
+}
+
+export function intervalSeries(bins: readonly Bin[], id: string, name: string, color: string, step: number): Series {
+  const points = bins.flatMap((bin) => (bin.interval === null ? [] : [{ time: bin.time + step * 500, value: bin.interval, bad: false }]));
+  return { id, name, color, dashed: true, points, format: formatSeconds };
+}
+
+/** 指した時刻の値（近くに受信が無ければ「—」） */
+export function seriesAt(series: Series, time: number, step: number): string {
+  const near = series.points.reduce<Series["points"][number] | null>((best, p) => (!best || Math.abs(p.time - time) < Math.abs(best.time - time) ? p : best), null);
+  return near && Math.abs(near.time - time) <= Math.max(step * 1000, JOIN_MS / 2) ? series.format(near.value) : "—";
 }

@@ -211,6 +211,7 @@ export type WidgetType =
   | "LineFlow"
   | "LineChart"
   | "LineHistory"
+  | "LineMeasure"
   // 状態の帯（1 センサー 1 行で、稼働・警報・停止・受信なしを色の帯で並べる）
   | "StateTimeline"
   // 計器（帯の目盛りと、今の値の印・しきい値）
@@ -318,7 +319,7 @@ export interface WidgetConfig {
   lineOfflineSeconds?: number;
   lineWindowMinutes?: number;
   lineTargetCount?: number;
-  // ラインの部品（LineKpi ほか）用: 表示するライン（空なら先頭）、見る号機（空なら出口／すべて）、重ねる号機（3 つまで）、推移の期間
+  // ラインの部品（LineKpi ほか）用: 表示するライン（空なら先頭）、見る号機（空なら出口／すべて。推移は "v:項目の ID" で測定値）、重ねる号機・測定値（3 つまで）、推移の期間
   lineId?: string;
   lineStationId?: string;
   lineOverIds?: string[];

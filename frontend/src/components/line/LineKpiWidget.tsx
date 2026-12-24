@@ -1,5 +1,6 @@
 /**
  * ラインの部品「数値と状態」。ラインの状態、生産数と目標、ライン速度、今の間隔、停止・遅れと失った時間を出す（出口の工程）。
+ * 異常と測定値の範囲外は、状態の下に「⚠」で出す。
  *
  * 【誰が使うか】WidgetCard.tsx と DashboardLinkView.tsx が、種類が "LineKpi" のときに出す。
  */
@@ -38,7 +39,7 @@ function Kpi({ line, data }: { line: Line; data: LineData }) {
   const color = PART_COLOR[summary.state];
   const target = line.shiftTarget;
   const rate = target && summary.produced !== null ? Math.round((summary.produced / target) * 100) : null;
-  const unsure = summary.state === "stop" && line.offlineSeconds > 0 && summary.outputs.some((v) => !v.periodic);
+  const unsure = summary.state === "stop" && line.offlineSeconds > 0 && summary.outputs.some((v) => !v.periodic && v.signalStops.length === 0);
   const estimated = summary.outputs.some((v) => v.estimated && v.interval !== null);
 
   // 目標の割合と、今の時刻までの計画との差
@@ -48,8 +49,10 @@ function Kpi({ line, data }: { line: Line; data: LineData }) {
   const produced = summary.produced === null ? "—" : summary.produced.toLocaleString("ja-JP");
   const speed = summary.speed === null ? "—" : summary.speed.toFixed(0);
   const interval = summary.interval === null ? "—" : `${estimated ? "約" : ""}${formatSeconds(summary.interval)}`;
-  const troubles = summary.outputs.length === 0 ? "—" : String(summary.troubles);
+  const troubles = summary.stage === null && !data.views.some((v) => v.items.length > 0) ? "—" : String(summary.troubles);
   const outlet = summary.stage ? `状態（出口: ${summary.stage.name}）` : "状態";
+  const more = summary.warns.length - 1;
+  const warns = summary.warns.length > 0 ? `⚠ ${summary.warns[0]}${more > 0 ? ` ほか${more}件` : ""}` : null;
   const size = dense ? "text-xl" : "text-2xl";
 
   // ref を付ける要素は、どちらの形でも同じ位置の div にする（大きさの監視が付け替わらないように）
@@ -59,6 +62,7 @@ function Kpi({ line, data }: { line: Line; data: LineData }) {
         <span className="text-sm font-extrabold" style={{ color }} data-testid="line-kpi-state">
           {stateText}
         </span>
+        {warns && <span className="font-bold text-[#c01d3b]">{warns}</span>}
         <span>生産 {produced}個</span>
         <span>速度 {speed}%</span>
         <span>間隔 {interval}</span>
@@ -69,10 +73,11 @@ function Kpi({ line, data }: { line: Line; data: LineData }) {
 
   return (
     <div ref={ref} className={`grid min-h-0 flex-1 gap-1.5 overflow-auto ${wide ? "grid-cols-[1.35fr_repeat(4,minmax(0,1fr))]" : "grid-cols-2 content-start"}`}>
-      <Tile label={dense ? "状態" : outlet} title={outlet} color={color} className={wide ? "" : "col-span-2"}>
+      <Tile label={dense ? "状態" : outlet} title={warns ? summary.warns.join("、") : outlet} color={color} className={wide ? "" : "col-span-2"}>
         <p className={`${size} font-extrabold`} style={{ color }} data-testid="line-kpi-state">
           {stateText}
         </p>
+        {warns && <p className="text-[11px] font-bold text-[#c01d3b] [overflow-wrap:anywhere]">{warns}</p>}
         {unsure && !dense && <p className="text-[11px] text-[#4a5d85]">通信なしとは区別できません（物が通らない間の受信がないため）</p>}
       </Tile>
       <Tile label="生産数（この直）" note={targetNote}>
