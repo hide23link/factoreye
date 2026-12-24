@@ -2,31 +2,30 @@
  * ダッシュボードの表示画面。
  * ウィジェットを 12 列の格子（react-grid-layout）に置く。
  *
- * 「編集する」を押すと編集モードになる。閲覧と編集で、ウィジェットの位置・大きさ・ヘッダーの高さが変わらないよう、
- * 格子（キャンバス）は両方のモードで同じ幅・同じ位置にし、編集用の窓はキャンバスの上に重ねて出す（どれも閉じられる）:
- * - 左: センサー棚（ドラッグ、または「＋」で追加）
- * - 上のバー: 「＋ ウィジェット」で種類の部品バーを開く（ドラッグ、またはクリックで追加）
- * - 右: 設定パネル（ウィジェットの「⚙」で、そのウィジェットの設定。未選択ならダッシュボードの名前・説明）
- * 閲覧中の「🔗」（リンク）で、ダッシュボード全体・グラフ 1 つを 1 画面で開くリンクを作る（GraphLinkDialog）。
- * ウィジェットは、カードをつかんで移動、右下の角・左右と下の端で大きさを変える。設定は、ウィジェット内の「⚙」ボタンで開く。
- * 変更はすぐ保存する。Ctrl/⌘+Z で元に戻す。Delete で選択中のウィジェットを削除（Backspace は誤操作しやすいので使わない）。
+ * 見出しのつまみで「見る・直す・壁掛け」を切り替える。格子は見ると直すで同じ幅・同じ列数にし、位置と大きさが変わらないようにする。
+ * 操作は下の棚（DashboardTray）から: 部品・センサーの札を引き上げて置く、部品を選ぶと付ける札と数字の札が出る。
+ * 部品は上の帯で移動（下の「片付け」へ運ぶと削除）、右下の角・左右と下の端で大きさを変える。
+ * センサーが多いときは、棚の「一覧」で動かせる窓（EditorShelf）を開く。
+ * 変更はすぐ保存する。Ctrl/⌘+Z で元に戻す。Delete で選択中の部品を削除（Backspace は誤操作しやすいので使わない）。
  *
  * 【誰が使うか】App.tsx が、ダッシュボードを選んだときに出す。
  * 【引数（props）】dashboardId = 表示するダッシュボードの ID（App.tsx が渡す）。
  */
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Responsive, WidthProvider } from "react-grid-layout/legacy";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
 import { useDashboard, useDashboards } from "../hooks/queries";
+import { useDashboardTools } from "../hooks/useDashboardTools";
 import { useWidgetActions } from "../hooks/useWidgetActions";
+import { hideBin, isOverBin, showBin, useGrabStore } from "../lib/grab/store";
+import type { Point } from "../lib/grab/pointer";
 import { GRID_MARGIN, GRID_ROW_HEIGHT } from "../lib/grid-placement";
-import { choosePanelSlot, NARROW_VIEWPORT, type PanelSlot, type ViewRect } from "../lib/panel-placement";
+import { NARROW_VIEWPORT } from "../hooks/useMovableWindow";
 import { clampWindowSize, isWindowPositionInside, MIN_WINDOW_HEIGHT, WINDOW_WIDTH } from "../lib/window-position";
 import { lazyNamed } from "../lib/lazyWithRetry";
 import { widgetKind } from "../lib/widget-catalog";
-import { TOOLBAR_BUTTON } from "../lib/toolbar-style";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { useEditorStore } from "../store/useEditorStore";
 import { useKioskStore } from "../store/useKioskStore";
@@ -34,12 +33,13 @@ import { initTimeRangeFromUrl, resetTimeRange } from "../store/useTimeRangeStore
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget } from "../types";
 import { groupNarrowWidgets, narrowStyleHeight, widgetsInReadingOrder } from "../lib/narrow-layout";
+import { DashboardNameInput, DashboardRow } from "./editor/DashboardNameFields";
 import { DropSurface } from "./editor/DropSurface";
 import { EditorShelf } from "./editor/EditorShelf";
 import { EditorToast } from "./editor/EditorToast";
-import { WidgetPalette } from "./editor/WidgetPalette";
-import { SettingsPanel } from "./editor/SettingsPanel";
+import { DashboardTray } from "./editor/tray/DashboardTray";
 import { ErrorNotice } from "./ErrorNotice";
+import { SlideSwitch } from "./grab/SlideSwitch";
 import { KioskBar } from "./KioskBar";
 import { TimeRangeControls } from "./TimeRangeControls";
 import { WidgetCard } from "./WidgetCard";
@@ -58,8 +58,31 @@ const EDIT_COLS = { lg: 12 };
 const EDIT_BREAKPOINTS = { lg: 0 };
 // 操作バーが自動で隠れるまでの時間（ミリ秒）
 const BAR_HIDE_MS = 6000;
-// スマホ用の下部ナビ（App.tsx の BottomNav、min-h-14）の高さ（px）
-const BOTTOM_NAV_HEIGHT = 56;
+// 部品をこの距離（px）以上動かして下の「片付け」で離したら削除する（押しただけでは消さない）
+const BIN_MIN_TRAVEL = 8;
+
+type ScreenMode = "view" | "edit" | "kiosk";
+const MODE_OPTIONS: { value: ScreenMode; label: string }[] = [
+  { value: "view", label: "見る" },
+  { value: "edit", label: "直す" },
+  { value: "kiosk", label: "壁掛け" },
+];
+
+function changeMode(mode: ScreenMode) {
+  const editor = useEditorStore.getState();
+  if (mode === "edit") return editor.startEditing();
+  editor.stopEditing();
+  if (mode !== "kiosk") return;
+  // 全画面は、操作の中でしか要求できない。対応していない端末（iPhone など）は、全画面なしで表示だけ切り替える
+  useUiStore.getState().setKiosk(true);
+  void document.documentElement.requestFullscreen?.().catch(() => undefined);
+}
+
+/** react-grid-layout の操作のイベント（マウス・指）から、画面上の位置を読む */
+function eventPoint(event: Event): Point {
+  const source = "changedTouches" in event ? (event as TouchEvent).changedTouches[0] : (event as MouseEvent);
+  return { x: source.clientX, y: source.clientY };
+}
 
 /**
  * ウィジェットを、格子のレイアウト項目に変換する（列・行は 0 始まりに直す）。最小サイズは種類ごと（無指定は 1 列・2 行）。
@@ -223,9 +246,9 @@ function LoadedDashboard({
   useEffect(() => {
     if (!editing) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
-      // センサーを選ぶ欄の中では、Delete・Ctrl+Z を画面のウィジェットに効かせない（選ぶ操作の最中に消えないように）
-      if (e.target instanceof Element && e.target.closest("[data-sensor-field]")) return;
+      // 札・つまみが使ったキー（Delete で札を外す、など）は、部品の操作にしない
+      if (e.defaultPrevented || isTyping(e.target)) return;
+      if (e.target instanceof Element && e.target.closest("[data-grab-tray], [data-grab-source], [role=spinbutton], [role=slider]")) return;
       // 確認ダイアログの表示中は、キー操作を画面の裏のウィジェットに効かせない（Delete・Ctrl+Z）
       if (document.querySelector('[role="dialog"]')) return;
       const store = useEditorStore.getState();
@@ -246,6 +269,7 @@ function LoadedDashboard({
     return () => document.removeEventListener("keydown", onKeyDown);
   });
 
+  const dragOrigin = useRef<Point | null>(null);
   const layout = dashboard.widgets.map(toLayoutItem);
   // 閲覧と編集で、同じ幅・同じ列数にする（幅 768px 以上は 12 列で同じ）。
   // 768px 未満では、閲覧は列を減らして詰め直すが、編集は位置が崩れないよう常に 12 列で扱う（保存する位置は 12 列の値のため）
@@ -289,7 +313,19 @@ function LoadedDashboard({
       draggableCancel=".widget-no-drag"
       // 右下の角に加え、左右の端・下の端・左下の角でも大きさを変えられる
       resizeHandles={["se", "sw", "e", "w", "s"]}
-      onDragStop={(l) => void actions.saveLayout(l)}
+      onDragStart={(_layout, _old, _item, _placeholder, event) => {
+        dragOrigin.current = eventPoint(event);
+        showBin();
+      }}
+      onDragStop={(layout, _old, item, _placeholder, event) => {
+        const from = dragOrigin.current;
+        const to = eventPoint(event);
+        const moved = !!from && Math.hypot(to.x - from.x, to.y - from.y) >= BIN_MIN_TRAVEL;
+        const widget = dashboard.widgets.find((w) => w.id === item?.i);
+        if (moved && widget && isOverBin(to)) void actions.remove(widget);
+        else void actions.saveLayout(layout);
+        hideBin();
+      }}
       onResizeStop={(l) => void actions.saveLayout(l)}
     >
       {dashboard.widgets.map((widget) => (
@@ -300,160 +336,43 @@ function LoadedDashboard({
     </ResponsiveGridLayout>
   );
 
-  const store = useEditorStore.getState;
+  const tools = useDashboardTools(() => setLinkDialogOpen(true));
   const shelfOpen = useEditorStore((s) => s.shelfOpen);
-  const panelOpen = useEditorStore((s) => s.panelOpen);
-  const partsOpen = useEditorStore((s) => s.partsOpen);
-  const dragging = useEditorStore((s) => s.dragging);
-
-  // ドラッグを始めたら、棚と部品バーを隠して、置き先のキャンバスを見せる（始めた直後に DOM を変えるとドラッグが
-  // 取り消されるブラウザがあるため、少し遅らせる）。設定パネルは、パネル内の枠にも置けるよう隠さない
-  const [hideWhileDragging, setHideWhileDragging] = useState(false);
-  useEffect(() => {
-    if (!dragging) {
-      setHideWhileDragging(false);
-      return;
-    }
-    const timer = setTimeout(() => setHideWhileDragging(true), 60);
-    return () => clearTimeout(timer);
-  }, [dragging]);
-  const hiddenClass = hideWhileDragging ? "pointer-events-none opacity-0" : "";
-
-  // 窓（棚・パネル）の上端は、時間の操作の下に合わせる（画面の幅で行数が変わっても、実測でずれない）。
-  // スクロールしてヘッダーが見えなくなれば、窓も上へ寄せる
-  const controlsRef = useRef<HTMLDivElement>(null);
-  const [drawerTop, setDrawerTop] = useState(156);
-  useEffect(() => {
-    if (!editing) return;
-    let frame = 0;
-    const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const bottom = controlsRef.current?.getBoundingClientRect().bottom ?? 148;
-        setDrawerTop(Math.max(8, Math.round(bottom + 8)));
-      });
-    };
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    // 時間の操作の高さが変わっても（カスタム期間の入力欄で行が増えるなど）、窓の上端を追従させる
-    const observer = typeof ResizeObserver !== "undefined" && controlsRef.current ? new ResizeObserver(update) : null;
-    if (observer && controlsRef.current) observer.observe(controlsRef.current);
-    return () => {
-      observer?.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, [editing]);
-
-  // 設定パネルは、選んだウィジェットを覆わない側に出す（右 → 左 → 下）。ウィジェットの位置は、選んだとき・画面の幅が
-  // 変わったとき・棚を開閉したときに測り直す。下に出すときは、ウィジェットが窓の上に見えるようスクロールする
-  const selectedWidgetId = useEditorStore((s) => s.selectedWidgetId);
-  const selectedWidget = dashboard.widgets.find((w) => w.id === selectedWidgetId);
-  const [slot, setSlot] = useState<PanelSlot>({ placement: "right" });
   const shelfPos = useEditorStore((s) => s.shelfPos);
-  // 画面が小さくなって、動かした棚が画面の外になったら、位置を捨てて既定の場所に戻す
-  // 画面の幅・高さ（変わったら、棚の位置と下寄せの切り替えを描き直す）
+  const shelfSize = useEditorStore((s) => s.shelfSize);
+  // 札を運んでいる間は一覧の窓を隠して、置き先を見せる
+  const carrying = useGrabStore((s) => s.drag !== null);
+  // 画面が小さくなって、動かした一覧が画面の外になったら、既定の場所に戻す
   const [, setViewportTick] = useState(0);
   useEffect(() => {
     const onResize = () => {
       setViewportTick((n) => n + 1);
       const store = useEditorStore.getState();
-      // 表示だけ既定の場所に戻し、保存した位置は残す（ズーム・タブレットの回転・仮想キーボードで、保存が消えないように。
-      // 画面が元の大きさに戻った次の編集で、保存した位置が画面内なら復元される）
+      // 表示だけ既定の場所に戻し、保存した位置は残す（ズーム・タブレットの回転・仮想キーボードで、保存が消えないように）
       if (store.shelfPos && !isWindowPositionInside("shelf", store.shelfPos, window.innerWidth, window.innerHeight)) {
         store.setShelfPos(null, { persist: false });
-      }
-      if (store.panelPos && !isWindowPositionInside("panel", store.panelPos, window.innerWidth, window.innerHeight)) {
-        store.setPanelPos(null, { persist: false });
       }
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  // 棚の矩形（画面上）。動かしていなければ既定の場所（左上に固定、下まで）。狭い画面は、動かした位置を使わない
-  const narrowNow = window.innerWidth < NARROW_VIEWPORT;
-  const movedShelf = shelfPos && !narrowNow ? shelfPos : null;
-  // ユーザーが設定パネルを動かしたら、その位置を使う（選ぶウィジェットが変わっても、自動配置で位置を変えない）。
-  // 640px 未満は動かせないので、従来どおり自動配置（下寄せ）。「もとの位置」で自動配置に戻る
-  const panelPos = useEditorStore((s) => s.panelPos);
-  const movedPanel = panelPos && !narrowNow ? panelPos : null;
-  const placement = movedPanel ? "moved" : slot.placement;
-  // 動かした窓の大きさ。利用者が大きさを変えていれば、それを（画面に収まる範囲に丸めて）使う。
-  // 変えていなければ、幅は既定、高さは最初に動かしたときに急に縮まないよう、既定の位置の高さ（画面の高さ − 164）を上限にする
-  const shelfSize = useEditorStore((s) => s.shelfSize);
-  const panelSize = useEditorStore((s) => s.panelSize);
-  const boxOf = (kind: "shelf" | "panel", pos: { x: number; y: number }, size: typeof shelfSize) =>
-    clampWindowSize(
-      kind,
-      size ?? {
-        width: WINDOW_WIDTH[kind],
-        height: Math.max(MIN_WINDOW_HEIGHT, Math.min(window.innerHeight - 164, window.innerHeight - pos.y - 8)),
-      },
-      pos,
-      window.innerWidth,
-      window.innerHeight,
-    );
-  const panelBox = movedPanel ? boxOf("panel", movedPanel, panelSize) : null;
-  const shelfBox = movedShelf ? boxOf("shelf", movedShelf, shelfSize) : null;
-  const shelfRect: ViewRect | null = !shelfOpen
-    ? null
-    : movedShelf && shelfBox
-      ? { left: movedShelf.x, top: movedShelf.y, right: movedShelf.x + shelfBox.width, bottom: movedShelf.y + shelfBox.height }
-      : { left: 8, top: drawerTop, right: 8 + WINDOW_WIDTH.shelf, bottom: window.innerHeight - (narrowNow ? BOTTOM_NAV_HEIGHT + 8 : 8) };
-  // 既定の位置の棚は、上端が時間の操作に追従してスクロールで変わる。それを鍵に含めると、スクロールのたびに
-  // 設定パネルの位置が測り直されて切り替わるので、既定の位置は「default」とだけ区別する
-  const shelfKey = !shelfRect ? "closed" : movedShelf ? `${shelfRect.left},${shelfRect.top},${shelfRect.right},${shelfRect.bottom}` : "default";
-  const placementKey = `${selectedWidgetId}:${selectedWidget?.gridColumn}:${selectedWidget?.gridWidth}:${selectedWidget?.gridRow}:${selectedWidget?.gridHeight}:${shelfKey}:${panelOpen}:${movedPanel ? "moved" : "auto"}`;
-  useLayoutEffect(() => {
-    // 動かした位置を使うときは、自動配置の計算をしない
-    if (!editing || !panelOpen || movedPanel) return;
-    const measure = () => {
-      const el = selectedWidgetId ? document.querySelector<HTMLElement>(`[data-widget-id="${selectedWidgetId}"]`) : null;
-      const box = el?.getBoundingClientRect();
-      const next = choosePanelSlot({
-        widget: box ? { left: box.left, right: box.right, top: box.top, bottom: box.bottom } : null,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight,
-        shelf: shelfRect,
-        drawerTop,
-        bottomGap: window.innerWidth < NARROW_VIEWPORT ? BOTTOM_NAV_HEIGHT + 8 : 8,
-      });
-      // 同じ結果なら、状態を更新しない（無駄な再描画を避ける）
-      setSlot((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-    // drawerTop はスクロールで変わるが、測り直しはしない（スクロールのたびに窓が動かないように）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, placementKey]);
-
-  // 狭い画面（640px 未満）は、画面の下に固定の下部ナビ（高さ 56px）がある。窓がそれに隠れないよう、その分だけ上げる
-  const drawerBottom = window.innerWidth < NARROW_VIEWPORT ? BOTTOM_NAV_HEIGHT + 8 : 8;
-  // 下に出すときは、ウィジェットが下の窓（画面の高さの 45%）より上に見えるようスクロールする。
-  // 窓の分の余白（ページの下の padding）が付いたあとでないと、ページが短くてスクロールできないため、placement が決まってから行う
-  useLayoutEffect(() => {
-    // 棚を動かしている最中は、スクロールしない（動かすたびに画面が動かないように）
-    if (!editing || !panelOpen || placement !== "bottom" || !selectedWidgetId || useEditorStore.getState().shelfMoving) return;
-    const el = document.querySelector<HTMLElement>(`[data-widget-id="${selectedWidgetId}"]`);
-    const box = el?.getBoundingClientRect();
-    // 窓の上端 = 画面の高さ − 窓の高さ（45%）− 窓の下の余白（狭い画面は下部ナビの分）
-    const bottomGap = window.innerWidth < NARROW_VIEWPORT ? BOTTOM_NAV_HEIGHT + 8 : 8;
-    const visibleBottom = window.innerHeight * 0.55 - bottomGap - 16;
-    if (box && box.bottom > visibleBottom) window.scrollBy({ top: box.bottom - visibleBottom });
-  }, [editing, panelOpen, placement, selectedWidgetId]);
-
-  const drawerBase =
-    "fixed z-30 flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg transition-opacity";
+  // 動かした窓の位置と大きさ（狭い画面は、下寄せの固定）
+  const movedShelf = shelfPos && window.innerWidth >= NARROW_VIEWPORT ? shelfPos : null;
+  const shelfBox = movedShelf
+    ? clampWindowSize(
+        "shelf",
+        shelfSize ?? {
+          width: WINDOW_WIDTH.shelf,
+          height: Math.max(MIN_WINDOW_HEIGHT, Math.min(window.innerHeight - 164, window.innerHeight - movedShelf.y - 8)),
+        },
+        movedShelf,
+        window.innerWidth,
+        window.innerHeight,
+      )
+    : null;
 
   return (
-    <div
-      className={`px-2 py-4 sm:p-4 ${kiosk ? "min-h-screen bg-gray-50" : ""}`}
-      // 設定パネルを下に出すときは、ページの下に窓の高さの余白を足す（ウィジェットを窓の上までスクロールできるように）。上の位置は変わらない
-      style={editing && panelOpen && placement === "bottom" ? { paddingBottom: "50vh" } : undefined}
-    >
+    <div className={`flex min-h-[calc(100dvh-7rem)] flex-col px-2 pt-4 sm:px-4 ${kiosk ? "min-h-screen bg-gray-50" : ""}`}>
       {kiosk && !barShown && (
         // 操作バーを出す入口。上の端の細い帯と、右上の小さな薄いボタン（どちらもタップで操作バーが出る）
         <>
@@ -468,166 +387,66 @@ function LoadedDashboard({
         </>
       )}
       {kiosk && barShown && <KioskBar dashboardId={dashboard.id} onExit={() => setKiosk(false)} onInteract={() => setBarTick((n) => n + 1)} />}
-      {/* 上の帯: 名前・期間の操作・ボタンを 1 行に並べる（狭いときは折り返す）。窓（棚・パネル）の上端は、この帯の下に合わせる */}
-      {!kiosk && <div ref={controlsRef} className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
-        {/* 名前は、残った幅に収めて省略する。説明は title で読む（帯を 2 行分の高さにしない） */}
-        <div className="min-w-0 max-w-max flex-[1_1_3rem]">
-          <h1
-            className="truncate text-xl font-bold text-gray-900"
-            title={dashboard.description ? `${dashboard.name}\n${dashboard.description}` : dashboard.name}
-          >
-            {dashboard.name}
-          </h1>
-          {dashboard.description && <p className="sr-only">{dashboard.description}</p>}
-        </div>
-        <TimeRangeControls className="" />
-        <div className="ml-auto flex flex-wrap items-center gap-1">
+      {/* 上の帯: 名前・見る/直す/壁掛け・期間の操作（狭いときは折り返す） */}
+      {!kiosk && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
           {editing ? (
-            <>
-              <button
-                type="button"
-                aria-pressed={shelfOpen}
-                aria-label="センサー"
-                title="センサー"
-                onClick={() => store().setShelfOpen(!shelfOpen)}
-                className={`inline-flex items-center gap-1.5 rounded border min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm ${shelfOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
-              >
-                <span aria-hidden="true">◫</span>
-                <span className="hidden 2xl:inline">センサー</span>
-              </button>
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-expanded={partsOpen}
-                aria-label="ウィジェット"
-                title="ウィジェット"
-                  onClick={() => store().setPartsOpen(!partsOpen)}
-                  className={`inline-flex items-center gap-1.5 rounded border min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm ${partsOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
-                >
-                  <span aria-hidden="true">＋</span>
-                <span className="hidden 2xl:inline">ウィジェット</span>
-                </button>
-                {partsOpen && (
-                  <div className={`absolute right-0 top-full z-40 mt-1 transition-opacity max-lg:fixed max-lg:inset-x-2 max-lg:top-auto max-lg:max-h-[55vh] max-lg:overflow-y-auto ${hiddenClass}`}>
-                    {/* 狭い画面は、ボタンの右端にそろえると左側が画面の外に出るので、画面の幅にそろえて縦に送る */}
-                    <WidgetPalette dashboard={dashboard} />
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-pressed={panelOpen}
-                aria-label="設定"
-                title="設定"
-                onClick={() => store().setPanelOpen(!panelOpen)}
-                className={`inline-flex items-center gap-1.5 rounded border min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm ${panelOpen ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 hover:bg-gray-50"}`}
-              >
-                <span aria-hidden="true">⚙</span>
-                <span className="hidden 2xl:inline">設定</span>
-              </button>
-              <button
-                type="button"
-                disabled={historySize === 0}
-                aria-label="元に戻す"
-                title="元に戻す"
-                onClick={() => void actions.undo()}
-                className="inline-flex items-center gap-1.5 rounded border border-gray-300 min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm hover:bg-gray-50 disabled:opacity-40"
-              >
-                <span aria-hidden="true">↶</span>
-                <span className="hidden 2xl:inline">元に戻す</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => store().stopEditing()}
-                aria-label="編集を終わる"
-                title="編集を終わる"
-                className="inline-flex items-center gap-1.5 rounded bg-blue-600 min-h-10 min-w-10 justify-center px-2 sm:min-h-[30px] sm:min-w-[30px] 2xl:px-3 text-sm font-semibold text-white hover:bg-blue-700"
-              >
-                <span aria-hidden="true">✓</span>
-                <span className="hidden 2xl:inline">編集を終わる</span>
-              </button>
-            </>
+            <DashboardNameInput key={dashboard.id} dashboard={dashboard} />
           ) : (
-            <>
-              <button
-                type="button"
-                aria-label="リンク"
-                title="リンク（ダッシュボード全体、またはグラフを 1 画面で開くリンクを作る）"
-                onClick={() => setLinkDialogOpen(true)}
-                className={TOOLBAR_BUTTON}
+            // 名前は、残った幅に収めて省略する。説明は title で読む（帯を 2 行分の高さにしない）
+            <div className="min-w-0 max-w-max flex-[1_1_3rem]">
+              <h1
+                className="truncate text-xl font-bold text-gray-900"
+                title={dashboard.description ? `${dashboard.name}\n${dashboard.description}` : dashboard.name}
               >
-                <span aria-hidden="true">🔗</span>
-              </button>
-              <button
-                type="button"
-                aria-label="画面表示"
-                title="画面表示（全画面の壁掛け表示）"
-                onClick={() => {
-                  // 全画面は、ボタンを押した操作の中でしか要求できない。対応していない端末（iPhone など）は、全画面なしで表示だけ切り替える
-                  setKiosk(true);
-                  void document.documentElement.requestFullscreen?.().catch(() => undefined);
-                }}
-                className={TOOLBAR_BUTTON}
-              >
-                <span aria-hidden="true">▣</span>
-              </button>
-              <button
-                type="button"
-                aria-label="編集する"
-                title="編集する"
-                onClick={() => store().startEditing()}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 sm:min-h-[30px] sm:min-w-[30px]"
-              >
-                <span aria-hidden="true">✎</span>
-              </button>
-            </>
+                {dashboard.name}
+              </h1>
+              {dashboard.description && <p className="sr-only">{dashboard.description}</p>}
+            </div>
           )}
+          <SlideSwitch label="画面の使い方" options={MODE_OPTIONS} value={editing ? "edit" : "view"} onChange={changeMode} />
+          {editing && (
+            <button
+              type="button"
+              disabled={historySize === 0}
+              onClick={() => void actions.undo()}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-gray-300 px-3 text-sm font-semibold hover:bg-gray-50 disabled:opacity-40"
+            >
+              <span aria-hidden="true">↶</span>元に戻す
+            </button>
+          )}
+          <TimeRangeControls className="" />
         </div>
-      </div>}
+      )}
 
-      {!editing && dashboard.widgets.length === 0 ? (
-        <p className="text-sm text-gray-500">
-          まだウィジェットがありません。右上の ✎（編集する）を押して、センサーを置いてみましょう。
-        </p>
-      ) : (
-        <DropSurface dashboard={dashboard} editing={editing}>
-          {grid}
-        </DropSurface>
+      {!editing && dashboard.widgets.length === 0 && (
+        <p className="text-sm text-gray-500">まだウィジェットがありません。上のつまみを「直す」にして、下の棚から置いてみましょう。</p>
+      )}
+      <DropSurface dashboard={dashboard} editing={editing} narrow={isNarrow} onTool={tools}>
+        {grid}
+      </DropSurface>
+
+      {!kiosk && (
+        <div className="sticky bottom-14 z-30 -mx-2 mt-auto max-h-[45dvh] overflow-y-auto sm:bottom-0 sm:-mx-4">
+          <DashboardTray dashboard={dashboard} editing={editing} onTool={tools} footer={<DashboardRow key={dashboard.id} dashboard={dashboard} />} />
+        </div>
       )}
 
       {editing && shelfOpen && (
         <aside
           aria-label="センサー棚"
+          data-grab-keep
           style={
             movedShelf && shelfBox
               ? { top: movedShelf.y, left: movedShelf.x, width: shelfBox.width, height: shelfBox.height }
-              : { top: drawerTop, bottom: drawerBottom, left: 8 }
+              : { top: 120, bottom: window.innerWidth < NARROW_VIEWPORT ? 64 : 8, left: 8 }
           }
-          className={`${drawerBase} w-[272px] max-w-[calc(100vw-1rem)] ${hiddenClass}`}
+          className={`fixed z-40 flex w-[272px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg transition-opacity ${
+            carrying ? "pointer-events-none opacity-0" : ""
+          }`}
           data-preview-bound
         >
           <EditorShelf dashboard={dashboard} />
-        </aside>
-      )}
-      {editing && panelOpen && (
-        <aside
-          aria-label="設定パネル"
-          data-placement={placement}
-          style={
-            movedPanel && panelBox
-              ? { top: movedPanel.y, left: movedPanel.x, width: panelBox.width, height: panelBox.height }
-              : placement === "bottom"
-              ? // 下に出すときは、開いているセンサー棚を避けた範囲に出す（棚と重ならない）
-                { height: "45vh", bottom: drawerBottom, left: slot.placement === "bottom" ? slot.left : 8, right: slot.placement === "bottom" ? slot.right : 8 }
-              : slot.placement === "left"
-                ? { top: drawerTop, bottom: drawerBottom, left: slot.left }
-                : { top: drawerTop, bottom: drawerBottom }
-          }
-          className={`${drawerBase} ${
-            placement === "bottom" ? "" : placement === "left" || placement === "moved" ? "w-[316px]" : "right-2 w-[316px]"
-          } max-w-[calc(100vw-1rem)]`}
-        >
-          <SettingsPanel dashboard={dashboard} />
         </aside>
       )}
 

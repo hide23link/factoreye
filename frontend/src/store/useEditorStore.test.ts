@@ -43,14 +43,14 @@ describe("useEditorStore", () => {
     expect(useEditorStore.getState().history[0][0].id).toBe("10");
   });
 
-  it("編集を終えると、履歴・通知・ドラッグ中の状態を捨てる", () => {
+  it("編集を終えると、履歴・通知・一覧の窓を捨てる", () => {
     const s = useEditorStore.getState();
     s.startEditing();
     s.pushHistory(snapshot("a"));
     s.showToast("x");
-    s.setDragging({ kind: "sensor", sensorId: "s1" });
+    s.setShelfOpen(true);
     s.stopEditing();
-    expect(useEditorStore.getState()).toMatchObject({ editing: false, history: [], toast: null, dragging: null });
+    expect(useEditorStore.getState()).toMatchObject({ editing: false, history: [], toast: null, shelfOpen: false });
   });
 
   it("新規作成直後の名前フォーカスの指示は、ウィジェットを選んだら取り下げる", () => {

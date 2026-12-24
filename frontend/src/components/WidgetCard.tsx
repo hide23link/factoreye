@@ -4,23 +4,38 @@
  *
  * グラフ系（センサーグラフ・複数センサー比較）には、見出し帯の ⚙ の中に出す操作（全画面・表・CSV・リンク。GraphActions）を渡し、
  * 全画面の表示と、グラフの下の表を持つ。
- * 編集モードのときだけ、右上に（つかむ目印・設定・複製・削除）を重ねる。クリックで選択され、「設定」ボタンを押すと設定パネルに設定が出る。
- * 編集の前後で、枠の大きさ・中身の位置が変わらないようにする（見出しの帯などを足さない）。
- * 編集中は、中身へのマウス操作（グラフのドラッグ選択など）を止める。クリックを「選択」に使い、移動と競合させないため。
+ * 下の棚の札を受け取る: センサー・ライン・付ける札・道具。
+ * 直すモードでは、上の帯をつかんで移動、横に払う（または左右の矢印キー）と形が変わり、選ぶと下に「付いている札」が出る。
+ * 直す前後で、枠の大きさ・中身の位置が変わらないようにする（帯や札は重ねて出す）。
+ * 直すモードの間は、中身へのマウス操作（グラフのドラッグ選択など）を止める。
  *
  * 【誰が使うか】DashboardView.tsx が、ウィジェットの数だけ並べる。
  * 【引数（props）】widget = このウィジェット、dashboard = 属するダッシュボード（どちらも DashboardView が渡す）。
  */
+import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useRef, useState } from "react";
 
 import { useWidgetActions } from "../hooks/useWidgetActions";
 import { takeSnapshot, type WidgetSnapshot } from "../hooks/useWidgetSeries";
+import { fetchSensors } from "../lib/api";
+import { applyForm } from "../lib/apply-form";
+import { useDropTarget } from "../lib/grab/use-drop-target";
+import { useSwipe } from "../lib/grab/use-swipe";
+import type { Payload } from "../lib/grab/targets";
+import { useGrabStore } from "../lib/grab/store";
 import { lazyNamed } from "../lib/lazyWithRetry";
+import { isShiftHeld } from "../lib/shift-key";
+import { TRAY_KIND, type ToolId } from "../lib/tray-payload";
 import { isLinePart, widgetLabel } from "../lib/widget-catalog";
+import { nextFormIndex, widgetForms } from "../lib/widget-forms";
+import { acceptsSensor } from "../lib/widget-sensors";
+import { widgetToggles } from "../lib/widget-toggles";
 import { useEditorStore } from "../store/useEditorStore";
 import { useUiStore } from "../store/useUiStore";
 import type { DashboardDetail, Widget, WidgetConfig } from "../types";
+import { CardChips } from "./CardChips";
 import { ChunkErrorBoundary } from "./ChunkErrorBoundary";
+import { CsvDownload } from "./CsvDownload";
 import { WidgetFullscreen } from "./WidgetFullscreen";
 import { WidgetFrameContext, type WidgetFrame } from "./widgets/WidgetFrameContext";
 import { GraphActions } from "./GraphActions";
@@ -102,15 +117,44 @@ function WidgetBody({ widget }: { widget: Widget }) {
 /** グラフ系。見出し帯（グラフ名・◀ 期間 ▶ ⚙）を中身が自分で出し（枠はタイトルの行を出さない）、全画面・表・CSV・リンクを持つ */
 const GRAPH_TYPES: ReadonlySet<string> = new Set(["SensorGraph", "MultiSensorComparison"]);
 
+const GraphLinkDialog = lazyNamed(() => import("./link/GraphLinkDialog"), "GraphLinkDialog");
+
+/** 部品に重ねて使える道具か。複製と片付けは直すモードだけ、表・CSV・リンクはグラフだけ */
+function acceptsTool(tool: ToolId, editing: boolean, isGraph: boolean): boolean | string {
+  if (tool === "fullscreen") return true;
+  if (tool === "duplicate" || tool === "remove") return editing;
+  if (tool === "table" || tool === "csv" || tool === "link") return isGraph || "この道具は、グラフに重ねます";
+  return false;
+}
+
+/** この札を、部品が受け取れるか（false は受け取らず外側に任せる。文字列は置けない理由） */
+function acceptsPayload(widget: Widget, payload: Payload, editing: boolean): boolean | string {
+  if (payload.kind === TRAY_KIND.tool) return acceptsTool(payload.id as ToolId, editing, GRAPH_TYPES.has(widget.type));
+  if (!editing) return false;
+  if (payload.kind === TRAY_KIND.sensor || payload.kind === TRAY_KIND.news) return acceptsSensor(widget) || "この部品には、センサーを置けません";
+  if (payload.kind === TRAY_KIND.line) return (isLinePart(widget.type) && widget.type !== "LineList") || "ラインの札は、ラインの部品に重ねます";
+  if (payload.kind === TRAY_KIND.toggle) return widgetToggles(widget).some((t) => t.id === payload.id && !t.isOn) || "この部品には付けられません";
+  return false;
+}
+
+/** 札を重ねている間に出す、何が起きるかの説明 */
+function dropLabel(widget: Widget, payload: Payload): string {
+  if (payload.kind === TRAY_KIND.tool || payload.kind === TRAY_KIND.toggle) return payload.label;
+  if (payload.kind === TRAY_KIND.line) return "このラインにする";
+  if (GRAPH_TYPES.has(widget.type)) return "このグラフに追加（Shift で入れ替え）";
+  if (widget.type === "TargetStrip") return "このストリップに追加（Shift で入れ替え）";
+  if (widget.type === "StateTimeline") return "この状態の帯に行を追加（Shift で入れ替え）";
+  if (widget.type === "LineMonitor" || widget.type === "LineMonitorDetail") return "このラインモニターに追加（Shift で入れ替え）";
+  return "このウィジェットに切り替え";
+}
+
 /** ウィジェットの枠（種類の中身。編集モードでは見出しと操作つき）。 */
 export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: DashboardDetail }) {
   const editing = useEditorStore((s) => s.editing);
   const selected = useEditorStore((s) => s.selectedWidgetId === widget.id);
   const select = useEditorStore((s) => s.select);
-  const openSettings = useEditorStore((s) => s.openSettings);
-  // このウィジェットの設定パネルが開いているか（その場合は、設定ボタンをもう一度押すと閉じる）
-  const settingsShown = useEditorStore((s) => s.panelOpen && s.selectedWidgetId === widget.id);
   const actions = useWidgetActions(dashboard);
+  const queryClient = useQueryClient();
   // 壁掛けの画面表示のあいだは、設定を変えられない（⚙ を出さない）
   const kiosk = useUiStore((s) => s.kiosk);
   const label = widgetLabel(widget.type);
@@ -140,6 +184,42 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   const toggleTable = () => setTableSnapshot((shown) => (shown ? null : takeSnapshot(widget)));
   // 表を開いているときも、タイトルの行と同じく、枠を縦に並べる（グラフの下に表を置く）
   const stacked = showsTitleLine || tableSnapshot !== null;
+  const [savingCsv, setSavingCsv] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+
+  const runTool = (tool: ToolId) => {
+    if (tool === "duplicate") void actions.duplicate(widget);
+    else if (tool === "remove") void actions.remove(widget);
+    else if (tool === "fullscreen") setFullscreen(true);
+    else if (tool === "table") toggleTable();
+    else if (tool === "csv") setSavingCsv(true);
+    else if (tool === "link") setLinkOpen(true);
+  };
+  // センサーの一覧は、置いたときに読む（置かれないカードに、一覧を取りに行かせない）
+  const assignSensor = async (sensorId: string, mode: "add" | "replace") => {
+    const sensors = await queryClient.ensureQueryData({ queryKey: ["sensors"], queryFn: fetchSensors });
+    const sensor = sensors.find((s) => s.id === sensorId);
+    if (sensor) await actions.assign(widget, sensor, mode);
+  };
+  const receive = (payload: Payload) => {
+    if (payload.kind === TRAY_KIND.tool) return runTool(payload.id as ToolId);
+    if (payload.kind === TRAY_KIND.toggle) {
+      const toggle = widgetToggles(widget).find((t) => t.id === payload.id);
+      if (toggle) void actions.patchConfig(widget, toggle.on);
+    } else if (payload.kind === TRAY_KIND.line) void actions.patchConfig(widget, { lineId: payload.id });
+    else {
+      void assignSensor(payload.id, isShiftHeld() ? "replace" : "add");
+    }
+    select(widget.id);
+  };
+  const drop = useDropTarget({ accepts: (payload) => acceptsPayload(widget, payload, editing), onDrop: receive });
+  const carried = useGrabStore((s) => s.drag?.payload);
+
+  const forms = editing ? widgetForms(widget) : null;
+  const changeForm = (step: -1 | 1) => {
+    if (forms) applyForm(actions, widget, forms.change(nextFormIndex(forms, step)));
+  };
+  const swipe = useSwipe({ onLeft: () => changeForm(1), onRight: () => changeForm(-1), disabled: !forms });
   const patchConfig = kiosk ? undefined : (change: Partial<WidgetConfig>) => actions.patchConfig(widget, change);
   const cardFrame: WidgetFrame = isGraph
     ? {
@@ -165,34 +245,47 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
   };
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 編集中のカード選択。キーボードは下の onKeyDown（Enter/Space）で対応済み
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 編集中のカード選択。キーボードは下の onKeyDown（Enter/Space・左右の矢印）で対応済み
     <div
       data-widget-id={widget.id}
+      data-grab-keep
+      data-drop-id={drop.props["data-drop-id"]}
       role="group"
       aria-label={label}
       aria-current={editing && selected ? "true" : undefined}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 編集中は、カード全体を選択できる（枠にフォーカスして Enter/Space で選ぶ）。外枠は group のまま、中のボタンを入れ子にしないため
-      tabIndex={editing ? 0 : undefined}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 直すモードでは、カード全体を選べる（枠にフォーカスして Enter/Space）。外枠は group のまま、中のボタンを入れ子にしないため
+      tabIndex={editing ? 0 : drop.props.tabIndex}
       onClick={editing ? () => select(widget.id) : undefined}
-      onKeyDown={
-        editing
-          ? (e) => {
-              // 枠そのものにフォーカスがあるときだけ。中のボタンの Enter は、そのボタンの操作にする
-              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                e.preventDefault();
-                select(widget.id);
-              }
-            }
-          : undefined
-      }
-      // 編集中も、枠の大きさ・余白・中身の位置は閲覧中と同じ（枠線は同じ太さで色だけ変える。選択の強調は outline で、寸法に影響しない）。
-      // 編集中は、カード全体をつかんで移動できる
+      // 帯は移動（格子）に使うので、払う操作は帯の外だけ
+      onPointerDown={(e) => {
+        if (!(e.target as HTMLElement).closest(".widget-drag-handle, .react-resizable-handle")) swipe.onPointerDown(e);
+      }}
+      onKeyDown={(e) => {
+        // 札を選んでいるときの Enter/Space は「ここに置く」
+        drop.props.onKeyDown(e);
+        if (e.defaultPrevented || !editing || e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          select(widget.id);
+        } else swipe.onKeyDown(e);
+      }}
+      style={forms ? swipe.style : undefined}
+      // 直すモードでも、枠の大きさ・余白・中身の位置は見るモードと同じ（枠線は色だけ変え、選択の強調は outline）
       className={`relative h-full overflow-hidden rounded-lg border bg-white p-3 shadow-sm ${
-        editing ? "widget-drag-handle cursor-grab touch-none active:cursor-grabbing" : ""
-      } ${editing && selected ? "border-blue-600 outline outline-2 outline-blue-600" : "border-gray-200"} ${
-        stacked ? "flex flex-col" : ""
-      }`}
+        editing && selected ? "border-blue-600 outline outline-2 outline-blue-600" : "border-gray-200"
+      } ${stacked ? "flex flex-col" : ""} ${drop.className}`}
     >
+      {editing && (
+        // つかんで移動する帯。中身の位置を変えないように、上の余白に重ねる
+        <div
+          role="img"
+          aria-label="ドラッグして移動"
+          title="帯をつかんで移動（下へ運ぶと片付け）"
+          className="widget-drag-handle absolute inset-x-0 top-0 flex h-6 cursor-grab touch-none justify-center text-xs text-gray-400 active:cursor-grabbing"
+        >
+          ⋮⋮⋮
+        </div>
+      )}
       {titleDraft !== null ? (
         <input
           // eslint-disable-next-line jsx-a11y/no-autofocus -- 利用者が押して開いた入力欄なので、続けて入力できるようにフォーカスする
@@ -228,7 +321,7 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
             e.stopPropagation();
             setTitleDraft(title);
           }}
-          className={`widget-no-drag block cursor-text truncate rounded px-1 text-left text-sm font-semibold text-gray-800 hover:bg-blue-50 ${
+          className={`widget-no-drag relative z-10 block cursor-text truncate rounded px-1 text-left text-sm font-semibold text-gray-800 hover:bg-blue-50 ${
             isGraph ? "absolute left-4 top-5 z-10 max-w-[50%] bg-white/90" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10 max-w-[60%] bg-white/90"
           }`}
         >
@@ -257,39 +350,40 @@ export function WidgetCard({ widget, dashboard }: { widget: Widget; dashboard: D
         </ChunkErrorBoundary>
       </div>
       {tableSnapshot && <WidgetDataTable widget={widget} snapshot={tableSnapshot} onClose={() => setTableSnapshot(null)} />}
-      {isGraph && fullscreen && (
+      {fullscreen && (
         <WidgetFullscreen label={title || label} onClose={closeFullscreen}>
           <ChunkErrorBoundary>
             <Suspense fallback={<p className="text-sm text-gray-500">読み込み中...</p>}>
-              <WidgetFrameContext.Provider value={fullscreenFrame}>
+              <WidgetFrameContext.Provider value={isGraph ? fullscreenFrame : cardFrame}>
                 <WidgetBody widget={widget} />
               </WidgetFrameContext.Provider>
             </Suspense>
           </ChunkErrorBoundary>
         </WidgetFullscreen>
       )}
+      {savingCsv && (
+        <CsvDownload
+          widget={widget}
+          onDone={(message) => {
+            setSavingCsv(false);
+            useEditorStore.getState().showToast(message);
+          }}
+        />
+      )}
+      {linkOpen && (
+        <Suspense fallback={null}>
+          <GraphLinkDialog dashboard={dashboard} initialGraphId={widget.id} onClose={() => setLinkOpen(false)} />
+        </Suspense>
+      )}
+      {drop.state === "over" && carried && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-blue-50/85 p-2 text-center text-sm font-bold text-blue-600">
+          {dropLabel(widget, carried)}
+        </div>
+      )}
+      {editing && selected && <CardChips widget={widget} actions={actions} />}
       {editing && (
-        // 編集用の操作は、カードの右上に重ねる（ウィジェットの寸法を変えない）。つかむ目印・設定・複製・削除
+        // 直すモードの操作は、右上に重ねる（部品の寸法を変えない）
         <div className="absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border border-gray-200 bg-white/90 px-0.5 shadow-sm">
-          <span aria-label="ドラッグして移動" role="img" title="カードをつかんで移動" className="px-1 text-xs text-gray-500">
-            ⋮⋮
-          </span>
-          <button
-            type="button"
-            aria-label="ウィジェットの設定"
-            aria-pressed={settingsShown}
-            title={settingsShown ? "設定を閉じる" : "設定"}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (settingsShown) useEditorStore.getState().setPanelOpen(false);
-              else openSettings(widget.id);
-            }}
-            className={`widget-no-drag h-6 w-6 rounded hover:bg-blue-50 hover:text-blue-700 ${
-              settingsShown ? "bg-blue-50 text-blue-700" : "text-gray-500"
-            }`}
-          >
-            ⚙
-          </button>
           <button
             type="button"
             aria-label="ウィジェットを複製"

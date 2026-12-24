@@ -10,7 +10,7 @@
  * 5. サーバーに保存する。失敗したら通知を出し、その操作の履歴だけを捨てる
  * 6. 待っている操作が全部終わったら、1 回だけサーバーの状態を取り直す（途中の取り直しでちらつかないように）
  *
- * 【誰が使うか】DashboardView、WidgetCard、EditorShelf、SettingsPanel、DropSurface。
+ * 【誰が使うか】DashboardView、WidgetCard、EditorShelf、下の棚（editor/tray）、DropSurface。
  * 【引数】dashboard = 編集中のダッシュボード（最新の状態は、画面のキャッシュから読む）。
  */
 import { useQueryClient } from "@tanstack/react-query";
@@ -37,7 +37,7 @@ export interface LayoutItem {
   h: number;
 }
 
-/** 設定パネルからの変更。センサーを変えるときだけ sensorId を渡す */
+/** 下の棚からの変更。センサーを変えるときだけ sensorId を渡す */
 export interface WidgetPatch {
   sensorId?: string | null;
   config?: WidgetConfig;
@@ -250,14 +250,15 @@ export function useWidgetActions(dashboard: DashboardDetail) {
   };
 
   /** 種類を変える。先に新しいウィジェットを作り、できてから古いものを消す（作れなかったときに、元のものが消えないように） */
-  const doChangeType = async (widgetId: string, type: WidgetType) => {
+  const doChangeType = async (widgetId: string, type: WidgetType, keep?: WidgetConfig) => {
     const kind = widgetKind(type);
     const old = currentWidgets().find((w) => w.id === widgetId);
     if (!kind || !old) return;
+    // 形の切り替え（keep あり）は、同じ場所・同じ大きさで作り替える
     const spot = findFreeSpot(
       currentWidgets().filter((w) => w.id !== old.id),
-      kind.width,
-      kind.height,
+      keep ? old.gridWidth : kind.width,
+      keep ? old.gridHeight : kind.height,
       old.gridColumn,
       old.gridRow,
     );
@@ -271,7 +272,7 @@ export function useWidgetActions(dashboard: DashboardDetail) {
         gridRow: spot.row,
         gridWidth: spot.width,
         gridHeight: spot.height,
-        config: kind.defaultConfig,
+        config: { ...kind.defaultConfig, ...keep },
       });
     });
     const widget = made.widget;
@@ -338,7 +339,7 @@ export function useWidgetActions(dashboard: DashboardDetail) {
   const addByType = (type: WidgetType, position?: { column: number; row: number }) =>
     enqueue(async () => {
       const created = await doCreate(type, { position });
-      if (created) useEditorStore.getState().showToast(`${widgetLabel(type)}を追加しました。右の設定で内容を決めます`);
+      if (created) useEditorStore.getState().showToast(`${widgetLabel(type)}を置きました。下の棚の札と数字で内容を決めます`);
     });
 
   const patch = (widget: Widget, change: WidgetPatch) => enqueue(() => doPatch(widget.id, () => change));
@@ -356,7 +357,7 @@ export function useWidgetActions(dashboard: DashboardDetail) {
   const patchFromLatest = (widget: Widget, build: (latest: Widget) => WidgetPatch | null) =>
     enqueue(() => doPatch(widget.id, build));
 
-  /** センサーをウィジェットに割り当てる（ドロップ・設定パネル）。結果を通知に出す */
+  /** センサーをウィジェットに割り当てる（札を置く）。結果を通知に出す */
   const assign = (widget: Widget, sensor: Sensor, mode: AssignMode) => enqueue(() => doAssign(widget.id, sensor, mode));
 
   /**
@@ -431,6 +432,14 @@ export function useWidgetActions(dashboard: DashboardDetail) {
 
   const changeType = (widget: Widget, type: WidgetType) => enqueue(() => doChangeType(widget.id, type));
 
+  /** 今の値の形（数値・計器・ゲージ）の切り替え。名前・桁・目盛りの範囲・推移の期間は引き継ぐ */
+  const changeForm = (widget: Widget, type: WidgetType) =>
+    enqueue(() => {
+      const latest = currentWidgets().find((w) => w.id === widget.id) ?? widget;
+      const { title, decimals, gaugeMin, gaugeMax, timeRangeHours } = latest.config;
+      return doChangeType(widget.id, type, withoutUndefined({ title, decimals, gaugeMin, gaugeMax, timeRangeHours }));
+    });
+
   const duplicate = (widget: Widget) =>
     enqueue(async () => {
       const latest = currentWidgets().find((w) => w.id === widget.id) ?? widget;
@@ -483,5 +492,5 @@ export function useWidgetActions(dashboard: DashboardDetail) {
       if (!ok) forget(snapshot);
     });
 
-  return { addByType, addSensor, addSensors, assign, patch, patchConfig, patchFromLatest, duplicate, remove, saveLayout, undo, changeType };
+  return { addByType, addSensor, addSensors, assign, patch, patchConfig, patchFromLatest, duplicate, remove, saveLayout, undo, changeType, changeForm };
 }

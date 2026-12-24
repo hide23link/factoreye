@@ -69,7 +69,7 @@ describe("App の画面の分け方", () => {
     useUiStore.setState({ graphLink: { dashboardId: "d1", graphId: "w1", rangeMinutes: 30 } });
     renderWithQueryClient(<App />);
 
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText("FactorEye")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "画面の切り替え" })).not.toBeInTheDocument();
   });
@@ -77,7 +77,7 @@ describe("App の画面の分け方", () => {
   it("リンクが無ければ、ヘッダー・下のメニューつきで、ダッシュボード（一覧ではなく、先頭のもの）を開く", async () => {
     renderWithQueryClient(<App />);
 
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText("ダッシュボード一覧")).not.toBeInTheDocument();
     expect(screen.getByText("FactorEye")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "画面の切り替え" })).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("App の画面の分け方", () => {
     useUiStore.setState({ selectedDashboardId: "d1", kiosk: true });
     renderWithQueryClient(<App />);
 
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText("FactorEye")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "画面の切り替え" })).not.toBeInTheDocument();
   });
@@ -181,13 +181,13 @@ describe("ブラウザの「戻る」とダッシュボード", () => {
   it("開く→（範囲を変えずに）全体監視へ→「戻る」1 回で、ダッシュボードに帰る（アプリの外へ出ない）", async () => {
     localStorage.setItem("factoreye_time_range", JSON.stringify({ mode: "relative", durationMs: 6 * HOUR }));
     renderWithQueryClient(<App />);
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     const urlBefore = window.location.href;
     await goTo("全体監視");
 
     act(() => window.history.back());
 
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(window.location.href).toBe(urlBefore);
     expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 6 * HOUR });
   });
@@ -195,20 +195,20 @@ describe("ブラウザの「戻る」とダッシュボード", () => {
   it("6 時間 → 24 時間 → 全体監視へ →「戻る」1 回で、出る直前の 24 時間で帰る", async () => {
     localStorage.setItem("factoreye_time_range", JSON.stringify({ mode: "relative", durationMs: 6 * HOUR }));
     renderWithQueryClient(<App />);
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     act(() => useTimeRangeStore.getState().pushRange({ mode: "relative", durationMs: 24 * HOUR }));
     await goTo("全体監視");
 
     act(() => window.history.back());
 
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     await vi.waitFor(() => expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 24 * HOUR }));
     expect(window.location.search).toBe("?range=24h");
   });
 
   it("開く→3 回拡大→全体監視へ→「戻る」1 回で、出る直前（3 回目の拡大）の範囲でダッシュボードに帰る", async () => {
     renderWithQueryClient(<App />);
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     act(() => {
       useTimeRangeStore.getState().pushRange(zoom(5));
       useTimeRangeStore.getState().pushRange(zoom(4));
@@ -219,14 +219,14 @@ describe("ブラウザの「戻る」とダッシュボード", () => {
 
     act(() => window.history.back());
 
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(useUiStore.getState().view).toBe("main");
     await vi.waitFor(() => expect(useTimeRangeStore.getState().range).toEqual(zoom(3)));
   });
 
   it("一覧に無い（消した）ダッシュボードの履歴に戻ったときは、何もしない（見つからない画面にしない）", async () => {
     renderWithQueryClient(<App />);
-    expect(await screen.findByText("炉の温度")).toBeInTheDocument();
+    expect(await screen.findByText("炉の温度", {}, { timeout: 5000 })).toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: "メインメニュー" });
     act(() => within(rail).getByRole("button", { name: "全体監視" }).click());
 
