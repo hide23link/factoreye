@@ -137,12 +137,12 @@ export function PreviewTip({ preview, children, onConfirm, confirmLabel = "追�
             ref={tipRef}
             role="tooltip"
             style={{ left: position?.left ?? 0, top: position?.top ?? 0, visibility: position ? "visible" : "hidden" }}
-            className={`fixed z-[60] w-[min(340px,calc(100vw-1rem))] rounded-lg border border-blue-500 bg-white p-2 text-left shadow-xl ${askFirst ? "" : "pointer-events-none"}`}
+            className={`fixed z-[60] w-[min(460px,calc(100vw-1rem))] rounded-lg border border-blue-500 bg-white p-2 text-left shadow-xl ${askFirst ? "" : "pointer-events-none"}`}
           >
             <img
               src={previewImageUrl(preview.image)}
               alt={`${preview.title}の見本`}
-              className="block h-[min(190px,30vh)] w-full rounded border border-gray-200 object-contain"
+              className="block h-[min(270px,34vh)] w-full rounded border border-gray-200 object-contain"
             />
             <p className="mt-1.5 text-sm font-bold text-gray-900">{preview.title}</p>
             <p className="text-xs leading-snug text-gray-600">{preview.text}</p>
