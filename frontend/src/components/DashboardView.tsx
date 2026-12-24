@@ -379,7 +379,10 @@ function LoadedDashboard({
 
   return (
     <div
-      onPointerDown={swipe.onPointerDown}
+      // アラームの行など、自分で横払いを使う所は、画面送りにしない
+      onPointerDown={(event) => {
+        if (!(event.target as Element).closest("[data-swipe-own]")) swipe.onPointerDown(event);
+      }}
       style={swipe.style}
       className={`flex min-h-[calc(100dvh-7rem)] flex-col px-2 pt-4 sm:px-4 ${kiosk ? "min-h-screen bg-gray-50" : ""}`}
     >
