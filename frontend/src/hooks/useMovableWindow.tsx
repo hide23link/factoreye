@@ -1,5 +1,5 @@
 /**
- * 動かせる窓（センサー棚・設定パネル）の、見出しと大きさのつかみ部分の操作をまとめたフック。
+ * 動かせる窓（センサーの一覧）の、見出しと大きさのつかみ部分の操作をまとめたフック。
  *
  * - 見出しをつかんで動かす（ポインター）。つかんだポインター以外の動きは無視する。動かし終えた（離した・取り消された）ときに 1 回保存する
  * - 見出しにフォーカスして矢印キーで動かす（1 回 16px、Shift で 64px）
@@ -9,23 +9,25 @@
  *   既定の場所の窓を初めて変えたときは、そのときの位置・大きさを実測して、動かした窓と同じ扱いにする
  * - 「もとの位置・大きさ」ボタンで、保存した位置と大きさを捨てて、既定の場所・大きさ（自動配置）に戻す
  *
- * 【誰が使うか】EditorShelf（センサー棚）、WidgetSettings・SettingsPanel（設定パネル）。
- * 【引数】kind = どの窓か、label = 読み上げ名（例: センサー棚）。
+ * 【誰が使うか】EditorShelf（センサーの一覧）。
+ * 【引数】label = 読み上げ名（例: センサー棚）。
  * 【戻り値】handleProps = 見出しに付ける、resetButton = 見出しに置くボタン、resizeHandles = 窓の中（最後）に置く、大きさのつかみ部分。
  */
 import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
-import { NARROW_VIEWPORT } from "../lib/panel-placement";
 import {
   MIN_WINDOW_HEIGHT,
   WINDOW_WIDTH,
   clampWindowPosition,
   clampWindowSize,
-  type MovableWindow,
   type WindowPosition,
   type WindowSize,
 } from "../lib/window-position";
 import { useEditorStore } from "../store/useEditorStore";
+
+const kind = "shelf";
+/** これより狭い画面では、窓を動かさない（下寄せの固定） */
+export const NARROW_VIEWPORT = 640;
 
 // 矢印キー 1 回で動く量（px）。Shift を押しながらだと大きく動く
 const KEY_STEP = 16;
@@ -40,7 +42,7 @@ const RESIZE_HANDLES: ReadonlyArray<{ axis: ResizeAxis; name: string; hint: stri
   { axis: "both", name: "corner", hint: "幅と高さ", className: "absolute bottom-0 right-0 z-10 h-4 w-4 cursor-nwse-resize" },
 ];
 
-export function useMovableWindow(kind: MovableWindow, label: string): {
+export function useMovableWindow(label: string): {
   pos: WindowPosition | null;
   handleProps: {
     role: "group";
@@ -56,19 +58,11 @@ export function useMovableWindow(kind: MovableWindow, label: string): {
   resetButton: ReactNode;
   resizeHandles: ReactNode;
 } {
-  const pos = useEditorStore((s) => (kind === "shelf" ? s.shelfPos : s.panelPos));
-  const setPos = (next: WindowPosition | null, options?: { persist?: boolean }) => {
-    const store = useEditorStore.getState();
-    if (kind === "shelf") store.setShelfPos(next, options);
-    else store.setPanelPos(next, options);
-  };
-  const currentPos = () => (kind === "shelf" ? useEditorStore.getState().shelfPos : useEditorStore.getState().panelPos);
-  const setSize = (next: WindowSize | null, options?: { persist?: boolean }) => {
-    const store = useEditorStore.getState();
-    if (kind === "shelf") store.setShelfSize(next, options);
-    else store.setPanelSize(next, options);
-  };
-  const currentSize = () => (kind === "shelf" ? useEditorStore.getState().shelfSize : useEditorStore.getState().panelSize);
+  const pos = useEditorStore((s) => s.shelfPos);
+  const setPos = (next: WindowPosition | null, options?: { persist?: boolean }) => useEditorStore.getState().setShelfPos(next, options);
+  const currentPos = () => useEditorStore.getState().shelfPos;
+  const setSize = (next: WindowSize | null, options?: { persist?: boolean }) => useEditorStore.getState().setShelfSize(next, options);
+  const currentSize = () => useEditorStore.getState().shelfSize;
   // 大きさを変えている途中の状態（つかんだポインターと、向き・つかんだ位置・そのときの大きさ）
   const resize = useRef<{ pointerId: number; axis: ResizeAxis; startX: number; startY: number; width: number; height: number } | null>(null);
   // 移動の途中の状態（つかんだポインターと、つかんだ位置・そのときの窓の位置）
@@ -102,7 +96,6 @@ export function useMovableWindow(kind: MovableWindow, label: string): {
   const finishResize = (pointerId: number) => {
     if (!resize.current || resize.current.pointerId !== pointerId) return;
     resize.current = null;
-    useEditorStore.getState().setShelfMoving(false);
     setPos(currentPos());
     setSize(currentSize());
   };
@@ -112,7 +105,6 @@ export function useMovableWindow(kind: MovableWindow, label: string): {
     const d = drag.current;
     if (!d || d.pointerId !== pointerId) return;
     drag.current = null;
-    useEditorStore.getState().setShelfMoving(false);
     setPos(currentPos());
   };
 
@@ -124,7 +116,6 @@ export function useMovableWindow(kind: MovableWindow, label: string): {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       if (!movable() || e.button > 0 || (e.target as HTMLElement).closest("button")) return;
       const origin = currentOrigin(e.currentTarget);
-      useEditorStore.getState().setShelfMoving(true);
       drag.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, originX: origin.x, originY: origin.y };
       e.currentTarget.setPointerCapture?.(e.pointerId);
     },
@@ -177,7 +168,6 @@ export function useMovableWindow(kind: MovableWindow, label: string): {
             if (e.button > 0) return;
             const { pos: origin, size: originSize } = currentBox(e.currentTarget);
             applyBox(origin, originSize, { persist: false });
-            useEditorStore.getState().setShelfMoving(true);
             resize.current = { pointerId: e.pointerId, axis, startX: e.clientX, startY: e.clientY, width: originSize.width, height: originSize.height };
             e.currentTarget.setPointerCapture?.(e.pointerId);
           }}

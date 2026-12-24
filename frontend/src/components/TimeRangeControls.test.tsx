@@ -28,18 +28,16 @@ describe("TimeRangeControls", () => {
     expect(screen.getByTestId("time-range-label")).toHaveTextContent("自動で更新：直近 1 時間");
   });
 
-  it("前へを押すと、幅の分だけ過去の固定期間になる", async () => {
-    const user = userEvent.setup();
+  it("帯を左へ動かす（矢印キー）と、同じ幅のまま過去の固定期間になる", () => {
     renderWithQueryClient(<TimeRangeControls />);
 
-    await user.click(screen.getByRole("button", { name: "前へ" }));
+    fireEvent.keyDown(screen.getByRole("slider", { name: "この幅" }), { key: "ArrowLeft" });
 
-    // 現在（01:00 UTC）の 1 時間前の 1 時間（23:00〜00:00 UTC）
-    expect(useTimeRangeStore.getState().range).toEqual({
-      mode: "absolute",
-      from: Date.parse("2024-01-01T00:00:00.000Z") - 60 * 60 * 1000,
-      to: Date.parse("2024-01-01T00:00:00.000Z"),
-    });
+    const range = useTimeRangeStore.getState().range;
+    expect(range.mode).toBe("absolute");
+    if (range.mode !== "absolute") return;
+    expect(range.to - range.from).toBe(60 * 60 * 1000);
+    expect(range.to).toBeLessThan(Date.parse("2024-01-01T01:00:00.000Z"));
     expect(screen.getByTestId("time-range-label")).toHaveTextContent("固定");
   });
 
@@ -59,32 +57,29 @@ describe("TimeRangeControls", () => {
     expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 60 * 60 * 1000 });
   });
 
-  it("プリセットを選ぶと、その幅の直近モードになる", async () => {
-    const user = userEvent.setup();
+  it("期間の札を矢印キーで変えると、次の幅の直近モードになる", () => {
     renderWithQueryClient(<TimeRangeControls />);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "表示期間" }), "24h");
+    fireEvent.keyDown(screen.getByRole("spinbutton", { name: "期間" }), { key: "ArrowUp" });
 
-    expect(useTimeRangeStore.getState().range).toEqual({
-      mode: "relative",
-      durationMs: 24 * 60 * 60 * 1000,
-    });
+    const range = useTimeRangeStore.getState().range;
+    expect(range.mode).toBe("relative");
+    if (range.mode === "relative") expect(range.durationMs).toBeGreaterThan(60 * 60 * 1000);
   });
 
-  it("拡大を押すと、直近モードの幅が半分になる", async () => {
-    const user = userEvent.setup();
+  it("開始のつまみを右へ動かすと、直近モードのまま幅が縮む（拡大）", () => {
     renderWithQueryClient(<TimeRangeControls />);
 
-    await user.click(screen.getByRole("button", { name: "拡大" }));
+    fireEvent.keyDown(screen.getByRole("slider", { name: "始まり" }), { key: "ArrowRight" });
 
-    expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 30 * 60 * 1000 });
+    expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 55 * 60 * 1000 });
   });
 
-  it("一時停止を押すと、今の表示範囲を固定して動きを止める（幅はそのまま）", async () => {
+  it("「止める」で今の表示範囲を固定し、「動かす」で同じ幅の直近モードに戻る", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<TimeRangeControls />);
 
-    await user.click(screen.getByRole("button", { name: "一時停止" }));
+    await user.click(screen.getByRole("radio", { name: "止める" }));
 
     // 現在（01:00 UTC）の直近 1 時間の範囲（00:00〜01:00 UTC）を、そのまま固定する
     expect(useTimeRangeStore.getState().range).toEqual({
@@ -92,8 +87,22 @@ describe("TimeRangeControls", () => {
       from: Date.parse("2024-01-01T00:00:00.000Z"),
       to: Date.parse("2024-01-01T01:00:00.000Z"),
     });
-    // 固定モードでは、一時停止のボタンは出ない（今に戻るで再開する）
-    expect(screen.queryByRole("button", { name: "一時停止" })).toBeNull();
+
+    await user.click(screen.getByRole("radio", { name: "動かす" }));
+
+    expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 60 * 60 * 1000 });
+  });
+
+  it("日付の札で前の日にすると、同じ時刻のまま固定になる", () => {
+    renderWithQueryClient(<TimeRangeControls />);
+
+    fireEvent.keyDown(screen.getByRole("spinbutton", { name: "日付" }), { key: "ArrowUp" });
+
+    expect(useTimeRangeStore.getState().range).toEqual({
+      mode: "absolute",
+      from: Date.parse("2023-12-31T00:00:00.000Z"),
+      to: Date.parse("2023-12-31T01:00:00.000Z"),
+    });
   });
 
   it("期間を指定: 開始だけ変えて適用しても、欄に見えている終了の値が使われ、エラーにならない", async () => {
@@ -117,39 +126,17 @@ describe("TimeRangeControls", () => {
     expect(useTimeRangeStore.getState().range.mode).toBe("absolute");
   });
 
-  it("よく使う期間のボタン（15M・1H・6H・24H・7D）で、その幅の直近モードになる。今の期間のボタンは押された状態", async () => {
-    const user = userEvent.setup();
-    renderWithQueryClient(<TimeRangeControls />);
-
-    await user.click(screen.getByRole("button", { name: "直近 6 時間" }));
-
-    expect(screen.getByRole("button", { name: "直近 6 時間" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "直近 1 時間" })).toHaveAttribute("aria-pressed", "false");
-    expect(useTimeRangeStore.getState().range).toEqual({ mode: "relative", durationMs: 6 * 60 * 60 * 1000 });
-  });
-
-  it("狭い画面用の「操作」ボタンで、ほかの操作（前へ・今・拡大縮小・期間の選択）を出し入れする", async () => {
-    const user = userEvent.setup();
-    renderWithQueryClient(<TimeRangeControls />);
-    const toggle = screen.getByRole("button", { name: "操作" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("期間のボタン・前へ・後ろへ・＋・－・今 は、どれもブラウザの履歴に積む（「戻る」で前の範囲に戻れる）", async () => {
+  it("期間の札・帯・止める／動かす・今に戻る は、どれもブラウザの履歴に積む（「戻る」で前の範囲に戻れる）", async () => {
     const user = userEvent.setup();
     // ほかの試験が URL に書いた範囲を消してから始める（同じ URL への変更は、履歴を積まないため）
     window.history.replaceState(null, "", "/");
     renderWithQueryClient(<TimeRangeControls />);
     const before = window.history.length;
 
-    await user.click(screen.getByRole("button", { name: "直近 6 時間" }));
-    await user.click(screen.getByRole("button", { name: "前へ" }));
-    await user.click(screen.getByRole("button", { name: "拡大" }));
-    await user.click(screen.getByRole("button", { name: "縮小" }));
-    await user.click(screen.getByRole("button", { name: "後ろへ" }));
+    fireEvent.keyDown(screen.getByRole("spinbutton", { name: "期間" }), { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByRole("slider", { name: "この幅" }), { key: "ArrowLeft" });
     await user.click(screen.getByRole("button", { name: "今に戻る" }));
-    expect(window.history.length).toBe(before + 6);
+    await user.click(screen.getByRole("radio", { name: "止める" }));
+    expect(window.history.length).toBe(before + 4);
   });
 });

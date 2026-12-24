@@ -3,13 +3,16 @@
  * 発生中（active）と、確認済み（acknowledged）を並べて出す。解決すると自然に一覧から消える。
  *
  * 上に見出し「警報・注意」と「すべて確認」ボタン（未確認のものをまとめて確認）。
+ * 未確認の行は、横に払うか「確認」ボタンで確認する（行にフォーカスして左右の矢印キーでも）。
  *
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "AlarmAlert" のときに出す。引数（props）はない。
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { CSSProperties, ReactNode } from "react";
 
 import { useAlarms, useSensors } from "../../hooks/queries";
 import { acknowledgeAlarm } from "../../lib/api";
+import { useSwipe } from "../../lib/grab/use-swipe";
 import { describeActionError } from "../../lib/errors";
 import { ErrorNotice } from "../ErrorNotice";
 
@@ -17,6 +20,28 @@ import { ErrorNotice } from "../ErrorNotice";
 const ALERT_LIMIT = 100;
 // 解消済みに出す件数の上限
 const RESOLVED_LIMIT = 6;
+
+/** アラーム 1 件の行。onAck があれば、横に払うと確認する */
+function AlarmRow({ label, onAck, style, children }: { label: string; onAck?: () => void; style: CSSProperties; children: ReactNode }) {
+  const swipe = useSwipe({ onLeft: onAck, onRight: onAck, disabled: !onAck });
+  return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 払う操作は近道で、同じことは行の中の「確認」ボタンでできる
+    <div
+      role="group"
+      aria-label={label}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 左右の矢印キーで確認できるように、フォーカスできる
+      tabIndex={onAck ? 0 : undefined}
+      // 壁掛けの「横に払って次の画面」と重ならないように、行の払いはこの行のもの
+      data-swipe-own={onAck ? true : undefined}
+      onPointerDown={swipe.onPointerDown}
+      onKeyDown={swipe.onKeyDown}
+      className="flex items-start gap-2.5 border-b px-2.5 py-2"
+      style={{ ...style, ...swipe.style }}
+    >
+      {children}
+    </div>
+  );
+}
 
 /** アラームの一覧ウィジェット。センサーの設定は必要ない（全体のアラームを出す）。 */
 export function AlarmAlertWidget() {
@@ -108,9 +133,10 @@ export function AlarmAlertWidget() {
         const isAcknowledged = alarm.status === "acknowledged";
         const color = isCritical ? "var(--fe-red)" : "var(--fe-amb)";
         return (
-          <div
+          <AlarmRow
             key={alarm.id}
-            className="flex items-start gap-2.5 border-b px-2.5 py-2"
+            label={`${sensor?.name ?? "センサー"} のアラーム`}
+            onAck={isAcknowledged ? undefined : () => ackMutation.mutate(alarm.id)}
             style={{ borderColor: "var(--fe-line)", background: isCritical && !isAcknowledged ? "var(--fe-red-bg)" : undefined }}
           >
             {/* 印は色だけに頼らない: ▲＝重故障、●＝軽故障 */}
@@ -139,7 +165,7 @@ export function AlarmAlertWidget() {
                 確認
               </button>
             )}
-          </div>
+          </AlarmRow>
         );
       })}
       {resolved.length > 0 && (

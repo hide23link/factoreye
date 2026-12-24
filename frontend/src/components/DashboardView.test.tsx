@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, renderWithQueryClient, screen, waitFor, within } from "../test/test-utils";
 import { useCursorTimeStore } from "../store/useCursorTimeStore";
 import { useEditorStore } from "../store/useEditorStore";
-import * as panelPlacement from "../lib/panel-placement";
 import { useKioskStore } from "../store/useKioskStore";
 import { useUiStore } from "../store/useUiStore";
+import { drag, pointAt, resetGrab, setBox } from "../test/grab";
 import type { DashboardDetail, Sensor, Widget } from "../types";
 import { DashboardNavList } from "./DashboardNavList";
 import { DashboardView } from "./DashboardView";
@@ -73,17 +73,10 @@ function makeWidget(overrides: Partial<Widget> = {}): Widget {
   };
 }
 
-/** jsdom の DragEvent は座標を持たないので、座標つきのドラッグイベントを作って送る */
-function sendDrag(type: "dragOver" | "drop", element: Element, x: number, y: number, shiftKey = false) {
-  const event = createEvent[type](element, { dataTransfer: { dropEffect: "none" }, shiftKey });
-  Object.defineProperty(event, "clientX", { value: x });
-  Object.defineProperty(event, "clientY", { value: y });
-  fireEvent(element, event);
-}
-
 const sensors = [makeSensor("s1", "乾燥炉 温度"), makeSensor("s2", "ライン1 生産数", "個"), makeSensor("s3", "ライン1 稼働", "")];
 
 beforeEach(() => {
+  resetGrab();
   useEditorStore.getState().reset();
   useUiStore.setState({ kiosk: false });
   useKioskStore.setState({ cycleSeconds: 0, cycleExcluded: [] });
@@ -99,10 +92,21 @@ afterEach(() => {
   useEditorStore.getState().reset();
 });
 
-/** ウィジェット内の「設定」ボタンを押して、設定パネルを開く（カードを選ぶだけでは開かない） */
-async function openSettings(user: ReturnType<typeof userEvent.setup>, card: HTMLElement | Promise<HTMLElement>) {
-  await user.click(within(await card).getByRole("button", { name: "ウィジェットの設定" }));
+type User = ReturnType<typeof userEvent.setup>;
+
+/** 上のつまみを「直す」にする */
+async function startEditing(user: User) {
+  await user.click(await screen.findByRole("radio", { name: "直す" }));
 }
+
+/** 下の棚の「一覧」で、センサーの一覧の窓を開く */
+async function openShelf(user: User) {
+  await user.click(screen.getByRole("button", { name: "☰ 一覧" }));
+  return screen.getByRole("complementary", { name: "センサー棚" });
+}
+
+/** 下の棚のセンサーの札（センサーの取得を待つ） */
+const sensorChip = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
 
 describe("DashboardView", () => {
   it("画面表示中の自動切替は、間隔が過ぎたら次のダッシュボードへ移り、モードを保つ", async () => {
@@ -119,19 +123,21 @@ describe("DashboardView", () => {
     useKioskStore.setState({ cycleSeconds: 0 });
   }, 15000);
 
-  it("「画面表示」で操作類を隠し、「終える」で元に戻る", async () => {
+  it("「壁掛け」で操作類を隠し、右へ引く帯（Enter）で元に戻る", async () => {
     vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [makeWidget({ type: "StatValue", sensorId: "s1" })] });
     const user = userEvent.setup();
     renderWithQueryClient(<DashboardView dashboardId="d1" />);
 
-    await user.click(await screen.findByRole("button", { name: "画面表示" }));
+    await user.click(await screen.findByRole("radio", { name: "壁掛け" }));
     expect(useUiStore.getState().kiosk).toBe(true);
-    expect(screen.queryByRole("button", { name: /編集する/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "直す" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "下の棚" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "操作バーを出す", hidden: true }));
-    await user.click(await screen.findByRole("button", { name: "画面表示を終える" }));
+    (await screen.findByRole("button", { name: /壁掛けを終える/ })).focus();
+    await user.keyboard("{Enter}");
     expect(useUiStore.getState().kiosk).toBe(false);
-    expect(await screen.findByRole("button", { name: /編集する/ })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "直す" })).toBeInTheDocument();
   });
 
   it("ダッシュボードを閉じると、グラフのカーソルは「今」（現在位置）に戻る（次に開いたとき、前の位置から始まらない）", async () => {
@@ -204,16 +210,16 @@ describe("DashboardView", () => {
     expect(await screen.findByText(/まだウィジェットがありません/)).toBeInTheDocument();
   });
 
-  it("グラフが 1 つも無いダッシュボードでも「🔗 リンク」を押せる（ダッシュボード全体のリンクは作れる）", async () => {
+  it("グラフが 1 つも無いダッシュボードでも「🔗 リンク」の札を押せる（ダッシュボード全体のリンクは作れる）", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [makeWidget()] });
 
     renderWithQueryClient(<DashboardView dashboardId="d1" />);
 
-    const button = await screen.findByRole("button", { name: "リンク" });
+    const button = await screen.findByRole("button", { name: "🔗 リンク" });
     expect(button).toBeEnabled();
     await user.click(button);
-    expect(await screen.findByText(/\?dashboard=d1&range=30m$/)).toBeInTheDocument();
+    expect(await screen.findByText(/\?dashboard=d1&range=30m$/, {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("「🔗 リンク」で、リンクを作る窓を開く", async () => {
@@ -225,9 +231,9 @@ describe("DashboardView", () => {
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
     renderWithQueryClient(<DashboardView dashboardId="d1" />);
-    await user.click(await screen.findByRole("button", { name: "リンク" }));
+    await user.click(await screen.findByRole("button", { name: "🔗 リンク" }));
 
-    expect(await screen.findByRole("heading", { name: "リンクを作る（工場A）" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "リンクを作る（工場A）" }, { timeout: 5000 })).toBeInTheDocument();
     // 既定は「ダッシュボード全体」（graph なし）
     expect(screen.getByText(/\?dashboard=d1&range=30m$/)).toBeInTheDocument();
   });
@@ -242,35 +248,24 @@ describe("DashboardView", () => {
       Object.defineProperty(window, "innerWidth", { value: originalWidth, configurable: true });
     });
 
-    it("「編集する」で、センサー棚が出る。設定パネルと部品バーは、ボタンで開閉できる。「編集を終わる」で全部消える", async () => {
+    it("「直す」で部品とセンサーの札が棚に出る。「一覧」で窓が開き、「見る」で片付く", async () => {
       const user = userEvent.setup();
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
-
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
+      await screen.findByRole("heading", { name: "工場A" });
+      expect(screen.queryByRole("group", { name: "部品" })).not.toBeInTheDocument();
 
+      await startEditing(user);
+
+      expect(screen.getByRole("group", { name: "部品" })).toBeInTheDocument();
+      expect(await sensorChip("乾燥炉 温度")).toBeInTheDocument();
       expect(screen.queryByRole("complementary", { name: "センサー棚" })).not.toBeInTheDocument();
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-
-      // センサーとウィジェットは別の窓（タブで 1 つの窓に入れない）
-      expect(screen.getByRole("complementary", { name: "センサー棚" })).toBeInTheDocument();
-      expect(screen.queryByRole("tab")).not.toBeInTheDocument();
-      expect(await screen.findByText("乾燥炉 温度")).toBeInTheDocument();
-      expect(screen.queryByRole("group", { name: "ウィジェットの種類" })).not.toBeInTheDocument();
-
-      await user.click(screen.getByRole("button", { name: "ウィジェット" }));
-      expect(screen.getByRole("group", { name: "ウィジェットの種類" })).toBeInTheDocument();
-
-      await user.click(screen.getByRole("button", { name: "設定" }));
-      expect(screen.getByRole("complementary", { name: "設定パネル" })).toBeInTheDocument();
-      expect(screen.getByText("ダッシュボードの設定")).toBeInTheDocument();
-
+      await openShelf(user);
       await user.click(screen.getByRole("button", { name: "センサー棚を閉じる" }));
       expect(screen.queryByRole("complementary", { name: "センサー棚" })).not.toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "設定パネルを閉じる" }));
-      expect(screen.queryByRole("complementary", { name: "設定パネル" })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "編集を終わる" }));
-      expect(screen.queryByRole("group", { name: "ウィジェットの種類" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("radio", { name: "見る" }));
+      expect(screen.queryByRole("group", { name: "部品" })).not.toBeInTheDocument();
     });
 
     it("名前を変えて入力欄を離れると、updateDashboard で保存する（保存ボタンは無い）", async () => {
@@ -279,8 +274,7 @@ describe("DashboardView", () => {
       vi.mocked(api.updateDashboard).mockResolvedValue({ ...emptyDashboard, name: "工場A更新" });
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
 
       const nameInput = screen.getByRole("textbox", { name: "名前" });
       await user.clear(nameInput);
@@ -298,8 +292,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
 
       await user.clear(screen.getByRole("textbox", { name: "名前" }));
       await user.tab();
@@ -313,8 +306,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
       await user.clear(screen.getByRole("textbox", { name: "名前" }));
       await user.tab();
 
@@ -327,8 +319,7 @@ describe("DashboardView", () => {
       vi.mocked(api.updateDashboard).mockReturnValue(new Promise(() => {}));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
       const input = screen.getByRole("textbox", { name: "名前" });
       await user.clear(input);
       await user.type(input, "新しい名前");
@@ -344,8 +335,7 @@ describe("DashboardView", () => {
       vi.mocked(api.deleteDashboard).mockResolvedValue(undefined);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
 
       await user.click(screen.getByRole("button", { name: "このダッシュボードを削除" }));
       expect(api.deleteDashboard).not.toHaveBeenCalled();
@@ -377,8 +367,7 @@ describe("DashboardView", () => {
           <DashboardView dashboardId="d1" />
         </>,
       );
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
       await user.click(screen.getByRole("button", { name: "このダッシュボードを削除" }));
       await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "削除" }));
       await waitFor(() => expect(api.deleteDashboard).toHaveBeenCalledWith("d1"));
@@ -397,7 +386,8 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9", type: "SensorGraph", sensorId: "s1" }));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
+      await startEditing(user);
+      await openShelf(user);
       await user.click(await screen.findByRole("button", { name: "乾燥炉 温度を追加" }));
 
       await waitFor(() =>
@@ -414,7 +404,8 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9" }));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
+      await startEditing(user);
+      await openShelf(user);
       await user.click(await screen.findByRole("button", { name: "ライン1 生産数を追加" }));
       await user.click(await screen.findByRole("button", { name: "ライン1 稼働を追加" }));
 
@@ -429,7 +420,8 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9" }));
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
+      await startEditing(user);
+      await openShelf(user);
       await user.click(await screen.findByRole("button", { name: "乾燥炉 温度をゲージとして追加" }));
       await user.click(await screen.findByRole("button", { name: "乾燥炉 温度を数値として追加" }));
       await user.click(await screen.findByRole("button", { name: "ライン1 生産数をグラフとして追加" }));
@@ -448,30 +440,33 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await screen.findByText("乾燥炉 温度");
+      await startEditing(user);
+      const shelf = await openShelf(user);
+      await within(shelf).findByText("乾燥炉 温度");
 
-      await user.click(screen.getByRole("button", { name: "生産数" }));
-      expect(screen.queryByText("乾燥炉 温度")).not.toBeInTheDocument();
-      expect(screen.getByText("ライン1 生産数")).toBeInTheDocument();
+      await user.click(within(shelf).getByRole("button", { name: "生産数" }));
+      expect(within(shelf).queryByText("乾燥炉 温度")).not.toBeInTheDocument();
+      expect(within(shelf).getByText("ライン1 生産数")).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "すべて" }));
+      await user.click(within(shelf).getByRole("button", { name: "すべて" }));
       await user.type(screen.getByRole("searchbox", { name: "センサーを検索" }), "稼働");
-      expect(screen.queryByText("乾燥炉 温度")).not.toBeInTheDocument();
+      expect(within(shelf).queryByText("乾燥炉 温度")).not.toBeInTheDocument();
       // 検索に当たった文字は強調（<mark>）で分かれるので、強調込みの表示テキスト（textContent）で探す
-      expect(screen.getByText((_, element) => element?.getAttribute("title") === "ライン1 稼働" && element.textContent === "ライン1 稼働")).toBeInTheDocument();
+      expect(within(shelf).getByText((_, element) => element?.getAttribute("title") === "ライン1 稼働" && element.textContent === "ライン1 稼働")).toBeInTheDocument();
       expect(document.querySelector("mark")?.textContent).toBe("稼働");
     });
 
-    it("ウィジェット棚のクリックで、種類を追加できる", async () => {
+    it("部品の札を押して選び、画面を押すと置ける", async () => {
       const user = userEvent.setup();
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
       vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9", type: "ProductionPlan" }));
-
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "ウィジェット" }));
-      await user.click(screen.getByRole("button", { name: /^生産管理/ }));
+      await startEditing(user);
+
+      await user.click(screen.getByRole("button", { name: "生産管理" }));
+      const surface = screen.getByTestId("drop-surface");
+      pointAt(surface);
+      await user.click(surface);
 
       await waitFor(() =>
         expect(api.addWidget).toHaveBeenCalledWith(
@@ -481,44 +476,26 @@ describe("DashboardView", () => {
       );
     });
 
-    it("ウィジェットをクリックしても設定パネルは開かず、内側の「設定」ボタンで開く", async () => {
-      const user = userEvent.setup();
-      const widget = makeWidget({ id: "w1", type: "SensorGraph", sensorId: "s1", config: { graphType: "line" } });
-      vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [widget] });
-      vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
 
-      renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      const card = await screen.findByRole("group", { name: "グラフ" });
-      await user.click(card);
-      expect(card).toHaveAttribute("aria-current", "true");
-      expect(screen.queryByRole("complementary", { name: "設定パネル" })).not.toBeInTheDocument();
-
-      await openSettings(user, card);
-      expect(await screen.findByText("グラフの設定")).toBeInTheDocument();
-
-      // もう一度押すと閉じる
-      await user.click(within(card).getByRole("button", { name: "ウィジェットの設定" }));
-      await waitFor(() => expect(screen.queryByRole("complementary", { name: "設定パネル" })).not.toBeInTheDocument());
-    });
-
-    it("ウィジェットを選ぶと設定パネルがそのウィジェットの設定になり、変更はすぐ updateWidget で保存される", async () => {
+    it("部品を選ぶと下の棚が数字の札になり、変更はすぐ updateWidget で保存される。余白を押すと部品の札に戻る", async () => {
       const user = userEvent.setup();
       const widget = makeWidget({ id: "w1", type: "SensorGraph", sensorId: "s1", config: { graphType: "line" } });
       vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [widget] });
       vi.mocked(api.updateWidget).mockResolvedValue(widget);
       vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
-
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await openSettings(user, await screen.findByRole("group", { name: "グラフ" }));
+      await startEditing(user);
+      expect(screen.queryByRole("group", { name: "数字" })).not.toBeInTheDocument();
 
-      expect(await screen.findByText("グラフの設定")).toBeInTheDocument();
-      await user.click(screen.getByRole("radio", { name: "面" }));
+      await user.click(await screen.findByRole("group", { name: "グラフ" }));
+      fireEvent.keyDown(within(screen.getByRole("group", { name: "数字" })).getByRole("spinbutton", { name: "形" }), { key: "ArrowUp" });
 
       await waitFor(() =>
         expect(api.updateWidget).toHaveBeenCalledWith("w1", expect.objectContaining({ config: expect.objectContaining({ graphType: "area" }) })),
       );
+      await user.click(screen.getByTestId("drop-surface"));
+      expect(screen.queryByRole("group", { name: "数字" })).not.toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "部品" })).toBeInTheDocument();
     });
 
     it("削除したあと、Ctrl+Z で作り直せる（元に戻す）", async () => {
@@ -532,7 +509,7 @@ describe("DashboardView", () => {
       vi.mocked(api.addWidget).mockResolvedValue(widget);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
+      await startEditing(user);
       await user.click(await screen.findByLabelText("ウィジェットを削除"));
       await waitFor(() => expect(api.deleteWidget).toHaveBeenCalledWith("w1"));
       expect(await screen.findAllByRole("button", { name: "元に戻す" })).toHaveLength(2); // 上部のボタンと、通知のボタン
@@ -549,7 +526,7 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
+      await startEditing(user);
 
       expect(screen.getByRole("button", { name: "元に戻す" })).toBeDisabled();
     });
@@ -575,7 +552,7 @@ describe("DashboardView", () => {
         };
       }
 
-      it("格子を包む枠・ウィジェットの枠・中身の包みが、編集の前後で同じ。編集用の窓は画面に固定して重ねる", async () => {
+      it("格子を包む枠・ウィジェットの枠・中身の包みが、編集の前後で同じ。一覧の窓は画面に固定して重ねる", async () => {
         const user = userEvent.setup();
         const widget = makeWidget({ id: "w1", type: "AlarmAlert", gridWidth: 6, gridHeight: 5 });
         vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [widget] });
@@ -584,15 +561,13 @@ describe("DashboardView", () => {
         await screen.findByRole("group", { name: "アラーム一覧" });
         const before = layoutSignature(container);
 
-        await user.click(screen.getByRole("button", { name: "編集する" }));
-        await screen.findByRole("complementary", { name: "センサー棚" });
-        await user.click(screen.getByRole("button", { name: "設定" }));
+        await startEditing(user);
+        await openShelf(user);
         const after = layoutSignature(container);
 
         expect(after).toEqual(before);
-        // 棚と設定パネルは、流れの中に置かず（キャンバスの幅を縮めない）、画面に固定して重ねる
+        // 一覧の窓は、流れの中に置かず（キャンバスの幅を縮めない）、画面に固定して重ねる
         expect(screen.getByRole("complementary", { name: "センサー棚" }).className).toContain("fixed");
-        expect(screen.getByRole("complementary", { name: "設定パネル" }).className).toContain("fixed");
         // 編集用の飾り（複製・削除・つかむ目印）は、カードの中で absolute に重ねる
         const delButton = screen.getByRole("button", { name: "ウィジェットを削除" });
         expect(delButton.parentElement!.className).toContain("absolute");
@@ -607,7 +582,7 @@ describe("DashboardView", () => {
         const cell = async () => (await screen.findByRole("group", { name: "アラーム一覧" })).parentElement!;
         const viewStyle = (await cell()).style.cssText;
 
-        await user.click(screen.getByRole("button", { name: "編集する" }));
+        await startEditing(user);
         const editStyle = (await cell()).style.cssText;
 
         // transform（位置）と幅・高さが同じ
@@ -627,8 +602,8 @@ describe("DashboardView", () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await screen.findByText("乾燥炉 温度");
+      await startEditing(user);
+      await within(await openShelf(user)).findByText("乾燥炉 温度");
 
       expect(api.fetchSensorReadings).not.toHaveBeenCalled();
       expect(api.fetchSensorReadingsAggregate).not.toHaveBeenCalled();
@@ -642,8 +617,8 @@ describe("DashboardView", () => {
       vi.mocked(api.deleteWidget).mockResolvedValue(undefined);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
+      await startEditing(user);
+      await user.click(await screen.findByRole("group", { name: "アラーム一覧" }));
 
       await user.keyboard("{Backspace}");
       expect(api.deleteWidget).not.toHaveBeenCalled();
@@ -651,176 +626,14 @@ describe("DashboardView", () => {
       await waitFor(() => expect(api.deleteWidget).toHaveBeenCalledWith("w1"));
     });
 
-    describe("設定パネルの位置（選んだウィジェットを覆わない）", () => {
-      /** 画面の幅 1280px で、widget の id ごとに画面上の位置を返すようにする（jsdom には寸法が無いため） */
-      // widget 以外の要素（時間の操作など）の矩形の下端。スクロールの模擬で変える
-      let otherBottom = 0;
-      function mockWidgetRects(rects: Record<string, [number, number]>) {
-        otherBottom = 100;
-        Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
-        Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
-        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-          const range = rects[this.dataset.widgetId ?? ""];
-          if (!range) return { left: 0, right: 0, top: otherBottom - 40, bottom: otherBottom, width: 0, height: 0, x: 0, y: 0, toJSON() {} };
-          return { left: range[0], right: range[1], top: 200, bottom: 420, width: range[1] - range[0], height: 220, x: range[0], y: 200, toJSON() {} };
-        });
-      }
 
-      const threeWidgets = [
-        makeWidget({ id: "left", type: "AlarmAlert", gridColumn: 1, gridWidth: 4 }),
-        makeWidget({ id: "mid", type: "AlarmAlert", gridColumn: 5, gridWidth: 4 }),
-        makeWidget({ id: "right", type: "AlarmAlert", gridColumn: 9, gridWidth: 4 }),
-      ];
-
-      it("左端・中央のウィジェットを選ぶと右に、右端のウィジェットを選ぶと左に出す（覆われない）", async () => {
-        const user = userEvent.setup();
-        mockWidgetRects({ left: [16, 330], mid: [340, 700], right: [710, 1264] });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: threeWidgets });
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        const cards = await screen.findAllByRole("group", { name: "アラーム一覧" });
-        const panel = () => screen.getByRole("complementary", { name: "設定パネル" });
-
-        await openSettings(user, cards.find((c) => c.dataset.widgetId === "left")!);
-        expect(panel()).toHaveAttribute("data-placement", "right");
-        await openSettings(user, cards.find((c) => c.dataset.widgetId === "mid")!);
-        expect(panel()).toHaveAttribute("data-placement", "right");
-        await openSettings(user, cards.find((c) => c.dataset.widgetId === "right")!);
-        expect(panel()).toHaveAttribute("data-placement", "left");
-      });
-
-      it("左右どちらにも掛かる幅広のウィジェットは、下に出す", async () => {
-        const user = userEvent.setup();
-        mockWidgetRects({ wide: [16, 1264] });
-        const wide = makeWidget({ id: "wide", type: "AlarmAlert", gridColumn: 1, gridWidth: 12 });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [wide] });
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
-
-        expect(screen.getByRole("complementary", { name: "設定パネル" })).toHaveAttribute("data-placement", "bottom");
-      });
-
-      it("下に出す設定パネルは、開いているセンサー棚の右隣から始まり、棚と重ならない", async () => {
-        const user = userEvent.setup();
-        mockWidgetRects({ wide: [16, 1264] });
-        const wide = makeWidget({ id: "wide", type: "AlarmAlert", gridColumn: 1, gridWidth: 12 });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [wide] });
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await user.click(screen.getByRole("button", { name: "センサー" })); // 棚を開く
-        await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
-
-        const panel = screen.getByRole("complementary", { name: "設定パネル" });
-        expect(panel).toHaveAttribute("data-placement", "bottom");
-        // 棚（左 8 + 幅 272）の右隣。棚が閉じていれば 8
-        expect(panel.style.left).toBe("288px");
-        await user.click(screen.getByRole("button", { name: "センサー棚を閉じる" }));
-        expect(screen.getByRole("complementary", { name: "設定パネル" }).style.left).toBe("8px");
-      });
-
-      it("狭い画面（640px 未満）では、下部ナビ（56px）に隠れないよう、窓を上げて出す", async () => {
-        const user = userEvent.setup();
-        mockWidgetRects({ wide: [16, 560] });
-        Object.defineProperty(window, "innerWidth", { value: 600, configurable: true });
-        const wide = makeWidget({ id: "wide", type: "AlarmAlert", gridColumn: 1, gridWidth: 12 });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [wide] });
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
-
-        const panel = screen.getByRole("complementary", { name: "設定パネル" });
-        expect(panel).toHaveAttribute("data-placement", "bottom");
-        expect(panel.style.bottom).toBe("64px");
-      });
-
-      it("棚を動かした位置に合わせて、設定パネルは棚と重ならない側に出る", async () => {
-        const user = userEvent.setup();
-        mockWidgetRects({ mid: [400, 900] });
-        const mid = makeWidget({ id: "mid", type: "AlarmAlert", gridColumn: 4, gridWidth: 6 });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [mid] });
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await user.click(screen.getByRole("button", { name: "センサー" }));
-        // 棚を右端（右のパネルの位置）へ動かす
-        act(() => useEditorStore.getState().setShelfPos({ x: 980, y: 200 }, { persist: false }));
-        await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
-
-        const panel = screen.getByRole("complementary", { name: "設定パネル" });
-        // 右は棚と重なるので、左端に出る
-        expect(panel).toHaveAttribute("data-placement", "left");
-        expect(panel.style.left).toBe("8px");
-      });
-
-      it("既定の位置の棚は、スクロールで窓の上端が変わっても、設定パネルの位置を測り直さない（切り替わらない）", async () => {
-        const user = userEvent.setup();
-        mockWidgetRects({ wide: [16, 1264] });
-        const wide = makeWidget({ id: "wide", type: "AlarmAlert", gridColumn: 1, gridWidth: 12 });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [wide] });
-        const spy = vi.spyOn(panelPlacement, "choosePanelSlot");
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await user.click(screen.getByRole("button", { name: "センサー" }));
-        await openSettings(user, await screen.findByRole("group", { name: "アラーム一覧" }));
-        await waitFor(() => expect(screen.getByRole("complementary", { name: "設定パネル" })).toHaveAttribute("data-placement", "bottom"));
-        const calls = spy.mock.calls.length;
-
-        // スクロール: 時間の操作の位置が変わり、窓の上端（drawerTop）が変わる
-        otherBottom = -300;
-        act(() => {
-          window.dispatchEvent(new Event("scroll"));
-        });
-        await new Promise((r) => setTimeout(r, 80));
-
-        expect(spy.mock.calls.length).toBe(calls);
-        expect(screen.getByRole("complementary", { name: "設定パネル" })).toHaveAttribute("data-placement", "bottom");
-      });
-
-      it("ドラッグ中は棚を隠すが、設定パネルは隠さず、パネルの枠にセンサーを置ける", async () => {
-        const user = userEvent.setup();
-        const graph = makeWidget({ id: "g1", type: "SensorGraph", sensorId: "s1", config: { graphType: "line" } });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [graph] });
-        vi.mocked(api.updateWidget).mockResolvedValue(graph);
-        vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await openSettings(user, await screen.findByRole("group", { name: "グラフ" }));
-        await screen.findByRole("complementary", { name: "センサー棚" });
-
-        act(() => useEditorStore.getState().setDragging({ kind: "sensor", sensorId: "s2" }));
-        await waitFor(() => expect(screen.getByRole("complementary", { name: "センサー棚" }).className).toContain("opacity-0"));
-        expect(screen.getByRole("complementary", { name: "設定パネル" }).className).not.toContain("opacity-0");
-
-        fireEvent.dragOver(screen.getByTestId("sensor-dropzone"), { dataTransfer: { dropEffect: "none" } });
-        fireEvent.drop(screen.getByTestId("sensor-dropzone"), { dataTransfer: { dropEffect: "none" } });
-        await waitFor(() =>
-          expect(api.updateWidget).toHaveBeenCalledWith("g1", expect.objectContaining({ config: expect.objectContaining({ sensorIds: ["s1", "s2"] }) })),
-        );
-      });
-    });
-
-    it("空のキャンバスの案内: 棚が閉じているときは［センサー］を押すよう案内し、ボタンで棚を開ける", async () => {
+    it("空の画面には、下の棚から引き上げる案内を出す", async () => {
       const user = userEvent.setup();
-      // 1600px 未満では、棚は閉じて始まる
-      Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
-
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
+      await startEditing(user);
 
-      expect(screen.queryByRole("complementary", { name: "センサー棚" })).not.toBeInTheDocument();
-      expect(screen.getByText(/上の［センサー］を押して一覧を開き/)).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "センサーを開く" }));
-      expect(screen.getByRole("complementary", { name: "センサー棚" })).toBeInTheDocument();
-      expect(screen.getByText(/左の一覧から/)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "センサーを開く" })).not.toBeInTheDocument();
+      expect(screen.getByText("下の棚から、部品やセンサーを引き上げてください")).toBeInTheDocument();
     });
 
     describe("センサー棚を動かせる", () => {
@@ -833,8 +646,8 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await screen.findByRole("complementary", { name: "センサー棚" });
+        await startEditing(user);
+        await openShelf(user);
         return user;
       }
 
@@ -937,9 +750,9 @@ describe("DashboardView", () => {
         await waitFor(() => expect(aside().style.left).toBe("8px"));
 
         Object.defineProperty(window, "innerWidth", { value: 1700, configurable: true });
-        await user.click(screen.getByRole("button", { name: "編集を終わる" }));
-        await user.click(screen.getByRole("button", { name: "編集する" }));
-        await screen.findByRole("complementary", { name: "センサー棚" });
+        await user.click(screen.getByRole("radio", { name: "見る" }));
+        await startEditing(user);
+        await openShelf(user);
 
         expect(leftOf()).toBe(1400);
       });
@@ -1002,16 +815,18 @@ describe("DashboardView", () => {
         expect(leftOf()).toBeGreaterThan(0);
       });
 
-      it("動かしたあとも、センサーのドラッグ中は棚を隠す仕組みが働く", async () => {
+      it("札を運んでいる間は、一覧の窓を隠す", async () => {
         const user = await openEditor();
         handle().focus();
         await user.keyboard("{ArrowRight}");
+        const chip = await within(screen.getByRole("region", { name: "下の棚" })).findByRole("button", { name: /^乾燥炉 温度/ });
 
-        act(() => useEditorStore.getState().setDragging({ kind: "sensor", sensorId: "s1" }));
+        fireEvent.pointerDown(chip, { pointerId: 1, button: 0, clientX: 0, clientY: 0 });
+        fireEvent.pointerMove(window, { pointerId: 1, clientX: 50, clientY: -50 });
+        expect(aside().className).toContain("opacity-0");
 
-        await waitFor(() => expect(aside().className).toContain("opacity-0"));
-        act(() => useEditorStore.getState().setDragging(null));
-        await waitFor(() => expect(aside().className).not.toContain("opacity-0"));
+        fireEvent.pointerUp(window, { pointerId: 1, clientX: 50, clientY: -50 });
+        expect(aside().className).not.toContain("opacity-0");
       });
 
       it("狭い画面（640px 未満）では、保存した位置があっても動かさず、従来の下寄せのまま", async () => {
@@ -1020,9 +835,9 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
+        await startEditing(user);
         // 狭い画面では、棚は閉じて始まる。開く
-        await user.click(screen.getByRole("button", { name: "センサー" }));
+        await openShelf(user);
 
         expect(aside().style.left).toBe("8px");
         expect(aside().style.bottom).not.toBe("");
@@ -1033,7 +848,7 @@ describe("DashboardView", () => {
       });
     });
 
-    describe("センサー棚・設定パネルの大きさを変えられる", () => {
+    describe("センサー棚の大きさを変えられる", () => {
       const SHELF_SIZE_KEY = "factoreye.sensorShelfSize";
       const aside = () => screen.getByRole("complementary", { name: "センサー棚" });
       const px = (value: string) => Number.parseInt(value, 10);
@@ -1048,8 +863,8 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await screen.findByRole("complementary", { name: "センサー棚" });
+        await startEditing(user);
+        await openShelf(user);
         return user;
       }
 
@@ -1177,175 +992,21 @@ describe("DashboardView", () => {
         const user = userEvent.setup();
         vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await user.click(await screen.findByRole("button", { name: "センサー" }));
-        await screen.findByRole("complementary", { name: "センサー棚" });
+        await startEditing(user);
+        await openShelf(user);
 
         expect(screen.queryByTestId("shelf-resize-corner")).not.toBeInTheDocument();
       });
 
-      it("設定パネルも、同じ仕組みで大きさを変えられ、別のキーで保存する", async () => {
-        const user = await openEditor();
-        await user.click(screen.getByRole("button", { name: "設定" }));
-        const panel = screen.getByRole("complementary", { name: "設定パネル" });
-        screen.getByTestId("panel-resize-corner").focus();
-        await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
-
-        expect(px(panel.style.width)).toBe(316 + 64);
-        expect(JSON.parse(window.localStorage.getItem("factoreye.settingsPanelSize")!)).toEqual({ width: 380, height: 160 });
-        expect(window.localStorage.getItem(SHELF_SIZE_KEY)).toBeNull();
-      });
     });
 
-    describe("設定パネルも動かせる（センサー棚と同じ仕組み）", () => {
-      const panel = () => screen.getByRole("complementary", { name: "設定パネル" });
-      const panelHandle = () => screen.getByTestId("panel-handle");
-      const leftOf = () => Number.parseInt(panel().style.left, 10);
-      const topOf = () => Number.parseInt(panel().style.top, 10);
-      const KEY = "factoreye.settingsPanelPosition";
-
-      beforeEach(() => {
-        window.localStorage.clear();
-        useEditorStore.getState().reset();
-      });
-      afterEach(() => window.localStorage.clear());
-
-      async function openPanel(widgets = [] as Widget[]) {
-        const user = userEvent.setup();
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets });
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await user.click(screen.getByRole("button", { name: "設定" }));
-        return user;
-      }
-
-      function pointerOnPanel(type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number) {
-        const event = createEvent[type](panelHandle());
-        Object.defineProperty(event, "clientX", { value: x });
-        Object.defineProperty(event, "clientY", { value: y });
-        fireEvent(panelHandle(), event);
-      }
-
-      it("見出しを矢印キー（Shift で大きく）やドラッグで動かせて、動かし終えたときに保存される", async () => {
-        const user = await openPanel();
-        expect(panel()).not.toHaveAttribute("data-placement", "moved");
-        panelHandle().focus();
-        await user.keyboard("{ArrowRight}");
-        expect(panel()).toHaveAttribute("data-placement", "moved");
-        const x1 = leftOf();
-        await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
-        expect(leftOf() - x1).toBe(64);
-
-        pointerOnPanel("pointerDown", 100, 100);
-        pointerOnPanel("pointerMove", 160, 130);
-        const during = JSON.parse(window.localStorage.getItem(KEY)!); // キー操作の保存値のまま（途中は保存しない）
-        pointerOnPanel("pointerUp", 160, 130);
-        const after = JSON.parse(window.localStorage.getItem(KEY)!);
-        expect(after).toEqual({ x: leftOf(), y: topOf() });
-        expect(after).not.toEqual(during);
-      });
-
-      it("画面内に制限される（見出しは常に画面内）。幅は 316px で数える", async () => {
-        await openPanel();
-        pointerOnPanel("pointerDown", 100, 100);
-        pointerOnPanel("pointerMove", 90000, 90000);
-        expect(leftOf()).toBe(window.innerWidth - 316);
-        expect(topOf()).toBe(window.innerHeight - 44);
-        pointerOnPanel("pointerMove", -90000, -90000);
-        expect([leftOf(), topOf()]).toEqual([0, 0]);
-        pointerOnPanel("pointerUp", 0, 0);
-      });
-
-      it("動かしたあとは、選ぶウィジェットが変わっても、自動配置で位置を変えず、動かした位置を使う", async () => {
-        const widgets = [
-          makeWidget({ id: "a", type: "AlarmAlert", gridColumn: 1, gridWidth: 4 }),
-          makeWidget({ id: "b", type: "AlarmAlert", gridColumn: 9, gridWidth: 4 }),
-        ];
-        const user = await openPanel(widgets);
-        panelHandle().focus();
-        await user.keyboard("{ArrowRight}");
-        const pos = [panel().style.left, panel().style.top];
-
-        const cards = await screen.findAllByRole("group", { name: "アラーム一覧" });
-        await openSettings(user, cards.find((c) => c.dataset.widgetId === "a")!);
-        expect(panel()).toHaveAttribute("data-placement", "moved");
-        expect([panel().style.left, panel().style.top]).toEqual(pos);
-        await openSettings(user, cards.find((c) => c.dataset.widgetId === "b")!);
-        expect([panel().style.left, panel().style.top]).toEqual(pos);
-      });
-
-      it("「もとの位置・大きさ」で自動配置に戻り、保存も消える", async () => {
-        const user = await openPanel();
-        expect(screen.queryByRole("button", { name: /設定パネルの位置と大きさをもとに戻す/ })).not.toBeInTheDocument();
-        panelHandle().focus();
-        await user.keyboard("{ArrowRight}");
-        await user.click(screen.getByRole("button", { name: /設定パネルの位置と大きさをもとに戻す/ }));
-
-        expect(panel()).not.toHaveAttribute("data-placement", "moved");
-        expect(window.localStorage.getItem(KEY)).toBeNull();
-      });
-
-      it("次に編集を始めたとき、保存した位置に出る。棚とは別々に保存される", async () => {
-        window.localStorage.setItem(KEY, JSON.stringify({ x: 300, y: 200 }));
-        await openPanel();
-        expect([leftOf(), topOf()]).toEqual([300, 200]);
-        expect(useEditorStore.getState().shelfPos).toBeNull();
-      });
-
-      it("画面が小さくなって画面外になったら、表示だけ自動配置に戻し、保存は残す", async () => {
-        window.localStorage.setItem(KEY, JSON.stringify({ x: 1300, y: 200 }));
-        await openPanel();
-        expect(leftOf()).toBe(1300);
-
-        Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true });
-        act(() => {
-          window.dispatchEvent(new Event("resize"));
-        });
-
-        await waitFor(() => expect(panel()).not.toHaveAttribute("data-placement", "moved"));
-        expect(JSON.parse(window.localStorage.getItem(KEY)!)).toEqual({ x: 1300, y: 200 });
-      });
-
-      it("640px 未満では、保存した位置があっても動かさず、従来の下寄せのまま", async () => {
-        Object.defineProperty(window, "innerWidth", { value: 600, configurable: true });
-        window.localStorage.setItem(KEY, JSON.stringify({ x: 100, y: 100 }));
-        await openPanel();
-
-        expect(panel()).toHaveAttribute("data-placement", "bottom");
-        pointerOnPanel("pointerDown", 100, 100);
-        pointerOnPanel("pointerMove", 200, 200);
-        expect(panel()).toHaveAttribute("data-placement", "bottom");
-      });
-
-      it("動かした位置のパネルでも、パネル内の枠にセンサーをドラッグして置ける", async () => {
-        const graph = makeWidget({ id: "g1", type: "SensorGraph", sensorId: "s1", config: { graphType: "line" } });
-        vi.mocked(api.updateWidget).mockResolvedValue(graph);
-        vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
-        const user = await openPanel([graph]);
-        await openSettings(user, await screen.findByRole("group", { name: "グラフ" }));
-        panelHandle().focus();
-        await user.keyboard("{ArrowRight}");
-        expect(panel()).toHaveAttribute("data-placement", "moved");
-
-        act(() => useEditorStore.getState().setDragging({ kind: "sensor", sensorId: "s2" }));
-        await waitFor(() => expect(screen.getByRole("complementary", { name: "センサー棚" }).className).toContain("opacity-0"));
-        expect(panel().className).not.toContain("opacity-0");
-        fireEvent.dragOver(screen.getByTestId("sensor-dropzone"), { dataTransfer: { dropEffect: "none" } });
-        fireEvent.drop(screen.getByTestId("sensor-dropzone"), { dataTransfer: { dropEffect: "none" } });
-
-        await waitFor(() =>
-          expect(api.updateWidget).toHaveBeenCalledWith("g1", expect.objectContaining({ config: expect.objectContaining({ sensorIds: ["s1", "s2"] }) })),
-        );
-      });
-    });
 
     it("確認ダイアログの表示中は、Ctrl+Z を画面の裏の元に戻すに効かせない", async () => {
       const user = userEvent.setup();
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
       act(() => useEditorStore.getState().pushHistory([]));
       await user.click(screen.getByRole("button", { name: "このダッシュボードを削除" }));
       expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -1361,8 +1022,7 @@ describe("DashboardView", () => {
       vi.mocked(api.updateDashboard).mockResolvedValue({ ...emptyDashboard, name: "あ" });
 
       renderWithQueryClient(<DashboardView dashboardId="d1" />);
-      await user.click(await screen.findByRole("button", { name: "編集する" }));
-      await user.click(screen.getByRole("button", { name: "設定" }));
+      await startEditing(user);
       const input = screen.getByRole("textbox", { name: "名前" });
       fireEvent.change(input, { target: { value: "あ" } });
 
@@ -1374,7 +1034,7 @@ describe("DashboardView", () => {
       await waitFor(() => expect(api.updateDashboard).toHaveBeenCalledWith("d1", expect.objectContaining({ name: "あ" })));
     });
 
-    it("新しく作った直後（編集モードで開く）は、設定パネルの名前の入力欄にフォーカスする", async () => {
+    it("新しく作った直後（直すモードで開く）は、見出しの名前の入力欄にフォーカスする", async () => {
       vi.mocked(api.fetchDashboard).mockResolvedValue(emptyDashboard);
       useUiStore.setState({ selectedDashboardId: "d1", openInEditMode: true });
 
@@ -1385,53 +1045,56 @@ describe("DashboardView", () => {
       useUiStore.setState({ openInEditMode: false });
     });
 
-    describe("ドラッグ＆ドロップ", () => {
+    describe("札を引き上げて置く", () => {
       // jsdom には寸法が無いので、格子の幅を作る
       beforeEach(() => {
         vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1224);
+        vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
       });
 
-      it("空きにセンサーをドロップすると、ドロップした位置にウィジェットを作る", async () => {
+      async function edit(widgets: Widget[]) {
         const user = userEvent.setup();
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [makeWidget({ gridWidth: 4, gridHeight: 4 })] });
-        vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9" }));
-        vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
-
+        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets });
         renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await screen.findByText("乾燥炉 温度");
-        const surface = screen.getByRole("group", { name: "アラーム一覧" }).closest(".layout")!.parentElement!;
+        await startEditing(user);
+        const surface = screen.getByTestId("drop-surface");
+        setBox(surface, { width: 1224, height: 600 });
+        return surface;
+      }
 
-        useEditorStore.getState().setDragging({ kind: "sensor", sensorId: "s1" });
+      /** 札をつかんで over の上の (x, y) まで運ぶ（まだ離さない） */
+      function carry(chip: Element, over: Element, x: number, y: number) {
+        pointAt(over);
+        fireEvent.pointerDown(chip, { pointerId: 1, button: 0, clientX: 0, clientY: 900 });
+        fireEvent.pointerMove(window, { pointerId: 1, clientX: x, clientY: y });
+      }
+      const release = (x: number, y: number) => fireEvent.pointerUp(window, { pointerId: 1, clientX: x, clientY: y });
+
+      it("空きにセンサーを置くと、置いた位置に部品を作る", async () => {
+        vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9" }));
+        const surface = await edit([makeWidget({ gridWidth: 4, gridHeight: 4 })]);
+
         // 右の列（x=800px あたり）・上から 3 行目（y≒120px）
-        sendDrag("dragOver", surface, 800, 120);
+        carry(await sensorChip("乾燥炉 温度"), surface, 800, 120);
         expect(screen.getByText("ここに置く")).toBeInTheDocument();
-        sendDrag("drop", surface, 800, 120);
+        release(800, 120);
 
         await waitFor(() => expect(api.addWidget).toHaveBeenCalled());
         const sent = vi.mocked(api.addWidget).mock.calls[0][1];
         expect(sent).toMatchObject({ type: "SensorGraph", sensorId: "s1", gridWidth: 6, gridHeight: 7 });
         // 左のアラーム一覧（1〜4 列）と重ならない
         expect(sent.gridColumn).toBeGreaterThanOrEqual(5);
-        expect(useEditorStore.getState().dragging).toBeNull();
       });
 
-      it("グラフの上にセンサーをドロップすると、そのグラフに線を追加する", async () => {
-        const user = userEvent.setup();
+      it("グラフの上にセンサーを置くと、そのグラフに線を追加する", async () => {
         const graph = makeWidget({ id: "g1", type: "SensorGraph", sensorId: "s1", config: { graphType: "line" } });
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [graph] });
         vi.mocked(api.updateWidget).mockResolvedValue(graph);
-        vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({ bucketSeconds: 60, buckets: [] });
-
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await screen.findByText("ライン1 生産数");
+        await edit([graph]);
         const card = screen.getByRole("group", { name: "グラフ" });
 
-        useEditorStore.getState().setDragging({ kind: "sensor", sensorId: "s2" });
-        sendDrag("dragOver", card, 100, 100);
+        carry(await sensorChip("ライン1 生産数"), card, 100, 100);
         expect(screen.getByText("このグラフに追加（Shift で入れ替え）")).toBeInTheDocument();
-        sendDrag("drop", card, 100, 100);
+        release(100, 100);
 
         await waitFor(() =>
           expect(api.updateWidget).toHaveBeenCalledWith(
@@ -1441,19 +1104,48 @@ describe("DashboardView", () => {
         );
       });
 
-      it("アラーム一覧の上にはセンサーを置けない（点線を出さない）", async () => {
-        const user = userEvent.setup();
-        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [makeWidget()] });
+      it("アラーム一覧の上にはセンサーを置けない（点線を出さず、理由を出す）", async () => {
+        await edit([makeWidget()]);
+        const card = screen.getByRole("group", { name: "アラーム一覧" });
 
-        renderWithQueryClient(<DashboardView dashboardId="d1" />);
-        await user.click(await screen.findByRole("button", { name: "編集する" }));
-        await screen.findByText("乾燥炉 温度");
-
-        useEditorStore.getState().setDragging({ kind: "sensor", sensorId: "s1" });
-        sendDrag("dragOver", screen.getByRole("group", { name: "アラーム一覧" }), 10, 10);
-
+        carry(await sensorChip("乾燥炉 温度"), card, 10, 10);
         expect(screen.queryByText("ここに置く")).not.toBeInTheDocument();
-        expect(screen.queryByText(/このウィジェットに切り替え/)).not.toBeInTheDocument();
+        release(10, 10);
+
+        expect(api.addWidget).not.toHaveBeenCalled();
+        expect(api.updateWidget).not.toHaveBeenCalled();
+        expect(await screen.findByText("この部品には、センサーを置けません")).toBeInTheDocument();
+      });
+
+      it("「複製」の札を部品に重ねると、同じ部品が増える", async () => {
+        vi.mocked(api.addWidget).mockResolvedValue(makeWidget({ id: "w9" }));
+        await edit([makeWidget()]);
+
+        drag(screen.getByRole("button", { name: "⧉ 複製" }), { to: [50, 50], over: screen.getByRole("group", { name: "アラーム一覧" }) });
+
+        await waitFor(() => expect(api.addWidget).toHaveBeenCalledWith("d1", expect.objectContaining({ type: "AlarmAlert" })));
+      });
+
+      it("付ける札を重ねると付き、付いた札を選んで Delete すると外れる（部品は消えない）", async () => {
+        const user = userEvent.setup();
+        const graph = makeWidget({ id: "g1", type: "SensorGraph", sensorId: "s1", config: { graphType: "line" } });
+        vi.mocked(api.updateWidget).mockResolvedValue(graph);
+        await edit([graph]);
+        const card = screen.getByRole("group", { name: "グラフ" });
+        await user.click(card);
+        const toggles = screen.getByRole("group", { name: "付ける札" });
+        // 保存したあとの取り直しでは、点の付いた部品を返す
+        vi.mocked(api.fetchDashboard).mockResolvedValue({ ...emptyDashboard, widgets: [{ ...graph, config: { ...graph.config, showPoints: true } }] });
+
+        drag(within(toggles).getByRole("button", { name: "点" }), { to: [50, 50], over: card });
+        await waitFor(() =>
+          expect(api.updateWidget).toHaveBeenCalledWith("g1", expect.objectContaining({ config: expect.objectContaining({ showPoints: true }) })),
+        );
+
+        within(card).getByRole("button", { name: "点" }).focus();
+        await user.keyboard("{Delete}");
+        await waitFor(() => expect(vi.mocked(api.updateWidget).mock.calls.length).toBeGreaterThan(1));
+        expect(api.deleteWidget).not.toHaveBeenCalled();
       });
     });
   });

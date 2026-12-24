@@ -26,10 +26,10 @@ export interface RailKnob {
   min?: number;
   max?: number;
   tone?: RailTone;
-  /** つまみの上の文字（省くと「名前 値」） */
-  caption?: string;
-  /** 上の文字を寄せる向き（近いつまみの文字が重ならないように） */
-  align?: "left" | "right";
+  /** つまみの上の文字（省くと「名前 値」。null は出さない） */
+  caption?: string | null;
+  /** 上の文字を寄せる向き（近いつまみの文字が重ならないように。inside は帯の端にはみ出さない側） */
+  align?: "left" | "right" | "inside";
   /** 数字の入力欄の読み方（時刻など）。省くと数字 */
   parse?: (text: string) => number | null | undefined;
   /** 数字の入力欄に、初めに入れる文字 */
@@ -121,12 +121,15 @@ function Knob({ knob, rail, track, format, ask }: PartProps & { knob: RailKnob; 
     event.preventDefault();
   };
   const left = `${percent(shown, rail.min, rail.max)}%`;
-  const captionShift = knob.align === "left" ? "-translate-x-[82%]" : knob.align === "right" ? "-translate-x-[18%]" : "-translate-x-1/2";
+  const inward = percent(shown, rail.min, rail.max) > 50 ? "-translate-x-full" : "";
+  const captionShift = { left: "-translate-x-[82%]", right: "-translate-x-[18%]", inside: inward, center: "-translate-x-1/2" }[knob.align ?? "center"];
   return (
     <>
-      <span aria-hidden="true" className={`absolute -top-1 whitespace-nowrap text-sm font-bold ${captionShift}`} style={{ left }}>
-        {knob.caption ?? `${knob.label} ${format(shown)}`}
-      </span>
+      {knob.caption !== null && (
+        <span aria-hidden="true" className={`absolute -top-1 whitespace-nowrap text-sm font-bold ${captionShift}`} style={{ left }}>
+          {knob.caption ?? `${knob.label} ${format(shown)}`}
+        </span>
+      )}
       <div
         {...drag}
         role="slider"

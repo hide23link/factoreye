@@ -1,13 +1,12 @@
 /**
- * 編集モードの左のセンサー棚。検索と種類の絞り込み。ステータスの点・現在値・小さな推移線つき。
- * 画面にドラッグするか、行の「＋」ボタンで追加できる（ドラッグできない人・操作のための「＋」）。
+ * センサーの一覧の窓（下の棚の「一覧」で開く）。たくさんのセンサーから探す・まとめて追加する所。検索と種類の絞り込み。ステータスの点・現在値・小さな推移線つき。
+ * 名前をつかんで画面に置くか、行の「＋」ボタンで追加できる。
  * センサーが機器に所属していれば、「機器ごと」に分けて表示できる（多数のセンサーを探しやすくする）。
  * 機器に系統（ライン）が付いていれば、「系統 › 機器」にも分けられる。
  * 「名前の語」（電圧・電流など。利用者が足せる）で、名前に語を含むセンサーだけに絞れる。
  * チェックで複数を選び、棚の下の「N 個を追加」で一度に追加できる（選んだ全員を、それぞれ新しいウィジェットにする）。
- * ウィジェットの種類は、別の窓（WidgetPalette）に分けてある。
  *
- * 【誰が使うか】DashboardView（編集モードのとき）。
+ * 【誰が使うか】DashboardView（直すモードのとき）。
  * 【引数（props）】dashboard = 編集中のダッシュボード。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +18,9 @@ import { ShelfLineGroup } from "./ShelfLineGroup";
 import { SensorRow } from "./ShelfSensorRow";
 import { ShelfWordFilter } from "./ShelfWordFilter";
 
-import { useAlarms, useSensors } from "../../hooks/queries";
+import { useSensors } from "../../hooks/queries";
+import { useAlertLevels } from "../../hooks/useAlertLevels";
+import { useWordFilter } from "../../hooks/useWordFilter";
 import { useMovableWindow } from "../../hooks/useMovableWindow";
 import { GRAPH_SENSOR_LIMIT, useWidgetActions, type AddSensorsResult } from "../../hooks/useWidgetActions";
 import { SENSOR_KIND_LABEL, guessSensorKind, type SensorKind } from "../../lib/sensor-kind";
@@ -33,20 +34,19 @@ import {
   matchesQuery,
   matchesWord,
   worstLevel,
-  type AlertLevel,
 } from "../../lib/sensor-groups";
-import { addWord, defaultWordFilter, loadWordFilter, removeWord, saveWordFilter, type WordFilterState } from "../../lib/sensor-words";
+import { addWord, defaultWordFilter, removeWord } from "../../lib/sensor-words";
 import { useEditorStore } from "../../store/useEditorStore";
 import type { DashboardDetail, Sensor, WidgetType } from "../../types";
 
 /**
- * センサー棚（センサーだけ。ウィジェットの種類は WidgetPalette に分けた）。
+ * センサーの一覧の窓。
  * 見出しをつかんで、画面内の好きな位置へ動かせる（矢印キーでも動かせる）。位置は保存され、「もとの位置・大きさ」で既定の場所に戻る。右辺・下辺・右下をつかんで大きさも変えられる（広げると、名前が折り返さず 1 行に収まる）。
- * 狭い画面（640px 未満）は、従来どおり下寄せの固定で、動かせない。動かす仕組みは設定パネルと共通（useMovableWindow）。
+ * 狭い画面（640px 未満）は、従来どおり下寄せの固定で、動かせない。動かす仕組みはuseMovableWindow。
  */
 export function EditorShelf({ dashboard }: { dashboard: DashboardDetail }) {
   const setShelfOpen = useEditorStore((s) => s.setShelfOpen);
-  const { handleProps, resetButton, resizeHandles } = useMovableWindow("shelf", "センサー棚");
+  const { handleProps, resetButton, resizeHandles } = useMovableWindow("センサー棚");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -101,22 +101,6 @@ const BULK_ADD_CONFIRM_COUNT = 30;
 // 「すべて開く」で描く行がこの数を超えるときは、確認を出す（行ごとに値を取りにいくため重くなる）
 const OPEN_ALL_CONFIRM_ROWS = 300;
 
-/**
- * センサーごとの、未対応（未確認・確認済み）のアラームの重さ。重いほうを残す。
- * 件数を絞らずに取る（limit なし）ので、アラームが多くても点が欠けない。5 秒ごとに取り直す。
- */
-function useAlertLevels(): ReadonlyMap<string, AlertLevel> {
-  const { data: active } = useAlarms("active");
-  const { data: acknowledged } = useAlarms("acknowledged");
-  return useMemo(() => {
-    const levels = new Map<string, AlertLevel>();
-    for (const alarm of [...(active?.alarms ?? []), ...(acknowledged?.alarms ?? [])]) {
-      if (levels.get(alarm.sensorId) !== "critical") levels.set(alarm.sensorId, alarm.severity);
-    }
-    return levels;
-  }, [active, acknowledged]);
-}
-
 /** 確認の小窓に出す内容（実行を押したら run、もう 1 つの選択肢を押したら secondary.run を呼ぶ） */
 interface PendingConfirm {
   title: string;
@@ -144,7 +128,7 @@ function SensorShelf({ dashboard }: { dashboard: DashboardDetail }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | SensorKind>("all");
   const [alertOnly, setAlertOnly] = useState(false);
-  const [wordFilter, setWordFilter] = useState<WordFilterState>(loadWordFilter);
+  const [wordFilter, changeWordFilter] = useWordFilter();
   const [layoutChoice, setLayoutChoice] = useState<ShelfLayout | null>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
@@ -292,11 +276,6 @@ function SensorShelf({ dashboard }: { dashboard: DashboardDetail }) {
     latest.current = { actions, requestAddMany };
   });
 
-  // 語の状態を変えたら、すぐ保存する
-  const changeWordFilter = (next: WordFilterState) => {
-    setWordFilter(next);
-    saveWordFilter(next);
-  };
   const addWordFromInput = (input: string): string | null => {
     const result = addWord(wordFilter.words, input);
     if (!result.ok) return result.message;
@@ -341,7 +320,7 @@ function SensorShelf({ dashboard }: { dashboard: DashboardDetail }) {
         </div>
         {helpOpen && (
           <p className="rounded-md bg-blue-50 px-2.5 py-2 text-xs text-gray-600">
-            センサーをドラッグして、グラフや空きスペースに<b>ドロップ</b>。または <b>＋</b> を押すだけでも追加できます。
+            センサーの名前をつかんで、部品や空きスペースに<b>置きます</b>。または <b>＋</b> を押すだけでも追加できます。
             チェックで複数を選ぶと、下の<b>「N 個を追加」</b>で一度に追加できます（それぞれ新しいウィジェットになります）。
           </p>
         )}

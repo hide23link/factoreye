@@ -1,15 +1,13 @@
 /**
  * グラフの表示時間範囲を操作する部品（Grafana の時間ピッカーと同じ考え方）。
  *
- * - 前へ・後ろへ: 範囲の幅の分だけ動かす（固定モードになる）
- * - 今: 右端を現在時刻にして、直近モードに戻す
- * - ＋・－: 範囲の幅を半分・2 倍にする
- * - 期間: プリセット、または開始と終了を入力した任意の期間
- *
- * 狭い画面（スマホ）では、1 行に収まるよう、よく使う期間のボタンだけを出す。前へ・今・一時停止・後ろへ・拡大縮小、期間の選択、
- * 期間の指定、更新間隔（RefreshControls）は、「操作」ボタンで開く。
- *
- * 期間の指定は、ボタン（📅）を押すと開く小さな窓で入力する（行を増やさない）。
+ * - 帯: 2 つのつまみで始まりと終わり、帯を横に動かすと同じ幅で前後へ（右端まで寄せると「動かす」になる）
+ * - 止める／動かす: 今の範囲で固定するか、直近の範囲を動かし続けるか
+ * - 期間・日付の札: 幅を選ぶ、同じ時刻のまま前の日へ
+ * - 今に戻る: 固定しているときだけ出る
+ * - 📅: 開始と終了の日時を入力する
+ * 狭い画面（スマホ）は、画面を広く使えるように、「時間の操作」を押したときだけ出す。
+ * ここでの変更は、すべてブラウザの履歴に積む（「戻る」で前の範囲に戻れる）。
  *
  * 【誰が使うか】DashboardView.tsx が、画面の上部に置く。
  * 【引数（props）】className = 外側に足す class（既定は下に余白 mb-3。上の帯に並べるときは "" を渡す）。
@@ -19,18 +17,12 @@ import { useState } from "react";
 
 import { LIVE_CHART_INTERVAL_MS } from "../hooks/queries";
 import { useLiveNow } from "../hooks/useLiveNow";
-import {
-  absoluteRange,
-  describeRange,
-  maxRangeMs,
-  nowRange,
-  PRESETS,
-  panRange,
-  resolveRange,
-  zoomRange,
-  type TimeRange,
-} from "../lib/timeRange";
+import { daysAgo, hoursFromEnd, rangeFromKnobs, rangeOnDay, timeScale, DAY, DAY_CHOICES, type TimeScale } from "../lib/time-rail";
+import { absoluteRange, describeRange, maxRangeMs, nowRange, PRESETS, resolveRange, type ResolvedRange } from "../lib/timeRange";
 import { useTimeRangeStore } from "../store/useTimeRangeStore";
+import { ChoiceDial } from "./grab/Dial";
+import { Rail } from "./grab/Rail";
+import { SlideSwitch } from "./grab/SlideSwitch";
 import { PopoverButton } from "./PopoverButton";
 import { RefreshControls } from "./RefreshControls";
 
@@ -44,14 +36,40 @@ function toLocalInput(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// ボタンで出す、よく使う期間（PRESETS のキー）と、ボタンの文字
-const QUICK_PRESETS = ["15m", "1h", "6h", "24h", "7d"];
-const QUICK_LABELS: Record<string, string> = { "15m": "15M", "1h": "1H", "6h": "6H", "24h": "24H", "7d": "7D" };
+const PILL = "min-h-[2.625rem] rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold hover:bg-gray-100";
+const PLAY_OPTIONS = [
+  { value: "stop", label: "止める" },
+  { value: "run", label: "動かす" },
+];
+const CUSTOM = "custom";
 
-/** 直近モードの幅に合うプリセットのキー。合わなければ null（固定や、プリセット外の幅） */
-function presetKeyOf(range: TimeRange): string | null {
-  if (range.mode !== "relative") return null;
-  return PRESETS.find((p) => p.durationMs === range.durationMs)?.key ?? null;
+const dayLabel = (days: number) => (days === 0 ? "今日" : days === 1 ? "昨日" : `${days}日前`);
+
+/** つまみの上に出す時刻。長い帯では日付も付ける */
+function timeText(time: number, scale: TimeScale): string {
+  const withDate = scale.hours > 24;
+  return new Date(time).toLocaleString("ja-JP", { ...(withDate ? { month: "numeric", day: "numeric" } : {}), hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+function TimeRail({ bounds, now, maxMs, onRange }: { bounds: ResolvedRange; now: number; maxMs: number; onRange: (from: number, to: number, scale: TimeScale) => void }) {
+  const scale = timeScale(bounds, now, maxMs);
+  const from = Math.max(-scale.hours, hoursFromEnd(bounds.from, scale));
+  const to = Math.min(0, hoursFromEnd(bounds.to, scale));
+  const change = (nextFrom: number, nextTo: number) => onRange(nextFrom, nextTo, scale);
+  return (
+    <Rail
+      label="表示する時間"
+      min={-scale.hours}
+      max={0}
+      step={scale.step}
+      format={(hours) => timeText(scale.end + hours * 3_600_000, scale)}
+      knobs={[
+        { id: "from", label: "始まり", caption: null, value: from, max: to - scale.step, onChange: (value) => change(value, to) },
+        { id: "to", label: "終わり", align: "inside", caption: `${timeText(bounds.from, scale)} 〜 ${timeText(bounds.to, scale)}`, value: to, min: from + scale.step, onChange: (value) => change(from, value) },
+      ]}
+      bars={[{ id: "span", label: "この幅", from, to, onChange: change }]}
+    />
+  );
 }
 
 export function TimeRangeControls({ className = "mb-3" }: { className?: string } = {}) {
@@ -65,13 +83,34 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
   const maxMs = maxRangeMs(IS_MULTI_TENANT);
   const bounds = resolveRange(range, now);
   // 保持期間（maxMs）を超えるプリセット（例: 30 日）は、選択肢に出さない
-  const presetKey = presetKeyOf(range);
-  const visiblePresetKey = PRESETS.some((p) => p.key === presetKey && p.durationMs <= maxMs) ? presetKey : null;
+  const presets = PRESETS.filter((p) => p.durationMs <= maxMs);
+  const presetKey = (range.mode === "relative" && presets.find((p) => p.durationMs === range.durationMs)?.key) || CUSTOM;
+  const periodOptions = [
+    ...presets.map((p) => ({ value: p.key, label: p.label })),
+    ...(presetKey === CUSTOM ? [{ value: CUSTOM, label: describeRange(range) }] : []),
+  ];
+  const day = daysAgo(bounds, now);
+  const lastDay = Math.max(day, Math.min(DAY_CHOICES, Math.ceil(maxMs / DAY)) - 1);
+  const dayOptions = Array.from({ length: lastDay + 1 }, (_, value) => ({ value, label: dayLabel(value) }));
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // 狭い画面で、前へ・今・拡大縮小などを出しているか（広い画面では、いつも出す）
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [openOnNarrow, setOpenOnNarrow] = useState(false);
+
+  const choosePeriod = (key: string) => {
+    const preset = presets.find((p) => p.key === key);
+    if (preset) pushRange({ mode: "relative", durationMs: preset.durationMs });
+  };
+  // 止める = 今の範囲で固定する。動かす = 同じ幅で、直近の範囲に戻る
+  const choosePlay = (play: string) => pushRange(play === "stop" ? { mode: "absolute", from: bounds.from, to: bounds.to } : nowRange(range, now));
+  const chooseDay = (days: number) => {
+    const next = rangeOnDay(bounds, days, now);
+    if (next) pushRange(next);
+  };
+  const changeRail = (from: number, to: number, scale: TimeScale) => {
+    const next = rangeFromKnobs(from, to, scale);
+    if (next) pushRange(next);
+  };
 
   /** 入力した期間にする。使えない期間なら理由を出して false */
   const applyCustom = (): boolean => {
@@ -93,126 +132,23 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
   };
 
   return (
-    <div role="group" aria-label="表示時間の操作" className={`flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm ${className}`}>
-      <span className={`${moreOpen ? "contents" : "hidden"} sm:contents`}>
-        <button
-          type="button"
-          aria-label="前へ"
-          onClick={() => pushRange(panRange(range, -1, now, maxMs))}
-          className="min-h-10 rounded border border-gray-300 px-3 py-2 hover:bg-gray-100 sm:min-h-0 sm:px-2 sm:py-1"
-        >
-          ◀
-        </button>
-        <button
-          type="button"
-          aria-label="今に戻る"
-          onClick={() => pushRange(nowRange(range, now))}
-          className="min-h-10 rounded border border-gray-300 px-3 py-2 hover:bg-gray-100 sm:min-h-0 sm:px-2 sm:py-1"
-        >
-          今
-        </button>
-        {range.mode === "relative" && (
-          <button
-            type="button"
-            aria-label="一時停止"
-            // 今の表示範囲を固定して、動きを止める（再開は「今」で、直近モードに戻す）
-            onClick={() => pushRange({ mode: "absolute", from: bounds.from, to: bounds.to })}
-            className="min-h-10 rounded border border-gray-300 px-3 py-2 hover:bg-gray-100 sm:min-h-0 sm:px-2 sm:py-1"
-          >
-            一時停止
+    <div role="group" aria-label="表示時間の操作" className={`w-full text-sm ${className}`}>
+      <button type="button" aria-expanded={openOnNarrow} onClick={() => setOpenOnNarrow(!openOnNarrow)} className={`${PILL} sm:hidden`}>
+        時間の操作（{describeRange(range)}）
+      </button>
+      <div className={openOnNarrow ? "" : "hidden sm:block"}>
+        <TimeRail bounds={bounds} now={now} maxMs={maxMs} onRange={changeRail} />
+      </div>
+      <div className={`flex-wrap items-center gap-x-2 gap-y-2 ${openOnNarrow ? "flex" : "hidden sm:flex"}`}>
+        <SlideSwitch label="グラフの動き" options={PLAY_OPTIONS} value={range.mode === "relative" ? "run" : "stop"} onChange={choosePlay} />
+        <ChoiceDial label="期間" value={presetKey} options={periodOptions} onChange={choosePeriod} inStrip />
+        <ChoiceDial label="日付" value={day} options={dayOptions} onChange={chooseDay} inStrip />
+        {range.mode !== "relative" && (
+          <button type="button" onClick={() => pushRange(nowRange(range, now))} className={PILL}>
+            今に戻る
           </button>
         )}
-        <button
-          type="button"
-          aria-label="後ろへ"
-          onClick={() => pushRange(panRange(range, 1, now, maxMs))}
-          className="min-h-10 rounded border border-gray-300 px-3 py-2 hover:bg-gray-100 sm:min-h-0 sm:px-2 sm:py-1"
-        >
-          ▶
-        </button>
-        <span className="flex gap-2">
-          <button
-            type="button"
-            aria-label="縮小"
-            onClick={() => pushRange(zoomRange(range, 2, now, maxMs))}
-            className="min-h-10 rounded border border-gray-300 px-3 py-2 hover:bg-gray-100 sm:min-h-0 sm:px-2 sm:py-1"
-          >
-            －
-          </button>
-          <button
-            type="button"
-            aria-label="拡大"
-            onClick={() => pushRange(zoomRange(range, 0.5, now, maxMs))}
-            className="min-h-10 rounded border border-gray-300 px-3 py-2 hover:bg-gray-100 sm:min-h-0 sm:px-2 sm:py-1"
-          >
-            ＋
-          </button>
-        </span>
-      </span>
-
-      {/* よく使う期間は、ボタンで 1 回で選べる（操作室の期間切り替えと同じ）。ほかの期間は、右の選択で */}
-      <span role="group" aria-label="よく使う表示期間" className="inline-flex overflow-hidden rounded border border-gray-300">
-        {QUICK_PRESETS.filter((key) => (PRESETS.find((p) => p.key === key)?.durationMs ?? Infinity) <= maxMs).map((key) => {
-          const preset = PRESETS.find((p) => p.key === key);
-          if (!preset) return null;
-          const active = visiblePresetKey === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={active}
-              aria-label={preset.label}
-              onClick={() => pushRange({ mode: "relative", durationMs: preset.durationMs })}
-              className={`min-h-10 border-r border-gray-300 px-2.5 font-num text-xs last:border-r-0 sm:min-h-0 sm:py-1 ${
-                active ? "bg-blue-50 font-bold text-blue-700 shadow-[inset_0_-2px_0_rgb(var(--blue-600))]" : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              {QUICK_LABELS[key]}
-            </button>
-          );
-        })}
-      </span>
-
-      {/* 狭い画面だけ: ほかの操作（前へ・今・拡大縮小・期間の選択・期間の指定）を出し入れする */}
-      <button
-        type="button"
-        aria-expanded={moreOpen}
-        onClick={() => setMoreOpen(!moreOpen)}
-        className="min-h-10 rounded border border-gray-300 px-2.5 text-xs hover:bg-gray-100 sm:hidden"
-      >
-        操作
-      </button>
-
-      <span className={moreOpen ? "inline-block" : "hidden sm:inline-block"}>
-        <select
-          aria-label="表示期間"
-          value={visiblePresetKey ?? "custom"}
-          onChange={(event) => {
-            const preset = PRESETS.find((p) => p.key === event.target.value);
-            if (preset) pushRange({ mode: "relative", durationMs: preset.durationMs });
-          }}
-          className="max-w-[11rem] rounded border border-gray-300 px-2 py-1"
-        >
-          {PRESETS.filter((p) => p.durationMs <= maxMs).map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.label}
-            </option>
-          ))}
-          {visiblePresetKey === null && <option value="custom">{describeRange(range)}</option>}
-        </select>
-      </span>
-
-      <span className={`whitespace-nowrap text-xs text-gray-500 ${moreOpen ? "" : "hidden sm:inline"}`} data-testid="time-range-label">
-        {range.mode === "relative" ? "自動で更新" : "固定"}
-        {/* 期間は右の選択にも出ているので、幅が 1440px より狭いパソコンでは省く（上の帯を 1 行に保つ） */}
-        <span className="sm:max-[1439px]:hidden">：{describeRange(range)}</span>
-      </span>
-
-      <span className={moreOpen ? "inline-flex" : "hidden sm:inline-flex"}>
         <RefreshControls />
-      </span>
-
-      <span className={moreOpen ? "inline-flex" : "hidden sm:inline-flex"}>
         <PopoverButton label="期間を指定" face={<span aria-hidden="true">📅</span>}>
           {(close) => (
             <div className="flex flex-col items-start gap-2 text-xs">
@@ -253,7 +189,10 @@ export function TimeRangeControls({ className = "mb-3" }: { className?: string }
             </div>
           )}
         </PopoverButton>
-      </span>
+        <span className="text-xs text-gray-500" data-testid="time-range-label">
+          {range.mode === "relative" ? "自動で更新" : "固定"}：{describeRange(range)}
+        </span>
+      </div>
     </div>
   );
 }
