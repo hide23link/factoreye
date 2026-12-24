@@ -48,6 +48,6 @@ describe("ラインの設定の窓: 指定されたラインが削除されて�
   it("先頭のラインを選んで開く（何も選ばれていない画面にしない）", async () => {
     vi.mocked(api.fetchLineConfig).mockResolvedValue({ definition: { lines: [newLine("包装")], shifts: [] }, revision: 1 });
     renderWithQueryClient(<LineSettingsDialog target={{ lineId: "deleted-line" }} />);
-    expect(await screen.findByDisplayValue("包装")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^包装/ })).toBeInTheDocument();
   });
 });

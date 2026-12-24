@@ -28,17 +28,20 @@ function TextPopup({ question, onClose }: { question: TextQuestion; onClose: () 
   const inputRef = useRef<HTMLInputElement>(null);
   const closed = useRef(false);
 
+  // 開く前に焦点があった要素（入力欄が焦点を取る前に覚える）
+  const [previous] = useState(() => document.activeElement as HTMLElement | null);
+
+  // 後始末で焦点を戻さない: 開発時の StrictMode は effect を 2 回動かすので、戻すと blur で閉じてしまう
   useLayoutEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
     inputRef.current?.focus();
     inputRef.current?.select();
-    return () => previous?.focus?.();
   }, []);
 
   // 確定と取りやめは 1 回だけ（閉じるときの blur で、もう一度確定しないようにする）
-  const close = (save: boolean) => {
+  const close = (save: boolean, returnFocus = false) => {
     if (closed.current) return;
     closed.current = true;
+    if (returnFocus) previous?.focus?.();
     onClose();
     if (save) question.onDone(text.trim());
   };
@@ -61,7 +64,7 @@ function TextPopup({ question, onClose }: { question: TextQuestion; onClose: () 
             event.stopPropagation();
             if (isImeComposing(event) || (event.key !== "Enter" && event.key !== "Escape")) return;
             event.preventDefault();
-            close(event.key === "Enter");
+            close(event.key === "Enter", true);
           }}
         />
       </label>
