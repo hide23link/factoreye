@@ -752,6 +752,8 @@ function ProductionPlanSettings({ widget, actions }: SectionProps) {
           value={config.dailyTarget ?? null}
           min={0}
           step={50}
+          allowEmpty
+          placeholder="未設定"
           unit="個"
           onCommit={(v) => void changeConfig(actions, widget, { dailyTarget: v ?? undefined })}
         />

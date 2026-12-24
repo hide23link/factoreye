@@ -104,6 +104,29 @@ describe("WidgetSettings: 生産管理", () => {
     await waitFor(() => expect(lastConfig()).toMatchObject({ dailyTarget: 800 }));
   });
 
+  it("目標を空欄にして確定すると、未設定に戻して保存する", async () => {
+    const user = userEvent.setup();
+    renderWithQueryClient(<WidgetSettings widget={plan} dashboard={dashboardOf(plan)} />);
+
+    await user.clear(screen.getByRole("spinbutton", { name: "1日の目標" }));
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(api.updateWidget).toHaveBeenCalled());
+    expect(lastConfig()).not.toHaveProperty("dailyTarget");
+  });
+
+  it("稼働ステータスの目標も、空欄にして確定すると未設定に戻して保存する", async () => {
+    const user = userEvent.setup();
+    const status = widget("ProductionStatus", { sensorId: "s3", config: { onThreshold: 0, dailyTarget: 1200 } });
+    renderWithQueryClient(<WidgetSettings widget={status} dashboard={dashboardOf(status)} />);
+
+    await user.clear(screen.getByRole("spinbutton", { name: "本日の生産目標数" }));
+    await user.tab();
+
+    await waitFor(() => expect(api.updateWidget).toHaveBeenCalled());
+    expect(lastConfig()).toEqual({ onThreshold: 0 });
+  });
+
   it("開始を終了以降にすると、終了を開始の1時間後に直す", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<WidgetSettings widget={plan} dashboard={dashboardOf(plan)} />);
