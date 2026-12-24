@@ -17,7 +17,9 @@ import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
 import { useDashboard, useDashboards } from "../hooks/queries";
+import { useDashboardStep } from "../hooks/useDashboardStep";
 import { useDashboardTools } from "../hooks/useDashboardTools";
+import { useSwipe } from "../lib/grab/use-swipe";
 import { useWidgetActions } from "../hooks/useWidgetActions";
 import { hideBin, isOverBin, showBin, useGrabStore } from "../lib/grab/store";
 import type { Point } from "../lib/grab/pointer";
@@ -208,6 +210,10 @@ function LoadedDashboard({
     return () => clearTimeout(timer);
   }, [kiosk, cycleSeconds, cycleExcluded, allDashboards, dashboard.id, switchDashboard]);
 
+  // 壁掛け表示は、横に払うと前後の画面へ移る
+  const step = useDashboardStep(dashboard.id);
+  const swipe = useSwipe({ onLeft: () => step(1), onRight: () => step(-1), disabled: !kiosk });
+
   // 画面表示モード: 全画面にして、画面が消えないようにする。全画面を Esc などで抜けたら、モードも終える
   useEffect(() => {
     if (!kiosk) return;
@@ -372,7 +378,11 @@ function LoadedDashboard({
     : null;
 
   return (
-    <div className={`flex min-h-[calc(100dvh-7rem)] flex-col px-2 pt-4 sm:px-4 ${kiosk ? "min-h-screen bg-gray-50" : ""}`}>
+    <div
+      onPointerDown={swipe.onPointerDown}
+      style={swipe.style}
+      className={`flex min-h-[calc(100dvh-7rem)] flex-col px-2 pt-4 sm:px-4 ${kiosk ? "min-h-screen bg-gray-50" : ""}`}
+    >
       {kiosk && !barShown && (
         // 操作バーを出す入口。上の端の細い帯と、右上の小さな薄いボタン（どちらもタップで操作バーが出る）
         <>
