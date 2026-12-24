@@ -194,6 +194,12 @@ async def evaluate_alarms(
             elif existing.severity != severity:
                 # 同じ発生中アラームのまま重要度が変化（軽故障→重故障 or 逆）。
                 # 新規アラームは作らず重要度を更新し、重要度が変わったこと自体を再通知する
+                # 確認済みでも、重故障に悪化したら未確認に戻す（確認した人が見たのは軽いときの状態）
+                was_acknowledged = existing.status == AlarmStatus.ACKNOWLEDGED
+                if severity == AlarmSeverity.CRITICAL and was_acknowledged:
+                    existing.status = AlarmStatus.ACTIVE
+                    existing.acknowledged_by = None
+                    existing.acknowledged_at = None
                 existing.value = reading.value
                 existing.severity = severity
                 existing.threshold_breached = breached

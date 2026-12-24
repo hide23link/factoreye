@@ -94,7 +94,7 @@ export function ProductionPlanWidget({ widget }: { widget: Widget }) {
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
   if (!(target > 0)) {
-    return <p className="text-sm text-gray-500">1日の目標が設定されていません（編集モードで設定できます）</p>;
+    return <p className="text-sm text-gray-500">1日の目標が設定されていません（「直す」で設定できます）</p>;
   }
 
   const summary = summarizeProduction(target, schedule, data.buckets.map(toCountBucket), minuteOfDay(now));
@@ -215,7 +215,8 @@ function ProgressBar({ summary }: { summary: ProductionSummary }) {
     >
       <div className="absolute inset-y-0 left-0 rounded-full bg-blue-600" style={{ width: `${actualPercent}%` }} />
       <div className="absolute -bottom-1 -top-1 w-0.5 bg-gray-900" style={{ left: `${planPercent}%` }}>
-        <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-gray-500">
+        {/* 端では内側へ寄せる（真ん中に置くと、文字の半分が枠の外で切れる） */}
+        <span className={`absolute -top-4 whitespace-nowrap text-[10px] text-gray-500 ${planPercent < 15 ? "left-0" : planPercent > 85 ? "right-0" : "left-1/2 -translate-x-1/2"}`}>
           計画 {formatNumber(summary.planNow)}
         </span>
       </div>

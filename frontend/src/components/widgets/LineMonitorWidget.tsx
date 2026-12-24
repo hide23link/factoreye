@@ -116,7 +116,7 @@ export function LineMonitorWidget({ widget }: { widget: Widget }) {
 
   if (!sensors) return <p className="text-sm text-gray-500">読み込み中...</p>;
   if (cycleIds.length === 0) {
-    return <p className="text-sm text-gray-500">間隔のセンサーが設定されていません（編集モードで設定できます）</p>;
+    return <p className="text-sm text-gray-500">間隔のセンサーが設定されていません（「直す」で設定できます）</p>;
   }
   if (results.some((r) => r.isError && !r.data)) {
     return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => results.forEach((r) => void r.refetch())} />;

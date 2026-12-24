@@ -188,8 +188,10 @@ describe("describeRange", () => {
     expect(describeRange({ mode: "relative", durationMs: HOUR })).toBe("直近 1 時間");
   });
 
-  it("プリセットに無い直近の幅は、分で表す", () => {
-    expect(describeRange({ mode: "relative", durationMs: 90 * MINUTE })).toBe("直近 90 分");
+  it("プリセットに無い直近の幅は、日・時間・分で表す", () => {
+    expect(describeRange({ mode: "relative", durationMs: 90 * MINUTE })).toBe("直近 1 時間 30 分");
+    expect(describeRange({ mode: "relative", durationMs: 26220 * MINUTE })).toBe("直近 18 日 5 時間");
+    expect(describeRange({ mode: "relative", durationMs: 20 * MINUTE })).toBe("直近 20 分");
   });
 });
 

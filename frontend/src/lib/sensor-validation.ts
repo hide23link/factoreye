@@ -13,6 +13,12 @@ export function validateSensorBasics(input: { name: string; unit: string; ingest
   return null;
 }
 
+/** 受信キーに、機器のプログラムで打ち間違えやすい文字（空白・全角・日本語）が入っているか。登録は止めず、注意だけ出す */
+export function hasUnsafeKeyLetters(ingestKey: string): boolean {
+  return /[^\x21-\x7e]/.test(ingestKey.trim());
+}
+export const UNSAFE_KEY_MESSAGE = "受信キーに空白や全角の文字が入っています。機器に同じ文字を書く必要があり、登録後は直せません。半角の英数字と「-」がおすすめです。";
+
 /**
  * しきい値の大小が合っているか。
  * 重故障の下限 ≤ 軽故障の下限 ≤ 軽故障の上限 ≤ 重故障の上限 の順に並ぶこと（設定した項目だけを見る）。

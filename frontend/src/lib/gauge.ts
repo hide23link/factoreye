@@ -67,8 +67,9 @@ export function gaugeRange(sensor: SensorThresholds, config: WidgetConfig, lates
     max = negative ? 0 : niceCeiling(Math.max(latest ?? 0, 0) * 1.25);
   }
   if (latest !== undefined) {
-    if (latest > max) max = latest + (max - min) * 0.1;
-    if (latest < min) min = latest - (max - min) * 0.1;
+    // 切りのよい値まで広げる（今の値に合わせて端が動くと、針がいつも同じ所を指す）
+    if (latest > max) max = latest > 0 ? niceCeiling(latest * 1.1) : 0;
+    if (latest < min) min = -niceCeiling(-latest * 1.1);
   }
   return { min, max };
 }

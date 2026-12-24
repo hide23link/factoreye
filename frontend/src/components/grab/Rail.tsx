@@ -11,6 +11,7 @@
  */
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
+import { useElementSize } from "../../hooks/useElementSize";
 import { clamp, parseNumber, snap } from "../../lib/grab/numbers";
 import type { Point } from "../../lib/grab/pointer";
 import { useKnobDrag } from "../../lib/grab/use-knob-drag";
@@ -64,6 +65,8 @@ export interface RailProps {
 const FILL: Record<RailTone, string> = { normal: "bg-blue-600", ok: "bg-green-600", warn: "bg-amber-500", bad: "bg-red-600", off: "bg-gray-400" };
 const BORDER: Record<RailTone, string> = { normal: "border-blue-600", ok: "border-green-600", warn: "border-amber-500", bad: "border-red-600", off: "border-gray-400" };
 const REMOVE_DISTANCE = 60;
+/** つまみの直径（px） */
+const KNOB_SIZE = 42;
 /** この幅（帯に対する %）より近いつまみは、指でつかめないので下の段に置く */
 const NEAR_PERCENT = 14;
 
@@ -79,6 +82,17 @@ function loweredKnobs(rail: RailProps): Set<string> {
     else upper = at;
   }
   return lowered;
+}
+
+/**
+ * 動かせる帯の両端のつまみが重なるときに、左右へずらす量（px）。帯が短いと「始まり」が「終わり」の下に隠れて、つかめないため。
+ */
+function knobShifts(rail: RailProps, trackWidth: number): Map<string, number> {
+  const [first, last] = [...(rail.knobs ?? [])].sort((a, b) => a.value - b.value);
+  if (!rail.bars?.length || rail.knobs?.length !== 2 || trackWidth === 0) return new Map();
+  const distance = ((percent(last.value, rail.min, rail.max) - percent(first.value, rail.min, rail.max)) / 100) * trackWidth;
+  const missing = Math.max(0, KNOB_SIZE - distance);
+  return new Map([[first.id, -missing / 2], [last.id, missing / 2]]);
 }
 
 /** 帯の上の位置（左端からの %） */
@@ -100,7 +114,7 @@ interface PartProps {
   format: (value: number) => string;
 }
 
-function Knob({ knob, rail, track, format, ask, lowered }: PartProps & { knob: RailKnob; ask: (question: TextQuestion) => void; lowered: boolean }) {
+function Knob({ knob, rail, track, format, ask, lowered, shift }: PartProps & { knob: RailKnob; ask: (question: TextQuestion) => void; lowered: boolean; shift: number }) {
   const [draft, setDraft] = useState<number | null>(null);
   const low = Math.max(rail.min, knob.min ?? -Infinity);
   const high = Math.min(rail.max, knob.max ?? Infinity);
@@ -121,7 +135,7 @@ function Knob({ knob, rail, track, format, ask, lowered }: PartProps & { knob: R
         if (typeof typed === "number") commit(clamp(typed, knob.min, knob.max));
       },
     });
-  const at = (point: Point) => (track.current ? fit(valueAt(point, track.current, rail.min, rail.max)) : knob.value);
+  const at = (point: Point) => (track.current ? fit(valueAt({ x: point.x - shift, y: point.y }, track.current, rail.min, rail.max)) : knob.value);
   const drag = useKnobDrag({
     onMove: (point) => setDraft(at(point)),
     onEnd: (point) => {
@@ -159,7 +173,7 @@ function Knob({ knob, rail, track, format, ask, lowered }: PartProps & { knob: R
         aria-valuetext={format(shown)}
         onKeyDown={onKeyDown}
         className={`absolute ${lowered ? "top-[3.25rem]" : "top-4"} -ml-[21px] h-[42px] w-[42px] cursor-grab touch-none select-none rounded-full border-4 bg-white shadow ${BORDER[knob.tone ?? "normal"]}`}
-        style={{ left, WebkitTouchCallout: "none" }}
+        style={{ left: shift === 0 ? left : `calc(${left} + ${shift}px)`, WebkitTouchCallout: "none" }}
       />
     </>
   );
@@ -222,6 +236,8 @@ export function Rail(rail: RailProps) {
   const format = rail.format ?? String;
   const { ask, popup } = useTextPopup();
   const lowered = loweredKnobs(rail);
+  const { width } = useElementSize(track);
+  const shifts = knobShifts(rail, width);
   const span = (from: number, to: number) => ({
     left: `${percent(from, rail.min, rail.max)}%`,
     width: `${Math.max(0, percent(to, rail.min, rail.max) - percent(from, rail.min, rail.max))}%`,
@@ -235,7 +251,7 @@ export function Rail(rail: RailProps) {
         ))}
         {rail.needle != null && <div className="absolute top-[26px] h-6 w-[3px] -translate-x-1/2 bg-gray-900" style={{ left: `${percent(rail.needle, rail.min, rail.max)}%` }} />}
         {rail.bars?.map((bar) => <Bar key={bar.id} bar={bar} rail={rail} track={track} format={format} />)}
-        {rail.knobs?.map((knob) => <Knob key={knob.id} knob={knob} rail={rail} track={track} format={format} ask={ask} lowered={lowered.has(knob.id)} />)}
+        {rail.knobs?.map((knob) => <Knob key={knob.id} knob={knob} rail={rail} track={track} format={format} ask={ask} lowered={lowered.has(knob.id)} shift={shifts.get(knob.id) ?? 0} />)}
         {rail.marks?.map((mark) => (
           <span key={mark.value} className="absolute -bottom-1 -translate-x-1/2 whitespace-nowrap text-xs text-gray-500" style={{ left: `${percent(mark.value, rail.min, rail.max)}%` }}>
             {mark.text ?? mark.value}

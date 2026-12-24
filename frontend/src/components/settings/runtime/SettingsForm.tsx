@@ -29,8 +29,8 @@ interface Props {
 /** 1 つの項目の箱（見出し・操作・説明） */
 function Box({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col items-start gap-2 rounded-xl border border-gray-200 bg-white p-3">
-      <h3 className="text-sm font-bold text-gray-900">{title}</h3>
+    <section aria-label={title} className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-gray-200 bg-white p-3">
+      <h3 className="max-w-full text-sm font-bold text-gray-900 [overflow-wrap:anywhere]">{title}</h3>
       {children}
       {note && <p className="text-xs text-gray-500">{note}</p>}
     </section>

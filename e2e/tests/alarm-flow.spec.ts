@@ -39,7 +39,7 @@ test("閾値超過でアラームが発生し、設定画面から確認でき�
   const activeColumn = page.getByRole("region", { name: "発生中" });
   const alarmCard = activeColumn.getByRole("listitem").filter({ hasText: sensorName });
   await expect(alarmCard).toBeVisible({ timeout: 15_000 });
-  await expect(alarmCard.getByText(/上限超過/)).toBeVisible();
+  await expect(alarmCard.getByText(/上限超え/)).toBeVisible();
   // 重故障のしきい値を超えたので重故障（通常通知）として扱われることを確認
   await expect(alarmCard.getByText("■ 重故障")).toBeVisible();
 

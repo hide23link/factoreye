@@ -14,6 +14,7 @@ import { useAcknowledgeAlarm } from "../../hooks/useAcknowledgeAlarm";
 import { useDropTarget } from "../../lib/grab/use-drop-target";
 import { useGrabSource } from "../../lib/grab/use-grab-source";
 import { useSwipe } from "../../lib/grab/use-swipe";
+import { formatSensorValue } from "../../lib/overview";
 import type { Alarm, AlarmStatus, Sensor } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ErrorNotice } from "../ErrorNotice";
@@ -127,7 +128,8 @@ function AlarmColumn({
           <li key={alarm.id}>
             <AlarmCard
               alarm={alarm}
-              name={sensors.find((sensor) => sensor.id === alarm.sensorId)?.name ?? alarm.sensorId}
+              name={sensors.find((sensor) => sensor.id === alarm.sensorId)?.name ?? "削除したセンサー"}
+              unit={sensors.find((sensor) => sensor.id === alarm.sensorId)?.unit ?? ""}
               pending={pending}
               onAcknowledge={() => onAcknowledge(alarm.id)}
             />
@@ -140,7 +142,7 @@ function AlarmColumn({
 }
 
 /** 1 件の札。発生中だけ、つかむ・払う・「確認」ができる */
-function AlarmCard({ alarm, name, pending, onAcknowledge }: { alarm: Alarm; name: string; pending: boolean; onAcknowledge: () => void }) {
+function AlarmCard({ alarm, name, unit, pending, onAcknowledge }: { alarm: Alarm; name: string; unit: string; pending: boolean; onAcknowledge: () => void }) {
   const isActive = alarm.status === "active";
   const isCritical = alarm.severity === "critical";
   const grab = useGrabSource({ payload: { kind: DRAG_KIND, id: alarm.id, label: name }, disabled: !isActive });
@@ -161,7 +163,7 @@ function AlarmCard({ alarm, name, pending, onAcknowledge }: { alarm: Alarm; name
       <div {...swipe} className={`flex flex-col gap-0.5 px-3 py-2 ${isActive ? "cursor-grab select-none" : ""}`}>
         <span className="text-sm font-bold text-gray-900">{name}</span>
         <span className="text-xs text-gray-500">
-          {alarm.value} {alarm.thresholdBreached === "max" ? "上限超過" : "下限未達"} ・ {new Date(alarm.triggeredAt).toLocaleString("ja-JP")}
+          {formatSensorValue(alarm.value, unit)} {alarm.thresholdBreached === "max" ? "上限超え" : "下限割れ"} ・ {new Date(alarm.triggeredAt).toLocaleString("ja-JP")}
         </span>
         {isActive && (
           <button

@@ -215,3 +215,15 @@ async def test_sensor_readings_limit_allows_up_to_20000(client: httpx.AsyncClien
     url = f"/api/sensors/{sensor_id}/readings"
     assert (await client.get(url, params={"limit": 20000})).status_code == 200
     assert (await client.get(url, params={"limit": 20001})).status_code == 422
+
+
+async def test_list_keeps_registered_order_after_update(client: httpx.AsyncClient) -> None:
+    """センサーを保存しても、一覧の並びは登録した順のまま（続けて操作したとき、別のセンサーに当たらないように）。"""
+    ids = []
+    for n in range(3):
+        body = {"name": f"order-{n}", "ingestKey": f"order-{n}", "unit": "C"}
+        ids.append((await client.post("/api/sensors", json=body)).json()["id"])
+    resp = await client.put(f"/api/sensors/{ids[0]}", json={"name": "order-0-renamed"})
+    assert resp.status_code == 200
+    listed = [s["id"] for s in (await client.get("/api/sensors")).json()]
+    assert [i for i in listed if i in ids] == ids

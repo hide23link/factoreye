@@ -81,10 +81,10 @@ describe("gapThreshold（線を切る長さ）", () => {
   it("区間より間をあけて送る機器（1 分ごと）でも、線を途切れさせない", () => {
     const minute = 60_000;
     const points = [0, 1, 2, 3, 4].map((m) => ({ time: m * minute, value: m }));
-    expect(gapThreshold(points, 7_000)).toBe(3 * minute);
+    expect(gapThreshold(points.slice(1).map((point, i) => point.time - points[i].time), 7_000)).toBe(3 * minute);
   });
   it("点が 1 つなら、区間の幅から決める", () => {
-    expect(gapThreshold([{ time: 0, value: 1 }], 10_000)).toBe(25_000);
+    expect(gapThreshold([], 10_000)).toBe(25_000);
   });
 });
 
@@ -135,6 +135,15 @@ describe("breakAtGaps・seriesLineRows（受信が止まった所の線を切る
 
   it("止まっていなければ、行はそのまま（入れない）", () => {
     expect(breakAtGaps(rows([0, 1, 2, 3]), MINUTE, (time) => ({ time, value: null })).map((row) => row.value)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("送る間隔が途中で短くなっても（1 分ごと → 2 秒ごと）、前の線を切らない。止まった所は切る", () => {
+    const slow = Array.from({ length: 10 }, (_, i) => i * MINUTE);
+    const fast = Array.from({ length: 100 }, (_, i) => 9 * MINUTE + (i + 1) * 2_000);
+    const later = fast.map((time) => time + 10 * MINUTE);
+    const line = [...slow, ...fast, ...later].map((time) => ({ time, value: 1 as number | null }));
+    const result = breakAtGaps(line, 2_000, (time) => ({ time, value: null }));
+    expect(result.filter((row) => row.value === null)).toHaveLength(1);
   });
 
   it("送る間隔が区間より長い機器（3 分ごと）は、間隔の 3 倍までは切らない（gapThreshold と同じ）", () => {

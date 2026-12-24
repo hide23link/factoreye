@@ -154,14 +154,15 @@ function decimalsOfUnit(unit: string): number | null {
 /** 値の文字（例: 22.4、49、1012.4）。桁は単位で決め、決められない単位は有効数字 4 桁。丸めて 0 になる負の値は「-0」でなく「0」 */
 export function formatSensorNumber(value: number, unit: string): string {
   const decimals = decimalsOfUnit(unit);
-  if (decimals === null) return String(Number(value.toPrecision(4)));
+  // 1000 以上は整数まで出す（有効数字 4 桁で切ると、123456789 が 123500000 と別の値に見える）
+  if (decimals === null) return String(Math.abs(value) >= 1000 ? Math.round(value) : Number(value.toPrecision(4)));
   const text = value.toFixed(decimals);
   return Number(text) === 0 ? (0).toFixed(decimals) : text;
 }
 
-/** 値に単位をつけた文字（例: 22.4℃、49%、1050ppm） */
+/** 値に単位をつけた文字（例: 22.4℃、49%、1050ppm）。単位が 0/1 のときは付けない（「10/1」と読めてしまう） */
 export function formatSensorValue(value: number, unit: string): string {
-  return `${formatSensorNumber(value, unit)}${displayUnit(unit)}`;
+  return `${formatSensorNumber(value, unit)}${unit.trim() === "0/1" ? "" : displayUnit(unit)}`;
 }
 
 /** 1 時間の変化の文字（例: ↑0.6、↓0.2、0.0）。丸めて 0 になるときは矢印をつけない */

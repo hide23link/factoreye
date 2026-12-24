@@ -14,7 +14,7 @@
  * 【引数（props）】widget = このウィジェット（部屋・札の位置は widget.config）。
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { useAlarms, useLatestReadings, useReadingsHourAgo, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
@@ -33,6 +33,8 @@ import {
 } from "../../lib/overview";
 import type { DashboardDetail, FloorPlacements, FloorRoom, Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
+import { usePhoneNav } from "../phone/nav";
+import { useDraftGuard } from "../phone/useDraftGuard";
 
 const STATE_COLOR: Record<StripState, string> = {
   critical: "var(--fe-red)",
@@ -85,6 +87,28 @@ const LEADER_LENGTH = 30;
 // 札が右端・上端に近いとき、札を左側・下側へ回す境目（配置図の割合）
 const FLIP_X = 68;
 const FLIP_Y = 14;
+
+/** 新しい札を置く場所。左上から順に見て、ほかの札と重ならない最初の所（空きが無ければ中央） */
+function freePoint(placed: ReadonlyArray<{ x: number; y: number }>): { x: number; y: number } {
+  // 初めは指で押せる四角（44px）が重ならない間隔で、埋まったら間を詰めて探す
+  for (const step of [22, 11]) {
+    for (let y = 18; y <= 90; y += step) {
+      for (const x of [6, 38, 64]) {
+        if (placed.every((point) => Math.abs(point.x - x) > 24 || Math.abs(point.y - y) >= step)) return clampPoint(x, y);
+      }
+    }
+  }
+  return clampPoint(40, 40);
+}
+
+/** 置いた札を保存せずに、スマホの「戻る」や下のメニューで離れようとしたら確かめる（編集中だけ置く） */
+function LeaveWhileEditing({ changed }: { changed: boolean }) {
+  useEffect(() => {
+    usePhoneNav.setState({ unsaved: changed });
+    return () => usePhoneNav.setState({ unsaved: false });
+  }, [changed]);
+  return <>{useDraftGuard(changed).dialog}</>;
+}
 
 export function FloorPlanWidget({ widget }: { widget: Widget }) {
   const sensors = useSensors();
@@ -188,13 +212,14 @@ export function FloorPlanWidget({ widget }: { widget: Widget }) {
 
   const place = (key: string) => {
     if (!draft) return;
-    update({ ...draft, placements: { ...draft.placements, [key]: clampPoint(40, 40) } });
+    update({ ...draft, placements: { ...draft.placements, [key]: freePoint(Object.values(draft.placements)) } });
   };
 
   const selected = draft?.rooms.find((room) => room.id === selectedRoom) ?? null;
 
   return (
     <div className="flex h-full min-h-[260px] flex-col gap-1.5">
+      {draft && <LeaveWhileEditing changed={JSON.stringify(draft) !== JSON.stringify({ rooms: saved.rooms, placements: saved.placements })} />}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         {!editing ? (
           <button type="button" onClick={() => setDraft({ rooms: saved.rooms, placements: saved.placements })} className="rounded border border-gray-300 px-2 py-1 text-gray-600 hover:bg-gray-100">
@@ -231,7 +256,7 @@ export function FloorPlanWidget({ widget }: { widget: Widget }) {
           </>
         )}
         {!editing && kinds.length > 0 && (
-          <div className="ml-auto flex items-center gap-1" role="group" aria-label="表示する値の種類">
+          <div className="ml-auto flex flex-wrap items-center gap-1" role="group" aria-label="表示する値の種類">
             <span className="text-gray-500">表示</span>
             {[null, ...kinds].map((option) => (
               <button
@@ -239,7 +264,7 @@ export function FloorPlanWidget({ widget }: { widget: Widget }) {
                 type="button"
                 aria-pressed={activeKind === option}
                 onClick={() => chooseKind(option)}
-                className="rounded border px-1.5 py-0.5"
+                className="min-h-8 whitespace-nowrap rounded border px-2 py-0.5 max-sm:min-h-11 max-sm:px-3"
                 style={
                   activeKind === option
                     ? { borderColor: "var(--fe-cy)", color: "var(--fe-cy)", background: "var(--fe-cy-bg)" }
@@ -344,7 +369,7 @@ export function FloorPlanWidget({ widget }: { widget: Widget }) {
                 style={{ width: LEADER_LENGTH, background: lineColor, transformOrigin: toLeft ? "100% 0" : "0 0", transform: `translateX(${toLeft ? "-100%" : "0"}) rotate(${angle}deg)` }}
               />
               <span
-                className="absolute whitespace-nowrap border px-1 font-num text-[11px] leading-tight"
+                className="absolute max-w-[11rem] overflow-hidden whitespace-nowrap border px-1 font-num text-[11px] leading-tight"
                 style={{
                   [toLeft ? "right" : "left"]: LEADER_LENGTH * 0.866 + 6,
                   top: toBottom ? 4 : -27,
@@ -354,8 +379,9 @@ export function FloorPlanWidget({ widget }: { widget: Widget }) {
                   background: strip.state === "critical" ? "var(--fe-red-bg)" : "color-mix(in srgb, var(--fe-panel) 85%, transparent)",
                 }}
               >
-                <b>{strip.title}</b>
-                <br />
+                <b className="block truncate" title={strip.title}>
+                  {strip.title}
+                </b>
                 {strip.reason ? `${strip.reason}${stoppedAge}` : picked ? picked.text : shortValues(strip)}
                 {!emphasis && picked?.change ? <span style={{ color: "var(--fe-mut)" }}> {picked.change}</span> : null}
                 {!emphasis && !picked ? <FirstChange strip={strip} hourAgo={hourAgo} /> : null}

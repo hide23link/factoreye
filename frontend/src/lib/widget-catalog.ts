@@ -41,7 +41,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     width: 3,
     height: 4,
     suitedSensor: "measure",
-    defaultConfig: { timeRangeHours: 1, decimals: 1 },
+    defaultConfig: { timeRangeHours: 1 },
   },
   {
     type: "TapeGauge",
@@ -50,7 +50,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     width: 3,
     height: 3,
     suitedSensor: "measure",
-    defaultConfig: { decimals: 1 },
+    defaultConfig: {},
   },
   {
     type: "FloorPlan",
@@ -77,7 +77,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     width: 4,
     height: 6,
     suitedSensor: "measure",
-    defaultConfig: { decimals: 1 },
+    defaultConfig: {},
   },
   {
     type: "AlarmAlert",

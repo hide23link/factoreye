@@ -41,7 +41,10 @@ const widget = (over: Partial<Widget> = {}): Widget => ({
   ...over,
 });
 
-const reading = (value: number) => ({ readings: [{ id: 1, sensorId: "s1", value, recordedAt: "2026-10-24T00:00:00Z" }], total: 1 });
+const reading = (value: number, ageMinutes = 0) => ({
+  readings: [{ id: 1, sensorId: "s1", value, recordedAt: new Date(Date.now() - ageMinutes * 60_000).toISOString() }],
+  total: 1,
+});
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -62,6 +65,14 @@ describe("GaugeWidget", () => {
     expect(screen.getByRole("img", { name: "成形機3 温度: 65.4 ℃" })).toBeInTheDocument();
   });
 
+  it("受信が 15 分より古ければ「正常」と書かず、「受信なし」にする", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(65.43, 20));
+    renderWithQueryClient(<GaugeWidget widget={widget()} />);
+    expect(await screen.findByText(/受信なし（20 分前の値）/)).toBeInTheDocument();
+    expect(screen.queryByText(/正常/)).toBeNull();
+  });
+
   it("軽故障・重故障のしきい値を超えたら、状態の文言が変わる", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(85));
@@ -74,11 +85,11 @@ describe("GaugeWidget", () => {
     expect(await screen.findByText(/重故障のしきい値を超過/)).toBeInTheDocument();
   });
 
-  it("データが無いときは「データがありません」", async () => {
+  it("データが無いときは「直近 1 時間の受信なし」", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
     renderWithQueryClient(<GaugeWidget widget={widget()} />);
-    expect(await screen.findByText("データがありません")).toBeInTheDocument();
+    expect(await screen.findByText("● 直近 1 時間の受信なし")).toBeInTheDocument();
   });
 
   it("小数の桁数の設定に従う", async () => {

@@ -1,6 +1,6 @@
 /**
  * 機器の系統図のウィジェット。サーバーを上に置き、そこへつながる機器（機器に属さないセンサーは 1 つずつ）を下に並べる。
- * 機器は 1 列（横）に並べる。入りきらないときは、横にスクロールする（段に折り返さない）。
+ * 機器は 1 列（横）に並べる。入りきらないときは、横にスクロールする。スマホの幅だけは、横に送らせず段に折り返す。
  * 各機器に、最後の受信からの時間と状態の色（緑の線＝受信、橙＝注意、点線＝受信なし・未受信）を出す。
  * 状態の決め方は全体監視の札と同じ（lib/overview.ts の buildStrips）。
  *
@@ -17,6 +17,8 @@ import { ErrorNotice } from "../ErrorNotice";
 
 /** 1 台の札に割り当てる幅の下限（px）。これより狭くなるときは、全体を広げて横にスクロールする */
 const TRUNK_CELL_PX = 118;
+/** 枠がこの幅（px）より狭いときは、段に折り返す（スマホの縦と横） */
+const WRAP_BELOW_PX = 560;
 
 const LINE_COLOR: Record<StripState, string> = {
   critical: "var(--fe-red)",
@@ -60,7 +62,8 @@ function DeviceTreeBody({ width }: { width: number }) {
   ).sort((a, b) => a.title.localeCompare(b.title, "ja"));
   const newest = Math.max(0, ...strips.map((strip) => strip.lastTime ?? 0));
   // 機器は 1 列に並べる。1 台の幅は 7rem 以上で、枠に入りきらないときは、全体を広げて横にスクロールする
-  const trunkWidth = Math.max(width, strips.length * TRUNK_CELL_PX);
+  const wraps = width > 0 && width < WRAP_BELOW_PX;
+  const trunkWidth = wraps ? undefined : Math.max(width, strips.length * TRUNK_CELL_PX);
 
   if (strips.length === 0) return <p className="text-sm text-gray-500">センサーがまだありません</p>;
 
@@ -75,7 +78,7 @@ function DeviceTreeBody({ width }: { width: number }) {
       <div className="mx-auto h-3 w-0.5" style={{ background: "var(--fe-ok)" }} aria-hidden="true" />
       <div className="relative px-[1%]" role="presentation">
         <div className="h-0.5" style={{ background: "var(--fe-ok)", marginLeft: "-1%", marginRight: "-1%" }} aria-hidden="true" />
-        <ul className="grid gap-2" style={{ gridTemplateColumns: `repeat(${strips.length}, minmax(0, 1fr))` }}>
+        <ul className="grid gap-2" style={{ gridTemplateColumns: wraps ? `repeat(auto-fill, minmax(${TRUNK_CELL_PX - 16}px, 1fr))` : `repeat(${strips.length}, minmax(0, 1fr))` }}>
           {strips.map((strip) => (
             <li key={strip.key} className="flex flex-col items-center">
               <Branch strip={strip} />

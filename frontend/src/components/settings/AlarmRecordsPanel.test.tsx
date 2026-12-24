@@ -54,7 +54,7 @@ describe("AlarmRecordsPanel", () => {
     renderWithQueryClient(<AlarmRecordsPanel />);
 
     expect(await within(column("発生中")).findByText("圧力計A-1")).toBeInTheDocument();
-    expect(within(column("発生中")).getByText(/上限超過/)).toBeInTheDocument();
+    expect(within(column("発生中")).getByText(/上限超え/)).toBeInTheDocument();
     for (const status of ["active", "acknowledged", "resolved"]) expect(api.fetchAlarms).toHaveBeenCalledWith(status, 100);
   });
 

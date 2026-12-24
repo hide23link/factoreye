@@ -78,7 +78,7 @@ describe("AlarmAlertWidget", () => {
 
     expect(await screen.findByText(/圧力計A/)).toBeInTheDocument();
     expect(screen.getByText(/15/)).toBeInTheDocument();
-    expect(screen.getByText(/上限超過/)).toBeInTheDocument();
+    expect(screen.getByText(/上限超え/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "確認" })).toBeInTheDocument();
   });
 

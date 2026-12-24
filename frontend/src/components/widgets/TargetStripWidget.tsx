@@ -373,7 +373,7 @@ export function TargetStripWidget({ widget }: { widget: Widget }) {
   if (ids.length === 0) {
     return (
       <p className="text-sm text-gray-500">
-        センサーが設定されていません（編集モードで設定できます）
+        センサーが設定されていません（「直す」で設定できます）
       </p>
     );
   }

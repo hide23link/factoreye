@@ -27,6 +27,7 @@ import { useGrabStore } from "../lib/grab/store";
 import { lazyNamed } from "../lib/lazyWithRetry";
 import { isShiftHeld } from "../lib/shift-key";
 import { TRAY_KIND, type ToolId } from "../lib/tray-payload";
+import { graphSensorIds } from "../lib/graph-config";
 import { isLinePart, widgetLabel } from "../lib/widget-catalog";
 import { nextFormIndex, widgetForms } from "../lib/widget-forms";
 import { acceptsSensor } from "../lib/widget-sensors";
@@ -142,10 +143,12 @@ function acceptsPayload(widget: Widget, payload: Payload, editing: boolean): boo
 function dropLabel(widget: Widget, payload: Payload): string {
   if (payload.kind === TRAY_KIND.tool || payload.kind === TRAY_KIND.toggle) return payload.label;
   if (payload.kind === TRAY_KIND.line) return "このラインにする";
-  if (GRAPH_TYPES.has(widget.type)) return "このグラフに追加（Shift で入れ替え）";
-  if (widget.type === "TargetStrip") return "このストリップに追加（Shift で入れ替え）";
-  if (widget.type === "StateTimeline") return "この状態の帯に行を追加（Shift で入れ替え）";
-  if (widget.type === "LineMonitor" || widget.type === "LineMonitorDetail") return "このラインモニターに追加（Shift で入れ替え）";
+  // Shift の案内は、キーボードのある端末だけ
+  const swap = window.matchMedia?.("(pointer: coarse)").matches ? "" : "（Shift で入れ替え）";
+  if (GRAPH_TYPES.has(widget.type)) return `このグラフに追加${swap}`;
+  if (widget.type === "TargetStrip") return `このストリップに追加${swap}`;
+  if (widget.type === "StateTimeline") return `この状態の帯に行を追加${swap}`;
+  if (widget.type === "LineMonitor" || widget.type === "LineMonitorDetail") return `このラインモニターに追加${swap}`;
   return "このウィジェットに切り替え";
 }
 
@@ -327,8 +330,9 @@ export function WidgetCard({ widget, dashboard, plainGraph = false }: { widget: 
             isGraph ? "absolute left-4 top-5 z-10 max-w-[50%]" : title ? "mb-1 shrink-0" : "absolute left-1 top-1 z-10"
           }`}
         />
-      ) : editing ? (
-        // 編集モードでは、タイトルの文字をクリックするだけで書き換えられる（タイトルがないときは、入力の場所を出す）
+      ) : editing && (title || (isGraph && graphSensorIds(widget).length > 0)) ? (
+        // 編集モードでは、タイトルの文字をクリックするだけで書き換えられる。
+        // タイトルが無いときの入力の場所は、空いているグラフの見出しだけに出す（ほかは中の文字に重なるので、下の棚の「タイトル」で付ける）
         <button
           type="button"
           title="クリックしてタイトルを変える"
@@ -398,7 +402,8 @@ export function WidgetCard({ widget, dashboard, plainGraph = false }: { widget: 
       {editing && selected && <CardChips widget={widget} actions={actions} />}
       {editing && (
         // 直すモードの操作は、右上に重ねる（部品の寸法を変えない）
-        <div className="absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border border-gray-200 bg-white/90 px-0.5 shadow-sm">
+        // 指の端末ではボタンが大きく、狭い部品の中身を隠すので、選んだ部品だけに出す
+        <div className={`absolute right-1 top-1 z-10 flex items-center gap-1.5 rounded-md border border-gray-200 bg-white/90 px-0.5 shadow-sm ${selected ? "" : "[@media(pointer:coarse)]:hidden"}`}>
           <button
             type="button"
             aria-label="ウィジェットを複製"
@@ -407,7 +412,7 @@ export function WidgetCard({ widget, dashboard, plainGraph = false }: { widget: 
               e.stopPropagation();
               void actions.duplicate(widget);
             }}
-            className="widget-no-drag h-6 w-6 rounded text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+            className="widget-no-drag h-7 w-7 rounded text-gray-500 hover:bg-gray-100 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10 hover:text-gray-900"
           >
             ⧉
           </button>
@@ -419,7 +424,7 @@ export function WidgetCard({ widget, dashboard, plainGraph = false }: { widget: 
               e.stopPropagation();
               void actions.remove(widget);
             }}
-            className="widget-no-drag h-6 w-6 rounded text-gray-500 hover:bg-red-50 hover:text-red-600"
+            className="widget-no-drag h-7 w-7 rounded text-gray-500 hover:bg-red-50 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10 hover:text-red-600"
           >
             ✕
           </button>

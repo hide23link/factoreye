@@ -34,6 +34,10 @@ export function useDraftGuard(changed: boolean) {
     leaving.current = true;
     back();
   };
-  const dialog = asking && <ConfirmDialog title="変更を破棄しますか" message="保存していない変更があります。" confirmLabel="破棄する" onConfirm={leave} onCancel={() => setAsking(false)} />;
+  const dialog = asking && <ConfirmDialog title="変更を破棄しますか" message="保存していない変更があります。" confirmLabel="破棄する" onConfirm={() => {
+    // 先に小窓を消す（残っていると、「戻る」が小窓を閉じるだけで終わる）
+    setAsking(false);
+    leave();
+  }} onCancel={() => setAsking(false)} />;
   return { leave, dialog };
 }

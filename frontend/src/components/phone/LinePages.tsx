@@ -369,7 +369,7 @@ function ShiftFields({ number, shift, onChange, onRemove }: { number: number; sh
         <TimeInput label={`直${number} の終了`} value={shift.end} onChange={(end) => set({ end })} />
       </div>
       {shift.breaks.map((rest, i) => (
-        <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+        <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
           <TimeInput label={`休憩${i + 1} の開始`} value={rest.start} onChange={(start) => setBreak(i, { start })} />
           <TimeInput label={`休憩${i + 1} の終了`} value={rest.end} onChange={(end) => setBreak(i, { end })} />
           <div className="mb-3.5">

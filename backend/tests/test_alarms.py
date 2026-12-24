@@ -120,6 +120,29 @@ async def test_alarm_severity_escalates_without_creating_new_alarm(
     assert second_alarms[0]["value"] == 55.0
 
 
+async def test_acknowledged_warning_becomes_active_again_when_critical(
+    client: httpx.AsyncClient,
+) -> None:
+    """確認済みの軽故障が重故障に悪化したら、未確認に戻る（画面で気づけるように）。
+    そのまま重故障が続いても、もう一度確認したあとは確認済みのまま。"""
+    await _create_sensor(client, "worse", threshold_max=50.0, threshold_max_warning=30.0)
+    await _ingest(client, "worse", 35.0)
+    await flush_once()
+    alarm_id = (await client.get("/api/alarms")).json()["alarms"][0]["id"]
+    await client.patch(f"/api/alarms/{alarm_id}/ack", json={"acknowledgedBy": "admin"})
+
+    await _ingest(client, "worse", 55.0)
+    await flush_once()
+    alarm = (await client.get("/api/alarms")).json()["alarms"][0]
+    assert (alarm["id"], alarm["status"], alarm["severity"]) == (alarm_id, "active", "critical")
+    assert alarm["acknowledgedAt"] is None
+
+    await client.patch(f"/api/alarms/{alarm_id}/ack", json={"acknowledgedBy": "admin"})
+    await _ingest(client, "worse", 56.0)
+    await flush_once()
+    assert (await client.get("/api/alarms")).json()["alarms"][0]["status"] == "acknowledged"
+
+
 async def test_alarm_dead_band_prevents_premature_resolve(client: httpx.AsyncClient) -> None:
     """不感帯5.0: 40で発生後、37(=40-5+2)まで戻っただけではまだ解除しない。
     閾値-不感帯=35を下回って初めて解除される。"""

@@ -141,6 +141,8 @@ describe("値の桁（単位で決める）", () => {
     expect(formatSensorValue(1050.4, "ppm")).toBe("1050ppm");
     expect(formatSensorValue(1012.44, "hPa")).toBe("1012.4hPa");
     expect(formatSensorNumber(3.14159265, "mm/s")).toBe("3.142");
+    // 大きい値を丸めて、別の値に見せない
+    expect(formatSensorNumber(123456789.4, "kWh")).toBe("123456789");
   });
   it("丸めて 0 になる小さな負の値は、「-0」「-0.0」でなく「0」「0.0」", () => {
     expect(formatSensorNumber(-0.04, "℃")).toBe("0.0");

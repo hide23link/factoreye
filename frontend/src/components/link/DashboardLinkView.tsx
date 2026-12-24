@@ -418,7 +418,7 @@ export function DashboardLinkView({
   const tiles = valueTiles(widgets, sensors);
   // 横向き（高さが小さい）のときは、帯を 1 行にする（見本は縦向きの形に固定）
   const compact = !preview;
-  const toolButton = "min-h-8 shrink-0 rounded-full border px-3 text-xs";
+  const toolButton = "min-h-11 min-w-11 shrink-0 rounded-full border px-3 text-xs landscape:min-h-8";
   const live = period.endMs === null;
   // タイルのタップ: そのグラフのカードへスムーズにスクロールする（帯の下に止まる）
   const scrollToCard = (widgetId: string) => {
@@ -450,7 +450,7 @@ export function DashboardLinkView({
                 markManualRefresh();
                 void queryClient.invalidateQueries();
               }}
-              className="flex min-h-8 shrink-0 items-center gap-1 rounded px-1 text-xs"
+              className="flex min-h-11 shrink-0 items-center gap-1 rounded px-2 text-xs landscape:min-h-8"
             >
               <span aria-hidden="true" className="text-lg">↻</span>更新
             </button>

@@ -10,7 +10,7 @@ import { useState } from "react";
 import { createSensor } from "../../lib/api";
 import { describeSensorError } from "../../lib/errors";
 import { FREE_TIER_LIMIT_MESSAGE, isFreeTierLimitError } from "../../lib/freeTier";
-import { validateSensorBasics } from "../../lib/sensor-validation";
+import { UNSAFE_KEY_MESSAGE, hasUnsafeKeyLetters, validateSensorBasics } from "../../lib/sensor-validation";
 import type { Sensor } from "../../types";
 import { UnitSelect } from "../UnitSelect";
 
@@ -41,7 +41,7 @@ export function SensorAddForm({ startUnit, onCreated }: { startUnit: string; onC
     onError: (e: Error) => setError(isFreeTierLimitError(e) ? FREE_TIER_LIMIT_MESSAGE : describeSensorError(e, "センサーの登録")),
   });
 
-  const input = "mt-1 block min-h-10 rounded border border-gray-300 px-2 py-1 text-sm";
+  const input = "mt-1 block min-h-10 w-full rounded border border-gray-300 bg-white px-2 py-1 text-sm";
   return (
     <>
       <form
@@ -63,14 +63,15 @@ export function SensorAddForm({ startUnit, onCreated }: { startUnit: string; onC
           <input value={ingestKey} onChange={(event) => setIngestKey(event.target.value)} className={input} />
         </label>
         <label className="text-sm">
-          単位
+          <span className="block">単位</span>
           <UnitSelect value={unit} onChange={setUnit} className="mt-1 flex" />
         </label>
         <button type="submit" disabled={createMutation.isPending} className="min-h-10 rounded bg-blue-600 px-4 text-sm text-white hover:bg-blue-700 disabled:opacity-50">
           追加
         </button>
       </form>
-      <p className="mb-3 text-xs text-gray-500">しきい値（軽故障・重故障・不感帯）は、登録したあと、下の棚の札を置いて設定します。</p>
+      <p className="mb-3 text-xs text-gray-500">しきい値（軽故障・重故障・不感帯）は、登録したあとに、センサーごとに設定します。</p>
+      {hasUnsafeKeyLetters(ingestKey) && <p className="mb-3 text-xs text-amber-700">{UNSAFE_KEY_MESSAGE}</p>}
       {error && (
         <p role="alert" className="mb-3 text-sm text-red-600">
           {error}

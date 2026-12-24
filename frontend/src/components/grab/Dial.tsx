@@ -1,7 +1,7 @@
 /**
  * 数字の札（Dial）と、選択肢の札（ChoiceDial）。
  *
- * 操作: 縦に動かす／押すと数字入力（ChoiceDial は次の選択肢）／矢印キー（PageUp/Down は 10 倍、Home/End は端）／
+ * 操作: 縦に動かす／右の ▲▼ を押すと 1 つ増減／ほかの所を押すと数字入力（ChoiceDial は次の選択肢）／矢印キー（PageUp/Down は 10 倍、Home/End は端）／
  * Delete で「未指定」（allowEmpty のとき）。動かしている間は onPreview、離したときに onChange（保存はここで）。
  *
  * 【誰が使うか】部品・号機・ラインなどの設定。
@@ -20,6 +20,9 @@ function stepsFor(dy: number, pixels: number, speedUp: boolean): number {
   if (!speedUp || Math.abs(count) <= 12) return count;
   return count * Math.round((Math.abs(count) - 8) / 4);
 }
+
+/** 右端の ▲▼ として押せる幅（px） */
+const ARROW_WIDTH = 34;
 
 interface ShellProps {
   label: string;
@@ -50,6 +53,14 @@ function DialShell({ label, text, now, min, max, disabled, inStrip, onDrag, onDr
     });
   };
 
+  const onClick = (event: MouseEvent) => {
+    if (disabled) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    // 右の ▲▼ の所を押したら、その向きに 1 つ動かす
+    if (box.width > 0 && event.clientX > box.right - ARROW_WIDTH) onKey(event.clientY < box.top + box.height / 2 ? "ArrowUp" : "ArrowDown");
+    else onPress(event);
+  };
+
   return (
     <>
       <div
@@ -62,7 +73,7 @@ function DialShell({ label, text, now, min, max, disabled, inStrip, onDrag, onDr
         aria-valuetext={text}
         aria-disabled={disabled || undefined}
         onPointerDown={onPointerDown}
-        onClick={(event) => !disabled && onPress(event)}
+        onClick={onClick}
         onKeyDown={(event) => {
           if (disabled) return;
           if (event.key === "Enter" || event.key === " ") onPress(event);

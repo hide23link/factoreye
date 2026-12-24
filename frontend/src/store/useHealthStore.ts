@@ -22,10 +22,11 @@ export const useHealthStore = create<HealthState>((set) => ({
   loading: false,
   // バックエンドの /health を呼んで、結果かエラーを記録する
   check: async () => {
-    set({ loading: true, error: null });
+    // 前の結果は、新しい結果が出るまで残す（切れている間に「つながっている」と見せない）
+    set({ loading: true });
     try {
       const health = await fetchHealth();
-      set({ health, loading: false });
+      set({ health, error: null, loading: false });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "unknown error", loading: false });
     }

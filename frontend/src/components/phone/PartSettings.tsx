@@ -136,7 +136,7 @@ function LineRegistration({ widget }: { widget: Widget }) {
 }
 
 function Decimals({ widget, save }: SettingsProps) {
-  return <Stepper label="小数の桁" value={widget.config.decimals ?? 1} min={0} max={6} required onChange={(v) => save({ decimals: v ?? 1 })} />;
+  return <Stepper label="小数の桁" value={widget.config.decimals ?? null} start={1} empty="自動" min={0} max={6} onChange={(v) => save({ decimals: v ?? undefined })} />;
 }
 
 function WorkHours({ widget, save }: SettingsProps) {

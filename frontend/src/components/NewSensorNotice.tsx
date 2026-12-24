@@ -34,6 +34,8 @@ import { Sparkline } from "./editor/Sparkline";
 /** ミニグラフが見る期間（時間）と、点の数（期間をこの数の区間に分けた平均） */
 const MINI_HOURS = 5;
 const MINI_POINTS = 60;
+/** ミニグラフを出す行の数。残りは名前だけにして、知らせが画面を占めないようにする */
+const SHOWN_ROWS = 3;
 
 /** 1 センサーの行（名前と、直近 5 時間のミニグラフ）。値が 2 点そろうまでは「データを待っています」 */
 function NewSensorRow({ sensor }: { sensor: Sensor }) {
@@ -43,7 +45,7 @@ function NewSensorRow({ sensor }: { sensor: Sensor }) {
       <span className="min-w-0 truncate font-bold">{sensor.name}</span>
       <span className="flex shrink-0 items-center gap-2 text-xs" style={{ color: "var(--fe-mut)" }}>
         直近 {MINI_HOURS} 時間
-        {values.length >= 2 ? <Sparkline values={values} width={120} height={28} /> : <span>データを待っています</span>}
+        {values.length >= 2 ? <Sparkline values={values} width={120} height={28} /> : <span>{values.length === 1 ? "受信しています" : "データを待っています"}</span>}
       </span>
     </li>
   );
@@ -113,6 +115,11 @@ export function NewSensorNotice() {
       }
       let widgets = (await fetchDashboard(dashboardId)).widgets;
       for (const id of ids) {
+        // もう置いてあるセンサーは、二重に足さない
+        if (widgets.some((widget) => widget.sensorId === id || widget.config?.sensorIds?.includes(id))) {
+          markSeen([id]);
+          continue;
+        }
         const spot = findFreeSpot(widgets, kind.width, kind.height, 1, bottomRow(widgets));
         const widget = await addWidget(dashboardId, {
           type: "SensorGraph",
@@ -174,13 +181,18 @@ export function NewSensorNotice() {
     >
       <p className="text-sm font-bold">{heading}</p>
       <ul className="mt-2 flex flex-col gap-1.5">
-        {rows.map((sensor) => (
+        {rows.slice(0, SHOWN_ROWS).map((sensor) => (
           <NewSensorRow key={sensor.id} sensor={sensor} />
         ))}
       </ul>
+      {rows.length > SHOWN_ROWS && (
+        <p className="mt-1 text-xs" style={{ color: "var(--fe-mut)" }}>
+          {rows.slice(SHOWN_ROWS).map((sensor) => sensor.name).join("、")}
+        </p>
+      )}
       {restIds.length > 0 && (
         <p className="mt-1 text-xs" style={{ color: "var(--fe-mut)" }}>
-          ほか {restIds.length} 件は、編集画面のセンサー棚から追加できます
+          ほか {restIds.length} 件は、あとから 1 つずつ追加できます
         </p>
       )}
       {addMutation.isError && (

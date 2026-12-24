@@ -321,6 +321,12 @@ describe("11. 機器のキーの小窓", () => {
 
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(screen.getByRole("dialog", { name: "キーを控えてください" })).toBeInTheDocument();
+
+    // 控えたあとは、小窓の「閉じる」で一覧へ戻れる
+    await me.click(screen.getByRole("checkbox", { name: "控えました" }));
+    await me.click(within(screen.getByRole("dialog")).getByRole("button", { name: "閉じる" }));
+    expect(await screen.findByRole("button", { name: "＋ 機器を追加してキーを出す" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

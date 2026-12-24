@@ -194,11 +194,21 @@ function parseDuration(key: string): number | null {
   return value * unit;
 }
 
+/** 長さの文字（例: 90 分 → 1 時間 30 分、26220 分 → 18 日 5 時間）。日があるときは分を省く */
+function durationText(durationMs: number): string {
+  const total = Math.round(durationMs / MINUTE);
+  const days = Math.floor(total / 1440);
+  const hours = Math.floor((total % 1440) / 60);
+  const minutes = total % 60;
+  const parts = [days > 0 && `${days} 日`, hours > 0 && `${hours} 時間`, days === 0 && minutes > 0 && `${minutes} 分`];
+  return parts.filter(Boolean).join(" ") || "0 分";
+}
+
 /** 範囲の説明（画面の表示用）。直近は「直近 1 時間」、固定は開始と終了の時刻 */
 export function describeRange(range: TimeRange): string {
   if (range.mode === "relative") {
     const preset = PRESETS.find((p) => p.durationMs === range.durationMs);
-    return preset ? preset.label : `直近 ${Math.round(range.durationMs / MINUTE)} 分`;
+    return preset ? preset.label : `直近 ${durationText(range.durationMs)}`;
   }
   const fmt = (ms: number) =>
     new Date(ms).toLocaleString("ja-JP", {

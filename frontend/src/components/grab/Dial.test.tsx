@@ -95,6 +95,28 @@ describe("Dial", () => {
   });
 });
 
+describe("▲▼ を押す", () => {
+  const press = (dial: HTMLElement, at: "up" | "down") => {
+    dial.getBoundingClientRect = () => ({ left: 0, right: 120, top: 0, bottom: 46, width: 120, height: 46, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(dial, { clientX: 110, clientY: at === "up" ? 10 : 36 });
+  };
+  it("▼ は前の選択肢に戻り、数字は 1 つ減る", () => {
+    const onChoice = vi.fn();
+    const onNumber = vi.fn();
+    render(
+      <>
+        <ChoiceDial label="期間" options={[{ value: 1, label: "1" }, { value: 6, label: "6" }, { value: 24, label: "24" }]} value={6} onChange={onChoice} />
+        <Dial label="太さ" value={2} onChange={onNumber} />
+      </>,
+    );
+    press(screen.getByRole("spinbutton", { name: "期間" }), "down");
+    press(screen.getByRole("spinbutton", { name: "期間" }), "up");
+    press(screen.getByRole("spinbutton", { name: "太さ" }), "down");
+    expect(onChoice.mock.calls).toEqual([[1], [24]]);
+    expect(onNumber).toHaveBeenCalledWith(1);
+  });
+});
+
 describe("ChoiceDial", () => {
   const options = [
     { value: "avg", label: "平均" },

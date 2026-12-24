@@ -15,4 +15,4 @@ export function statusOf(sensor: Sensor, live: SensorLive): { label: string; col
   return { label: "●正常", color: "text-green-600" };
 }
 
-export const valueText = (sensor: Sensor, live: SensorLive) => `${live.latest ? formatLiveValue(live.latest.value) : "---"} ${displayUnit(sensor.unit)}`;
+export const valueText = (sensor: Sensor, live: SensorLive) => `${live.latest ? formatLiveValue(live.latest.value) : "---"}${sensor.unit.trim() === "0/1" ? "" : ` ${displayUnit(sensor.unit)}`}`;
