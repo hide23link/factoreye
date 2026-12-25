@@ -17,7 +17,10 @@ export function validateSensorBasics(input: { name: string; unit: string; ingest
 export function hasUnsafeKeyLetters(ingestKey: string): boolean {
   return /[^\x21-\x7e]/.test(ingestKey.trim());
 }
-export const UNSAFE_KEY_MESSAGE = "受信キーに空白や全角の文字が入っています。機器に同じ文字を書く必要があり、登録後は直せません。半角の英数字と「-」がおすすめです。";
+export const UNSAFE_KEY_MESSAGE = "受信キーに空白や全角の文字が入っています。機器に同じ文字を書く必要があるので、打ち間違えやすくなります。半角の英数字と「-」がおすすめです。";
+
+/** 受信キーを直す画面で、保存の前に必ず出す注意 */
+export const CHANGE_KEY_NOTE = "保存したら、機器のプログラムも同じキーに書き直してください。書き直すまで、このセンサーは受信できません。今までの測定値と設定は残ります。";
 
 /**
  * しきい値の大小が合っているか。

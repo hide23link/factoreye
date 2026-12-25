@@ -291,7 +291,10 @@ async def update_sensor(
     session: Annotated[AsyncSession, Depends(get_session)],
     workspace_id: Annotated[UUID | None, Depends(get_current_workspace_id)],
 ) -> SensorRead:
-    """センサーの更新。送られた項目だけを変える（exclude_unset）。名前の変更は、重複を確かめる。"""
+    """センサーの更新。送られた項目だけを変える（exclude_unset）。
+
+    名前と受信キー（ingestKey）の変更は、重複を確かめる。
+    """
     sensor = await _get_active_sensor(session, sensor_id, workspace_id)
 
     if payload.name is not None and payload.name != sensor.name:
@@ -300,12 +303,21 @@ async def update_sensor(
         )
         if (await session.exec(dup_query)).first() is not None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="name already in use")
+    if payload.ingest_key is not None and payload.ingest_key != sensor.ingest_key:
+        # 受信キーは、ワークスペースをまたいで一意（取り込みがキーだけでセンサーを特定するため）
+        key_query = select(Sensor.id).where(col(Sensor.ingest_key) == payload.ingest_key)
+        if (await session.exec(key_query)).first() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="ingestKey already in use"
+            )
 
     # exclude_unset=True: 利用者が送った項目だけを使う（送っていない項目は、今の値のまま）
     apply_update(
         sensor,
         payload,
-        non_nullable=frozenset({"name", "unit", "threshold_dead_band", "enabled"}),
+        non_nullable=frozenset(
+            {"name", "ingest_key", "unit", "threshold_dead_band", "enabled"}
+        ),
     )
     session.add(sensor)
     try:
@@ -313,10 +325,11 @@ async def update_sensor(
     except IntegrityError as error:
         await session.rollback()
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="name already in use"
+            status_code=status.HTTP_409_CONFLICT, detail="name or ingestKey already in use"
         ) from error
     await session.refresh(sensor)
-    ingest_cache.clear()  # 無効にした・所属を変えたセンサーを、取り込みがすぐ反映できるように
+    # 無効にした・所属や受信キーを変えたセンサーを、取り込みがすぐ反映できるように
+    ingest_cache.clear()
     return await _to_read(session, sensor, workspace_id)
 
 

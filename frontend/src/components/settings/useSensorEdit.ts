@@ -20,7 +20,7 @@ function problemOf(sensor: Sensor, change: SensorChange): string | null {
   const next = { ...sensor, ...change };
   if (next.thresholdDeadBand < 0) return "不感帯は 0 以上で入れてください。";
   return (
-    validateSensorBasics({ name: next.name, unit: next.unit }) ??
+    validateSensorBasics({ name: next.name, unit: next.unit, ingestKey: next.ingestKey }) ??
     validateThresholds({ minCritical: next.thresholdMinCritical, minWarning: next.thresholdMinWarning, maxWarning: next.thresholdMaxWarning, maxCritical: next.thresholdMaxCritical })
   );
 }

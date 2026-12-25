@@ -383,6 +383,31 @@ describe("SensorSettingsPanel", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "センサーのつなぎ方" })).not.toBeInTheDocument());
   });
 
+  it("受信キーを直せる。使われているキーは理由を出し、書き直しの途中のまま残す", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    renderWithQueryClient(<SensorSettingsPanel />);
+    const me = userEvent.setup();
+    await me.click(await screen.findByRole("button", { name: /を詳しく見る/ }));
+    await me.click(screen.getByRole("button", { name: "受信キーを直す" }));
+    expect(screen.getByText(/書き直すまで、このセンサーは受信できません/)).toBeInTheDocument();
+    const box = screen.getByRole("textbox", { name: "新しい受信キー" });
+    await me.clear(box);
+    await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
+    expect(await screen.findByText("Ingest Key を入力してください。")).toBeInTheDocument();
+    expect(api.updateSensor).not.toHaveBeenCalled();
+
+    await me.type(box, "boiler-1");
+    vi.mocked(api.updateSensor).mockRejectedValueOnce(Object.assign(new Error("used"), { status: 409 }));
+    await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
+    expect(await screen.findByText(/すでに使われています/)).toBeInTheDocument();
+    expect(box).toHaveValue("boiler-1");
+
+    vi.mocked(api.updateSensor).mockResolvedValueOnce({ ...sensor, ingestKey: "boiler-1" });
+    await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "新しい受信キー" })).toBeNull());
+    expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { ingestKey: "boiler-1" });
+  });
+
   it("詳しい表示に、しきい値の帯の説明と受信キー・つなぎ方を出す（しきい値が無ければ「しきい値なし」）", async () => {
     const user = userEvent.setup();
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor, { ...sensor, id: "s2", name: "流量", ingestKey: "k2", thresholdMaxCritical: null }]);

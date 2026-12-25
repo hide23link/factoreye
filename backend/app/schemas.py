@@ -65,9 +65,14 @@ class SensorCreate(CamelModel):
 
 
 class SensorUpdate(CamelModel):
-    """センサーの更新の入力。送られた項目だけ変更する（省略した項目は変えない）。"""
+    """センサーの更新の入力。送られた項目だけ変更する（省略した項目は変えない）。
+
+    ingest_key を変えると、機器も同じキーに書き直すまで取り込めない。測定値などは
+    センサーの id で結び付いているので、そのまま残る。
+    """
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
+    ingest_key: str | None = Field(default=None, min_length=1, max_length=100)
     unit: str | None = Field(default=None, min_length=1, max_length=20)
     threshold_min_warning: float | None = None
     threshold_min_critical: float | None = None
@@ -75,6 +80,11 @@ class SensorUpdate(CamelModel):
     threshold_max_critical: float | None = None
     threshold_dead_band: float | None = None
     enabled: bool | None = None
+
+    @field_validator("ingest_key")
+    @classmethod
+    def _reject_nul(cls, value: str | None) -> str | None:
+        return _reject_nul_in_key(value)
 
 
 class SensorRead(CamelModel):

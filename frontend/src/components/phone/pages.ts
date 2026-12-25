@@ -14,7 +14,7 @@ export type Page =
   | { name: "dashboard"; dashboardId: string }
   | { name: "device" | "webhook" | "passkey"; id: string }
   | { name: "place"; placeKey: string }
-  | { name: "sensor" | "limits" | "sensorName" | "connect"; id: string }
+  | { name: "sensor" | "limits" | "sensorName" | "sensorKey" | "connect"; id: string }
   /** ラインの登録。create なら新しいラインを足して開く */
   | { name: "lineEdit"; lineId?: string; create?: boolean }
   | { name: "boardEdit"; dashboardId: string }

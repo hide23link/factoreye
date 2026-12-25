@@ -227,3 +227,40 @@ async def test_list_keeps_registered_order_after_update(client: httpx.AsyncClien
     assert resp.status_code == 200
     listed = [s["id"] for s in (await client.get("/api/sensors")).json()]
     assert [i for i in listed if i in ids] == ids
+
+
+async def test_change_ingest_key_keeps_readings(client: httpx.AsyncClient) -> None:
+    """受信キーを変えると、新しいキーで受信し、古いキーは 404。測定値は残る。"""
+
+    async def send(key: str) -> int:
+        body = {"ingestKey": key, "value": 1.0}
+        headers = {"X-API-Key": settings.ingest_api_key}
+        resp = await client.post("/api/ingest/readings", json=body, headers=headers)
+        return resp.status_code
+
+    body = {"name": "キー変更", "ingestKey": "typo key", "unit": "C"}
+    sensor_id = (await client.post("/api/sensors", json=body)).json()["id"]
+    assert await send("typo key") == 202
+    await flush_once()
+
+    resp = await client.put(f"/api/sensors/{sensor_id}", json={"ingestKey": "right-key"})
+    assert resp.status_code == 200
+    assert (resp.json()["id"], resp.json()["ingestKey"]) == (sensor_id, "right-key")
+    # 直前に使ったキーでも、覚えていた照合で受け付けない
+    assert await send("typo key") == 404
+    assert await send("right-key") == 202
+    await flush_once()
+    assert (await client.get(f"/api/sensors/{sensor_id}/readings")).json()["total"] == 2
+
+
+async def test_change_ingest_key_rejects_bad_values(client: httpx.AsyncClient) -> None:
+    ids = []
+    for key in ("key-a", "key-b"):
+        body = {"name": key, "ingestKey": key, "unit": "C"}
+        ids.append((await client.post("/api/sensors", json=body)).json()["id"])
+    url = f"/api/sensors/{ids[0]}"
+    assert (await client.put(url, json={"ingestKey": "key-b"})).status_code == 409
+    for bad in ("", "x" * 101, "a\x00b", None):
+        assert (await client.put(url, json={"ingestKey": bad})).status_code == 422
+    # 同じ値への「変更」は通る。どの失敗でも、元のキーのまま
+    assert (await client.put(url, json={"ingestKey": "key-a"})).status_code == 200
