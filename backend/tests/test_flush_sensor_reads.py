@@ -83,7 +83,7 @@ async def test_flush_mixed_workspaces_deleted_and_disabled(
     sent_webhooks: list[tuple[str, dict[str, Any]]] = []
     sent_discord: list[tuple[str, AlarmNotification]] = []
 
-    async def _fake_webhook(url: str, payload: dict[str, Any]) -> None:
+    async def _fake_webhook(url: str, payload: dict[str, Any], *, tenant: UUID | None) -> None:
         sent_webhooks.append((url, payload))
 
     async def _fake_discord(url: str, notification: AlarmNotification) -> None:

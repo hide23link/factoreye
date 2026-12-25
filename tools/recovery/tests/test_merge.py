@@ -480,3 +480,58 @@ async def test_readings_in_minutes_not_rolled_up_are_still_written_back(
     readings = next(t for t in r.tables if t.table == "readings")
     assert (readings.inserted, readings.existing) == (1, 2)
     assert await _count(s.dsn_for(current), "SELECT count(*) FROM readings") == 2
+
+
+# パスキーつきのバックアップ（利用者 A・B に 1 つずつ）
+PASSKEY_SQL = DUMP_SQL + """
+CREATE TABLE public.passkeys (id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  credential_id varchar(1400) NOT NULL UNIQUE, public_key bytea NOT NULL,
+  sign_count integer NOT NULL, name varchar(50) NOT NULL);
+ALTER TABLE public.passkeys OWNER TO fe_test_owner;
+INSERT INTO public.passkeys VALUES
+  ('eeeeeeee-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+   'cred-a', '\\x0102', 3, 'Mac'),
+  ('eeeeeeee-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000002',
+   'cred-b', '\\x0304', 0, 'iPhone');
+"""
+
+
+@needs_db
+async def test_passkeys_return_only_with_the_restored_user(tmp_path: Path) -> None:
+    """消えた利用者はパスキーも戻る。残っている利用者が消したパスキーは、復活させない。"""
+    scratch = Scratch(SCRATCH_DSN)
+    backup, current = _name("factoreye"), _name("current")
+    await scratch.load(backup, write_dump(tmp_path, backup, PASSKEY_SQL))
+    await scratch.load(current, write_dump(tmp_path, current, PASSKEY_SQL))
+    try:
+        conn = await asyncpg.connect(scratch.dsn_for(current))
+        try:
+            # 利用者 A はまるごと消えた。利用者 B は残っていて、パスキーを自分で消した
+            await conn.execute("DELETE FROM passkeys")
+            await conn.execute("DELETE FROM alarms")
+            await conn.execute(f"DELETE FROM sensors WHERE workspace_id = '{WS_A}'")
+            await conn.execute(f"DELETE FROM workspaces WHERE id = '{WS_A}'")
+            await conn.execute(
+                "DELETE FROM users WHERE id = 'aaaaaaaa-0000-0000-0000-000000000001'"
+            )
+        finally:
+            await conn.close()
+
+        both = merge.MergeSelection([uuid.UUID(WS_A), uuid.UUID(WS_B)])
+        planned = await _run(scratch, backup, current, both, apply=False)
+        assert _by_table(planned)["passkeys"] == (1, 0)
+        applied = await _run(scratch, backup, current, both, apply=True)
+        assert _by_table(applied)["passkeys"] == (1, 0)
+        assert await _count(
+            scratch.dsn_for(current), "SELECT count(*) FROM passkeys WHERE credential_id = 'cred-a'"
+        ) == 1
+        assert await _count(scratch.dsn_for(current), "SELECT count(*) FROM passkeys") == 1
+        note = next(t.note for t in applied.tables if t.table == "passkeys")
+        assert note is not None and "1 件" in note
+
+        again = await _run(scratch, backup, current, both, apply=True)
+        assert _by_table(again)["passkeys"] == (0, 1)
+    finally:
+        await scratch.drop(backup)
+        await scratch.drop(current)

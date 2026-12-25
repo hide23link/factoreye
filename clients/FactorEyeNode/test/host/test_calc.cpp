@@ -122,7 +122,7 @@ int main() {
   for (int i = 0; i < PORT_COUNT; i++) {
     for (const char* suffix : {"mode", "id", "lvl", "deb", "stop", "idrun"}) CHECK(port_key(PORTS[i].name, suffix).length() <= 15);
   }
-  CHECK(PULSE_WINDOW_MS == 5000 && PULSE_BUFFER_GUARD < 100);  // 溜め場（100 件）より、小さい
+  CHECK(PULSE_WINDOW_MS == 5000);
   CHECK(PULSE_DEB_DEFAULT >= 0 && PULSE_DEB_DEFAULT <= PULSE_DEB_MAX);
   CHECK(PULSE_STOP_DEFAULT >= 1 && PULSE_STOP_DEFAULT <= PULSE_STOP_MAX);
   CHECK(parse_port_mode("din") == PORT_DIN);

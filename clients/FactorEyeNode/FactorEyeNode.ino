@@ -43,6 +43,7 @@
  *  node_calc.h の名前（PORT_INFO・PULSE・BOARD_NAME など）は、PC の試験と合わせるため、そのまま使う
  */
 #include <FactorEyeClient.h>
+#include <esp_system.h>   // esp_reset_reason（再起動の理由）
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
@@ -365,6 +366,7 @@ void port_pin_begin(PortSetting &setting) {
     setting.stop_ms = (unsigned long)stop_second * 1000UL;
     pinMode(port.pin, (on_low && !port.input_only) ? INPUT_PULLUP : INPUT);   // 入力専用（G34〜G39）は内部プルアップなし
     pulse_begin(&setting.pulse, (uint32_t)debounce_ms * 1000UL, millis());
+    port_restore(setting);   // 再起動の前に送れていなかった個数を戻す（割り込みを始める前に）
     setting.pulse.cycle_max_ms = setting.stop_ms;   // 停止とみなす時間より長い間隔は送らない
     long gap_ms = WifiStarter.settingInt(port_key(port.name, "gap"), 0);   // 0〜5000（0 = 使わない）
     pulse_set_gap(&setting.pulse, (uint32_t)gap_ms, port.pin, on_low, digitalRead(port.pin) == (on_low ? LOW : HIGH));
@@ -377,6 +379,31 @@ void port_pin_begin(PortSetting &setting) {
     digitalWrite(port.pin, LOW);
   } else {
     pinMode(port.pin, INPUT);    // デジタル入力・アナログ入力
+  }
+}
+
+// まだ送っていないパルスの個数の写し。再起動では消えない（node_calc.h の PULSE_KEEP）
+RTC_NOINIT_ATTR PULSE_KEEP g_pulse_keep;
+
+// 再起動の前の個数を戻す。プログラムからの再起動のときだけ（それ以外は、写しが古いことがある）
+// 引数: setting … パルスのポートの設定
+// 戻り値: なし
+void port_restore(PortSetting &setting) {
+  if (esp_reset_reason() != ESP_RST_SW) return;
+  uint32_t n = pulse_keep_find(&g_pulse_keep, setting.port->pin);
+  if (n == 0) return;
+  pulse_give_back(&setting.pulse, n);
+  Serial.printf("[Node] %s 再起動の前の %lu 個を引き継ぎます\n", setting.port->name, (unsigned long)n);
+}
+
+// まだ送っていない個数を写す（loop の最初に呼ぶ。WifiStarter.loop() が再起動することがあるため、その前に）
+// 引数: なし
+// 戻り値: なし
+void pulse_keep_save() {
+  pulse_keep_clear(&g_pulse_keep);
+  for (int i = 0; i < g_port_count; i++) {
+    PortSetting &setting = g_port_settings[i];
+    if (setting.mode == PORT_PULSE) pulse_keep_add(&g_pulse_keep, setting.port->pin, pulse_count(&setting.pulse));
   }
 }
 
@@ -698,24 +725,6 @@ void send_readings() {
   }
 }
 
-// 未送信が溜まりすぎたときは、ふだんの送信を止める。ただし、何も送らないと通信が戻っても再送されないので、
-// 1分に1回、ポートを順に 1つ選んで個数を送る（同じ ID の溜まった分は、まとめて送られる）
-// 引数: なし
-// 戻り値: なし
-void pulse_retry_full() {
-  static uint32_t last_ms = 0;
-  static int next = 0;
-  if (millis() - last_ms < 60000UL) return;
-  last_ms = millis();
-  for (int n = 0; n < g_port_count; n++) {
-    PortSetting &setting = g_port_settings[next];
-    next = (next + 1) % g_port_count;
-    if (setting.mode != PORT_PULSE) continue;
-    send_value(setting.id, (float)pulse_take(&setting.pulse));
-    return;
-  }
-}
-
 const unsigned long RUN_RESEND_MS = 30000;   // 間隔を送るときの、稼働を送り直す時間
 
 // パルスのポート: 5秒ごとに、その間の個数（0 も送る）と、稼働（1/0）を送る（loop から呼ぶ）
@@ -726,15 +735,13 @@ void send_pulses() {
   if (millis() - last_ms < PULSE_WINDOW_MS) return;
   last_ms = millis();
   if (!WifiStarter.isConnected()) return;   // 切れている間は取り出さない（カウンタに残り、つながったら合計で送る）
-  // 未送信が溜まっているときも取り出さない（個数が溜め場から押し出されないように）
-  if (g_factoreye.pendingCount() >= PULSE_BUFFER_GUARD) {
-    pulse_retry_full();
-    return;
-  }
   for (int i = 0; i < g_port_count; i++) {
     PortSetting &setting = g_port_settings[i];
     if (setting.mode != PORT_PULSE) continue;
-    send_value(setting.id, (float)pulse_take(&setting.pulse));
+    // 送れなければカウンタに戻す（次の区切りで、合計で送る）。溜め場には入れない
+    // （ほかの値に押し出されて、個数が消えないように）
+    uint32_t count = pulse_take(&setting.pulse);
+    if (!send_count(setting.id, count)) pulse_give_back(&setting.pulse, count);
     if (!setting.run_id.isEmpty()) {
       bool by_time = run_by_time(pulse_last_ms(&setting.pulse), millis(), setting.stop_ms);
       float run = is_running(by_time, setting.external_signal) ? 1.0f : 0.0f;
@@ -747,8 +754,7 @@ void send_pulses() {
     }
     uint32_t cycle_ms;
     // 1回に送るのは置いておける個数まで（送っている間にも物が来るので、上限がないと抜けられないことがある）
-    for (int k = 0; k < PULSE_CYCLE_KEEP && !setting.cycle_id.isEmpty() && g_factoreye.pendingCount() < PULSE_BUFFER_GUARD
-                    && pulse_take_cycle(&setting.pulse, &cycle_ms); k++) {
+    for (int k = 0; k < PULSE_CYCLE_KEEP && !setting.cycle_id.isEmpty() && pulse_take_cycle(&setting.pulse, &cycle_ms); k++) {
       send_value(setting.cycle_id, cycle_ms / 1000.0f);
     }
   }
@@ -761,13 +767,32 @@ void send_pulses() {
 bool send_value(const String &id, float value) {
   if (id.isEmpty()) return false;
   bool sent = g_factoreye.send(id, value);
-  if (sent) {
-    for (int i = 0; i < g_target_count; i++) {
-      if (g_targets[i].id == id) g_targets[i].ok_ms = millis();
-    }
-  }
+  if (sent) target_sent(id);
   Serial.printf("[Node] %s = %.2f  %s\n", id.c_str(), value, sent ? "送信OK" : "送信できず（溜めて再送します）");
   return sent;
+}
+
+// パルスの個数を送る。送れなくても溜め場には入れない（呼んだ側がカウンタに戻す）
+// 引数: id    … 送る ID（空なら送らない）
+//       count … 個数（0 も送る）
+// 戻り値: false = 送れていないので持ち続ける。true = 持たなくてよい（送れた・送り直しても受け付けられない）
+bool send_count(const String &id, uint32_t count) {
+  if (id.isEmpty()) return true;
+  bool rejected = false;
+  bool sent = g_factoreye.trySend(id, (float)count, &rejected);
+  if (sent) target_sent(id);
+  Serial.printf("[Node] %s = %lu  %s\n", id.c_str(), (unsigned long)count,
+                sent ? "送信OK" : rejected ? "サーバーが受け付けません" : "送信できず（次に合わせて送ります）");
+  return sent || rejected;
+}
+
+// その ID の「最後に送れた時刻」を新しくする
+// 引数: id … 送れた ID
+// 戻り値: なし
+void target_sent(const String &id) {
+  for (int i = 0; i < g_target_count; i++) {
+    if (g_targets[i].id == id) g_targets[i].ok_ms = millis();
+  }
 }
 
 //****************************************************************
@@ -849,6 +874,7 @@ void setup() {
 }
 
 void loop() {
+  pulse_keep_save();             // 未送信の個数を写す（次の行が再起動することがある）
   WifiStarter.loop();            // WiFi のつなぎ直し・LED
   env_retry();                   // ENV が見つからないときは、30秒ごとにやり直す
   server_check();                // 起動後の最初と、まだ送れていない間は 2分ごとに、サーバーに届くかを確かめる

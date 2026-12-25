@@ -218,6 +218,8 @@ Zapier・Make・n8n などへ JSON を `POST` する。タイムアウト 10 秒
 | `reading.received` | センサー値の受信ごと | `sensorId`, `value`, `recordedAt` |
 | `alarm.triggered` | アラーム発生ごと | `sensorId`, `sensorName`, `value`, `severity`, `thresholdBreached`, `triggeredAt` ほか |
 
+- **量の上限**: 同時送信は 10、送信待ちは 1000 まで（測定値の Webhook・アラームの Webhook・Discord で別々の枠）。超えた分は送らずに捨てる
+  - SaaS 版は、ワークスペースごとの上限もある: 同時送信は Webhook が 5・Discord が 2、送信待ちは測定値が 600・アラームの Webhook と Discord が 100、購読は 20 件
 - **SSRF 対策**: 送信先は `https` で、名前解決した全アドレスが公開 IP のものだけ
   - 登録時と送信直前に検証し、リダイレクトは追わない
   - `WEBHOOK_ALLOW_PRIVATE_NETWORKS=true` で社内ネットワークを許可（既定 false）
@@ -384,7 +386,7 @@ Ambient の画面を参考にした（承認したモック: Artifact「グラ�
 
 **送信失敗時の再試行（デバイス側）**
 - 指数バックオフ: 1・2・4・8・16 秒、上限 30 秒、±10% のジッター
-- 失敗分は最大 100 件のリングバッファに保持し、次の成功時にまとめて送る
+- 失敗分は最大 100 件のリングバッファに保持し、次の成功時にまとめて送る。FactorEyeNode の生産数はこのバッファに入れず、送れるまで個数のまま持つ
 
 | 失敗の種類 | 動作 |
 |---|---|

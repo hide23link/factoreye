@@ -179,7 +179,6 @@ static const PORT_INFO PORTS[] = {
 #define PULSE_GAP_MAX        5000    // 「離れた状態が続く時間」の上限（ミリ秒）
 #define PULSE_STOP_DEFAULT   60      // 停止とみなす秒数の初期値
 #define PULSE_STOP_MAX       86400
-#define PULSE_BUFFER_GUARD   60      // FactorEyeClient の溜め場（100件）がこれだけ埋まったら、個数を取り出さない
 
 // 保存名。port_key("G19", "mode") → "g19_mode"（ESP32 の保存名は15文字まで）
 inline String port_key(const char *port_name, const char *suffix) {
@@ -386,6 +385,67 @@ inline uint32_t pulse_take(PULSE *p) {
   p->count = 0;
   PULSE_UNLOCK();
   return n;
+}
+
+// 取り出した個数を、送れなかったので戻す（次の区切りで、新しく数えた分と合わせて送る）
+inline void pulse_give_back(PULSE *p, uint32_t n) {
+  PULSE_LOCK();
+  p->count += n;
+  PULSE_UNLOCK();
+}
+
+// まだ送っていない個数（取り出さずに見るだけ）
+inline uint32_t pulse_count(PULSE *p) {
+  PULSE_LOCK();
+  uint32_t n = p->count;
+  PULSE_UNLOCK();
+  return n;
+}
+
+//****** 再起動をまたいで残す、まだ送っていない個数 ******
+// WifiStarter は WiFi が長くつながらないと再起動する。RAM の個数は消えるので、
+// 再起動しても消えないメモリ（RTC）に写しておく。電源を切ると消える。
+// どのポートの分かは、ピン番号で覚える（再起動の間に、設定が変わることがある）
+#define PULSE_KEEP_MAX    8
+#define PULSE_KEEP_MAGIC  0x46453031UL
+
+struct PULSE_KEEP {
+  uint32_t magic;
+  uint32_t used;
+  uint32_t pin[PULSE_KEEP_MAX];
+  uint32_t count[PULSE_KEEP_MAX];
+  uint32_t check;      // 電源を入れた直後のでたらめな値を、使わないための検査の数
+};
+
+inline uint32_t pulse_keep_check(const PULSE_KEEP *k) {
+  uint32_t sum = k->magic ^ (k->used * 2654435761UL);
+  for (int i = 0; i < PULSE_KEEP_MAX; i++) sum = (sum * 31 + k->pin[i]) * 31 + k->count[i];
+  return sum;
+}
+
+inline void pulse_keep_clear(PULSE_KEEP *k) {
+  k->magic = PULSE_KEEP_MAGIC;
+  k->used = 0;
+  for (int i = 0; i < PULSE_KEEP_MAX; i++) k->pin[i] = k->count[i] = 0;
+  k->check = pulse_keep_check(k);
+}
+
+// pulse_keep_clear の後に呼ぶ
+inline void pulse_keep_add(PULSE_KEEP *k, uint32_t pin, uint32_t count) {
+  if (k->used >= PULSE_KEEP_MAX) return;
+  k->pin[k->used] = pin;
+  k->count[k->used] = count;
+  k->used++;
+  k->check = pulse_keep_check(k);
+}
+
+// そのピンの、残してあった個数。中身が壊れている・そのピンが無いときは 0
+inline uint32_t pulse_keep_find(const PULSE_KEEP *k, uint32_t pin) {
+  if (k->magic != PULSE_KEEP_MAGIC || k->used > PULSE_KEEP_MAX || k->check != pulse_keep_check(k)) return 0;
+  for (uint32_t i = 0; i < k->used; i++) {
+    if (k->pin[i] == pin) return k->count[i];
+  }
+  return 0;
 }
 
 // 間隔を、古いものから 1つ取り出す。無ければ false

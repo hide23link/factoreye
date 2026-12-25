@@ -29,7 +29,7 @@ import { SettingsMenu } from "./components/SettingsMenu";
 import { useAlarms, useDisplaySettings, useSensors } from "./hooks/queries";
 import { useNarrowScreen } from "./hooks/useNarrowScreen";
 import { useNow } from "./hooks/useNow";
-import { fetchDashboards, fetchMe, logout, refreshTokens } from "./lib/api";
+import { fetchDashboards, fetchMe, logout, restoreSession } from "./lib/api";
 import { clearAuthLinkFromUrl, parseAuthLinkHash } from "./lib/auth-link";
 import { clearGraphLinkFromUrl } from "./lib/graph-link";
 import { clearImpersonation, readImpersonation } from "./lib/impersonation";
@@ -422,18 +422,21 @@ function MainShell({ view, selectedDashboardId }: { view: AppView; selectedDashb
  * 画面の最上位。認証の状態に応じて、読み込み中・ログイン画面・本体のいずれかを出す。
  */
 function App() {
-  const { accessToken, isInitializing, setInitializing, setAuth, setImpersonated, clearAuth } =
-    useAuthStore();
+  const { accessToken, isInitializing, setInitializing, setImpersonated } = useAuthStore();
   const me = useAuthStore((s) => s.me);
   const impersonating = useAuthStore((s) => s.impersonation !== null);
   // 「やめる」でリンクを消したあとに、画面を描き直すための印
   const [, setLinkDismissed] = useState(false);
+  // ログインの復元で、サーバーに届かない状態が続いている間 true
+  const [unreachable, setUnreachable] = useState(false);
 
   // 画面の明るさ（設定 › 表示）を付け、「端末に合わせる」のときは端末の設定の変化を追いかける
   useEffect(() => startThemeWatch(), []);
 
   // multi-tenant: ページ読み込み時に、保存されたリフレッシュトークンでセッションを復元する。
-  // 成功すれば、アクセストークンと利用者の情報を入れる。失敗（期限切れなど）なら、ログイン状態を消す
+  // 成功すれば、アクセストークンと利用者の情報を入れる。期限切れなら、ログイン状態を消す。
+  // サーバーに届かないなどの一時的な失敗では、ログインを残して、間隔を延ばしながらやり直す
+  // （壁掛けの画面が、サーバーの再起動中に読み込み直しても、ログインし直さなくて済むように）
   useEffect(() => {
     if (!IS_MULTI_TENANT) {
       setInitializing(false);
@@ -456,19 +459,15 @@ function App() {
       return;
     }
 
-    const stored = getStoredRefreshToken();
-    if (!stored) {
+    if (!getStoredRefreshToken()) {
       setInitializing(false);
       return;
     }
 
     void (async () => {
-      try {
-        const tokens = await refreshTokens(stored);
-        const me = await fetchMe(tokens.accessToken);
-        setAuth(tokens.accessToken, tokens.refreshToken, me);
-      } catch {
-        clearAuth();
+      for (let delay = 2_000; (await restoreSession()) === "unavailable"; delay = Math.min(delay * 2, 30_000)) {
+        setUnreachable(true);
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -489,7 +488,9 @@ function App() {
   if (IS_MULTI_TENANT && isInitializing) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="text-sm text-gray-500">読み込み中...</div>
+        <div role="status" className="text-sm text-gray-500">
+          {unreachable ? "サーバーに接続できません。接続し直しています..." : "読み込み中..."}
+        </div>
       </div>
     );
   }

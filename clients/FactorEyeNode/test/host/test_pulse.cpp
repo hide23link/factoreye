@@ -134,6 +134,31 @@ int main() {
   while (pulse_take_cycle(&cyc, &ms)) kept++;
   CHECK(kept == PULSE_CYCLE_KEEP);                           // 満杯なら、古い分から捨てる
 
+  // 送れなかった個数は戻して、次に合わせて取り出す
+  PULSE back;
+  pulse_begin(&back, 0, 0);
+  pulse_edge(&back, 1000, 1);
+  pulse_edge(&back, 2000, 2);
+  uint32_t taken = pulse_take(&back);
+  pulse_edge(&back, 3000, 3);                                // 送っている間に 1 個
+  pulse_give_back(&back, taken);
+  CHECK(pulse_count(&back) == 3);
+  CHECK(pulse_take(&back) == 3);
+  CHECK(back.total == 3);                                    // 合計は、戻しても増えない
+
+  // 再起動をまたぐ写し
+  PULSE_KEEP keep;
+  keep.magic = 0x12345678; keep.used = 99; keep.check = 0;   // 電源を入れた直後のでたらめな値
+  CHECK(pulse_keep_find(&keep, 19) == 0);
+  pulse_keep_clear(&keep);
+  pulse_keep_add(&keep, 19, 1234);
+  pulse_keep_add(&keep, 21, 5);
+  CHECK(pulse_keep_find(&keep, 19) == 1234);
+  CHECK(pulse_keep_find(&keep, 21) == 5);
+  CHECK(pulse_keep_find(&keep, 22) == 0);
+  keep.count[0]++;                                           // 壊れていたら使わない
+  CHECK(pulse_keep_find(&keep, 19) == 0);
+
   std::printf("%d 件の確認のうち、失敗 %d 件\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

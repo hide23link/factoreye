@@ -46,6 +46,11 @@ class FactorEyeClient {
   //         WiFi未接続・バックオフ中・送信失敗の場合は false（内部でバッファに保持済み）。
   bool send(const String& ingestKey, float value);
 
+  // value を 1 回だけ送る。送れなくても、バッファには入れない（値は呼び出し側が持ち続けて、後で送る）。
+  // 生産数のように、古い値がバッファから押し出されると困る値に使う。
+  // 戻り値: true = 送れた。false で *rejected が true なら、送り直しても成功しない（400・422 など）
+  bool trySend(const String& ingestKey, float value, bool* rejected = nullptr);
+
   // 現在リングバッファに溜まっている未送信件数（Serial表示等のデバッグ用）。
   size_t pendingCount() const;
 

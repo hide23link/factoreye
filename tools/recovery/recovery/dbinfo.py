@@ -43,6 +43,7 @@ _SENSORS_IN_WS = "SELECT id FROM sensors WHERE workspace_id = $1"
 WORKSPACE_FILTERS: dict[str, str] = {
     "workspaces": "id = $1",
     "users": "id IN (SELECT owner_id FROM workspaces WHERE id = $1)",
+    "passkeys": "user_id IN (SELECT owner_id FROM workspaces WHERE id = $1)",
     "sensors": "workspace_id = $1",
     "dashboards": "workspace_id = $1",
     "line_configs": "workspace_id = $1",

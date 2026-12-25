@@ -17,7 +17,8 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlmodel import select
+from sqlalchemy import func
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import get_current_workspace_id
@@ -32,6 +33,10 @@ from app.schemas import (
 from app.webhooks import UnsafeWebhookUrl, assert_webhook_url_allowed
 
 router = APIRouter(prefix="/api/settings/webhooks", tags=["webhooks"])
+
+# SaaS 版の、ワークスペースごとの購読の上限。購読 1 件ごとに、測定値 1 件につき 1 回送るため。
+# 画面で選べるイベントは 2 種類なので、ふつうの使い方では届かない
+MAX_SUBSCRIPTIONS_PER_WORKSPACE = 20
 
 
 async def _ensure_safe_url(url: str) -> None:
@@ -76,6 +81,19 @@ async def create_webhook_subscription(
 ) -> WebhookSubscription:
     """購読を作る。URL は登録時にも検証する（危険な URL は保存しない）。"""
     await _ensure_safe_url(payload.url)
+    if workspace_id is not None:
+        count = (
+            await session.exec(
+                select(func.count())
+                .select_from(WebhookSubscription)
+                .where(col(WebhookSubscription.workspace_id) == workspace_id)
+            )
+        ).one()
+        if count >= MAX_SUBSCRIPTIONS_PER_WORKSPACE:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"webhook limit reached ({MAX_SUBSCRIPTIONS_PER_WORKSPACE})",
+            )
     subscription = WebhookSubscription(workspace_id=workspace_id, **payload.model_dump())
     session.add(subscription)
     await session.commit()
