@@ -40,8 +40,8 @@ export function assignSensor(widget: Widget, sensor: Sensor, mode: AssignMode): 
     }
     case "LineMonitorDetail":
     case "LineMonitor": {
-      // 単位が「秒」なら間隔のセンサー、それ以外は通過数のセンサーとして入れる（どちらも流れる順に 2 つまで）
-      const isCycle = ["秒", "s", "sec"].includes(sensor.unit.trim());
+      // 間隔のセンサーと、それ以外（通過数）に分けて入れる（どちらも流れる順に 2 つまで）
+      const isCycle = isCycleSensor(sensor);
       const ids = (isCycle ? widget.config.sensorIds : widget.config.countSensorIds) ?? [];
       if (mode === "add" && ids.includes(sensor.id)) {
         return { ok: false, message: `「${sensor.name}」はすでにこのラインモニターにあります` };
@@ -101,6 +101,9 @@ export function assignSensor(widget: Widget, sensor: Sensor, mode: AssignMode): 
       return { ok: false, message: "このウィジェットにはセンサーを設定できません" };
   }
 }
+
+/** 物が通る「間隔」のセンサーか（単位が秒）。ラインモニターで使う */
+export const isCycleSensor = (sensor: Pick<Sensor, "unit">): boolean => ["秒", "s", "sec"].includes(sensor.unit.trim());
 
 /** このウィジェットにセンサーを割り当てられるか（ドラッグ中の見た目の判定に使う） */
 export function acceptsSensor(widget: Pick<Widget, "type">): boolean {
