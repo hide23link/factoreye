@@ -10,7 +10,9 @@
 #
 # 作り直す範囲（変わったものだけ。2026-11-07 から）:
 #   - backend/ だけ・frontend/ だけの変更 → そのサービスだけ（`up -d --build --no-deps backend` など）
-#   - infra/cloud/（DB のイメージ・Caddyfile など）や docker-compose.cloud.yml の変更 → 全部（`up -d --build`）
+#   - infra/cloud/（DB のイメージなど）や docker-compose.cloud.yml の変更 → 全部（`up -d --build`）
+#   - infra/cloud/Caddyfile の変更 → 文法を確かめてから、caddy だけを作り直す
+#     （ファイルをそのまま見せているだけなので、`up -d` では中身の変更に気づかず、古い設定のまま動き続ける）
 #   理由: 全部を作り直すと、画面だけの変更でも DB のイメージを組み立て直す。元の postgres:15 が
 #   ビルドの一時保存から消えていると新しい版を取り直し、DB のコンテナが作り直されて数秒止まる
 #   （2026-11-07 16:51 JST に、frontend だけの変更で約 7 秒止まった）。
@@ -73,16 +75,29 @@ fi
 changed="$(git diff --name-only "$deployed" "$latest")"
 if grep -Eq "$WATCHED_PATHS" <<<"$changed"; then
   log "デプロイします: $(echo "$deployed" | cut -c1-7) → $(echo "$latest" | cut -c1-7)"
-  if grep -Eq '^(infra/cloud/|docker-compose\.cloud\.yml$)' <<<"$changed"; then
-    # 構成・DB のイメージ・Caddy の設定が変わった: 全部を作り直す
+  caddyfile='infra/cloud/Caddyfile'
+  if grep -qx "$caddyfile" <<<"$changed"; then
+    # 書き間違いのある設定で作り直すと画面が止まるので、先に確かめる（だめなら、ここで止まる）
+    docker compose -f "$COMPOSE_FILE" run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile
+  fi
+  others="$(grep -vx "$caddyfile" <<<"$changed" || true)"
+  if grep -Eq '^(infra/cloud/|docker-compose\.cloud\.yml$)' <<<"$others"; then
+    # 構成・DB のイメージが変わった: 全部を作り直す
     docker compose -f "$COMPOSE_FILE" up -d --build
   else
     # backend/・frontend/ だけが変わった: 変わったサービスだけを作り直す（DB には触れない）
     services=()
     grep -q '^backend/' <<<"$changed" && services+=(backend)
     grep -q '^frontend/' <<<"$changed" && services+=(frontend)
-    log "作り直すサービス: ${services[*]}"
-    docker compose -f "$COMPOSE_FILE" up -d --build --no-deps "${services[@]}"
+    # サービス名が空だと全部が対象になるので、あるときだけ実行する
+    if [ "${#services[@]}" -gt 0 ]; then
+      log "作り直すサービス: ${services[*]}"
+      docker compose -f "$COMPOSE_FILE" up -d --build --no-deps "${services[@]}"
+    fi
+  fi
+  if grep -qx "$caddyfile" <<<"$changed"; then
+    log "Caddy の設定が変わったので、caddy を作り直します"
+    docker compose -f "$COMPOSE_FILE" up -d --force-recreate --no-deps caddy
   fi
   log "デプロイが終わりました"
 else

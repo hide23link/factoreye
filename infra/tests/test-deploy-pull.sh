@@ -68,6 +68,30 @@ push_change infra/cloud/postgres/Dockerfile p1
 run >/dev/null
 [ "$(last)" = "compose -f docker-compose.cloud.yml up -d --build" ] || fail "全部を作り直していない: $(last)"
 
+# 4e. Caddyfile だけの変更: 文法を確かめてから、caddy だけを作り直す（DB・ほかのサービスには触れない）
+D="compose -f docker-compose.cloud.yml"
+CHECK="$D run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile"
+RECREATE="$D up -d --force-recreate --no-deps caddy"
+n="$(deploys)"
+push_change infra/cloud/Caddyfile c1
+run >/dev/null
+[ "$(tail -n +$((n + 1)) "$T/docker.log")" = "$CHECK"$'\n'"$RECREATE" ] || fail "Caddyfile だけの変更の扱いが違う: $(tail -n +$((n + 1)) "$T/docker.log")"
+
+# 4f. Caddyfile と DB のイメージの両方: 全部を作り直してから、caddy も作り直す
+n="$(deploys)"
+(cd "$T/work" && echo c2 > infra/cloud/Caddyfile && echo p2 > infra/cloud/postgres/Dockerfile && $GIT add -A && $GIT commit -qm both2 && git push -q origin main)
+run >/dev/null
+[ "$(tail -n +$((n + 1)) "$T/docker.log")" = "$CHECK"$'\n'"$D up -d --build"$'\n'"$RECREATE" ] || fail "両方の変更の扱いが違う: $(tail -n +$((n + 1)) "$T/docker.log")"
+
+# 4g. Caddyfile の確かめに失敗したら、caddy を作り直さずに止まる
+n="$(deploys)"
+push_change infra/cloud/Caddyfile broken
+FAIL_DOCKER=1 run >/dev/null 2>&1 && fail "Caddyfile が壊れているのに成功扱い"
+[ "$(tail -n +$((n + 1)) "$T/docker.log")" = "$CHECK" ] || fail "Caddyfile が壊れているのに作り直した"
+# 直ったら、次の回にデプロイされる
+run >/dev/null
+[ "$(last)" = "$RECREATE" ] || fail "直ったのに caddy を作り直していない: $(last)"
+
 # 5. 作り直しに失敗したら、記録せず、次の回にもう一度試す
 push_change backend/app.py v3
 FAIL_DOCKER=1 run >/dev/null 2>&1 && fail "失敗したのに成功扱い"

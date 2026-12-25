@@ -3,8 +3,13 @@
 
 :80 {
     # セキュリティヘッダー（HSTS と nosniff は Cloudflare 側で付く。ここでは残りを足す）
-    # CSP は、SPA の読み込みを壊すおそれがあるため、まだ入れない（別途、画面で確かめてから）
+    # CSP（Content-Security-Policy）: 画面に悪いスクリプトを差し込まれても、ブラウザが動かさないようにする
+    # - スクリプト・通信は自分のサイトだけ。外のものを足すとき（Turnstile など）は、ここにも足す
+    # - static.cloudflareinsights.com は、Cloudflare が自動で差し込むアクセス解析（送信先は自分のサイトの /cdn-cgi/rum）
+    # - style の 'unsafe-inline' は、グラフや配置の部品が要素に直接スタイルを付けるため
+    # - data: は、空のアイコン（index.html）と、同梱の小さな画像・字体のため
     header {
+        Content-Security-Policy "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
