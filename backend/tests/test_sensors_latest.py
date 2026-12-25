@@ -16,6 +16,7 @@ from app.db.models import Sensor, User, Workspace
 from app.db.session import engine
 from app.ingest_buffer import PendingReading, buffer, flush_once
 from app.main import app
+from app.readings_query import usual_intervals
 
 
 async def _make_sensor(session: AsyncSession, workspace_id: UUID | None, name: str) -> UUID:
@@ -136,3 +137,49 @@ async def test_latest_is_limited_to_own_workspace(
 
     assert resp.status_code == 200
     assert [item["sensorId"] for item in resp.json()["readings"]] == [str(my_sensor)]
+
+
+async def _send_at(sensor_id: UUID, seconds_ago: list[float]) -> None:
+    now = datetime.now(UTC)
+    for ago in seconds_ago:
+        at = now - timedelta(seconds=ago)
+        await buffer.add(PendingReading(sensor_id=sensor_id, value=1.0, recorded_at=at))
+    await flush_once()
+
+
+async def test_latest_has_usual_interval(client: httpx.AsyncClient, session: AsyncSession) -> None:
+    """普段の送信間隔は、最近の受信の間の中央値。長い停止が 1 回あっても変わらない。"""
+    every_minute = await _make_sensor(session, None, "1 分ごと")
+    every_hour = await _make_sensor(session, None, "1 時間ごと")
+    batches = await _make_sensor(session, None, "まとめて送る")
+    one_batch = await _make_sensor(session, None, "1 回だけまとめて送った")
+    just_added = await _make_sensor(session, None, "登録したばかり")
+    # 10 分前から 1 分ごと。その前に 5 時間の停止
+    await _send_at(every_minute, [60.0 * n for n in range(10)] + [20_000, 20_060])
+    await _send_at(every_hour, [3600.0 * n for n in range(8)])
+    # 1 分ごとに 3 件ずつ、ほぼ同じ時刻で届く
+    await _send_at(batches, [60.0 * n + 0.001 * k for n in range(8) for k in range(3)])
+    await _send_at(one_batch, [0.001 * k for k in range(30)])
+    await _send_at(just_added, [0, 60, 120])
+
+    body = (await client.get("/api/sensors/latest")).json()
+    interval = {item["sensorId"]: item["usualIntervalSeconds"] for item in body["readings"]}
+    assert abs(interval[str(every_minute)] - 60) < 1
+    assert abs(interval[str(every_hour)] - 3600) < 1
+    assert abs(interval[str(batches)] - 60) < 1
+    assert interval[str(one_batch)] is None
+    assert interval[str(just_added)] is None
+
+    # 過去の時点の値には付けない
+    params = {"before": datetime.now(UTC).isoformat()}
+    before = (await client.get("/api/sensors/latest", params=params)).json()["readings"]
+    assert all(item["usualIntervalSeconds"] is None for item in before)
+
+
+async def test_usual_interval_is_limited_to_own_workspace(session: AsyncSession) -> None:
+    mine, other = await _make_workspace(session), await _make_workspace(session)
+    my_sensor = await _make_sensor(session, mine, "自分")
+    other_sensor = await _make_sensor(session, other, "ほかの人")
+    for sensor_id in (my_sensor, other_sensor):
+        await _send_at(sensor_id, [60.0 * n for n in range(8)])
+    assert set(await usual_intervals(session, mine)) == {my_sensor}

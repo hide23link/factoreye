@@ -41,6 +41,8 @@ from app.schemas import (
     DownsampledBatchResponse,
     DownsampledBatchResult,
     DownsampledReadings,
+    LatestReading,
+    LatestReadingsResponse,
     ReadingAggregate,
     ReadingListResponse,
     ReceiptGap,
@@ -235,7 +237,7 @@ async def _to_read(
     return read
 
 
-@router.get("/latest", response_model=ReadingListResponse)
+@router.get("/latest", response_model=LatestReadingsResponse)
 async def list_latest_readings(
     session: Annotated[AsyncSession, Depends(get_session)],
     workspace_id: Annotated[UUID | None, Depends(get_current_workspace_id)],
@@ -249,14 +251,24 @@ async def list_latest_readings(
 
     全体監視の画面が、センサーの数だけ取りに行かずに済むようにする（数百あっても 1 回）。
     【呼ばれ方】GET /api/sensors/latest → 返事の例:
-      {"readings": [{"sensorId": "...", "value": 22.4, "recordedAt": "2026-11-18T00:42:00Z"}],
-       "total": 1}
+      {"readings": [{"sensorId": "...", "value": 22.4, "recordedAt": "2026-11-18T00:42:00Z",
+                     "usualIntervalSeconds": 60.0}], "total": 1}
+    usualIntervalSeconds は普段の送信間隔（分からないとき・before を付けたときは null）。
     センサーごとに、主キー（sensor_id, recorded_at）の索引を後ろから 1 件だけ読む（LATERAL）ので、
     測定値が何百万件あっても、センサーの数に比例する時間で済む。古い分が 1 分にまとめられていて
     生の行が無いセンサーは、まとめた行の最後の値を返す（app/readings_query.py）。
     """
     readings = await readings_query.latest_values(session, workspace_id, before)
-    return json_response(ReadingListResponse(readings=readings, total=len(readings)))
+    intervals = (
+        await readings_query.usual_intervals(session, workspace_id) if before is None else {}
+    )
+    latest = [
+        LatestReading(
+            **reading.model_dump(), usual_interval_seconds=intervals.get(reading.sensor_id)
+        )
+        for reading in readings
+    ]
+    return json_response(LatestReadingsResponse(readings=latest, total=len(latest)))
 
 
 @router.get("/{sensor_id}", response_model=SensorRead)

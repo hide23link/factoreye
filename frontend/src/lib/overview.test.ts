@@ -13,7 +13,7 @@ import {
   kindOfUnit,
   kindsOf,
   pickKindValue,
-  STALE_MS,
+  UNKNOWN_STALE_MS,
 } from "./overview";
 
 const NOW = new Date("2026-11-18T00:42:00Z").getTime();
@@ -76,7 +76,7 @@ describe("buildStrips（全体監視の札）", () => {
       sensor("hot", "高い", { thresholdMaxCritical: 100 }),
       sensor("old", "止まった"),
     ];
-    const latest = [reading("ok", 1), reading("hot", 120), reading("old", 1, STALE_MS + 1)];
+    const latest = [reading("ok", 1), reading("hot", 120), reading("old", 1, UNKNOWN_STALE_MS + 1)];
     const strips = buildStrips(sensors, latest, [], NOW);
     expect(strips.map((s) => s.state)).toEqual(["critical", "warning", "normal", "never"]);
     expect(strips[1].reason).toBe("受信なし");
@@ -101,14 +101,27 @@ describe("buildStrips の受信なし・無効", () => {
       sensor("t", "温度", { deviceId: "d", deviceName: "env" }),
       sensor("h", "湿度", { deviceId: "d", deviceName: "env" }),
     ];
-    const strips = buildStrips(sensors, [reading("t", 20), reading("h", 50, STALE_MS + 60_000)], [], NOW);
+    const strips = buildStrips(sensors, [reading("t", 20), reading("h", 50, UNKNOWN_STALE_MS + 60_000)], [], NOW);
     expect(strips[0].state).toBe("warning");
     expect(strips[0].reason).toBe("湿度 受信なし");
   });
 
-  it("15 分ちょうどまでは正常、超えたら受信なし", () => {
-    expect(buildStrips([sensor("a", "A")], [reading("a", 1, STALE_MS)], [], NOW)[0].state).toBe("normal");
-    expect(buildStrips([sensor("a", "A")], [reading("a", 1, STALE_MS + 1000)], [], NOW)[0].state).toBe("warning");
+  it.each([
+    ["1 秒ごと", 1, 5],
+    ["60 秒ごと", 60, 5],
+    ["5 分ごと", 300, 15],
+    ["10 分ごと", 600, 30],
+    ["1 時間ごと", 3600, 180],
+    ["間隔が不明", null, 15],
+  ])("%s の機器は、普段の間隔の 3 倍（最短 5 分）で受信なし", (_name, interval, minutes) => {
+    const at = (age: number) => ({ ...reading("a", 1, age), usualIntervalSeconds: interval });
+    expect(buildStrips([sensor("a", "A")], [at(minutes * 60_000)], [], NOW)[0].state).toBe("normal");
+    expect(buildStrips([sensor("a", "A")], [at(minutes * 60_000 + 1000)], [], NOW)[0].reason).toBe("受信なし");
+  });
+
+  it("間隔が分からなければ、15 分ちょうどまでは正常、超えたら受信なし", () => {
+    expect(buildStrips([sensor("a", "A")], [reading("a", 1, UNKNOWN_STALE_MS)], [], NOW)[0].state).toBe("normal");
+    expect(buildStrips([sensor("a", "A")], [reading("a", 1, UNKNOWN_STALE_MS + 1000)], [], NOW)[0].state).toBe("warning");
   });
 
   it("無効にしたセンサーは札に入れない", () => {

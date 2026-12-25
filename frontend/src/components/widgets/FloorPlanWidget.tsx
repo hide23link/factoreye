@@ -30,6 +30,7 @@ import {
   pickKindValue,
   type Strip,
   type StripState,
+  isStale,
 } from "../../lib/overview";
 import type { DashboardDetail, FloorPlacements, FloorRoom, Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
@@ -336,7 +337,7 @@ export function FloorPlanWidget({ widget }: { widget: Widget }) {
           if (!strip) return null;
           const color = STATE_COLOR[strip.state];
           const emphasis = strip.state === "critical" || strip.state === "warning";
-          const stale = strip.lastTime !== null && now - strip.lastTime > 15 * 60_000;
+          const stale = strip.lastTime !== null && strip.sensors.every((item) => isStale(item.latest ?? undefined, now));
           const stoppedAge = strip.reason?.endsWith("受信なし") && strip.lastTime !== null ? ` ${formatShortAge(now - strip.lastTime)}` : "";
           const picked = activeKind === null ? null : pickKindValue(strip, activeKind, hourAgo);
           // 札の右側（右端に近いときは左側）・上側（上端に近いときは下側）へ引き出す

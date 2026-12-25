@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Reading, Sensor } from "../types";
-import { STALE_MS } from "./overview";
+import { UNKNOWN_STALE_MS } from "./overview";
 import { filterCounts, groupByDevice, hasLimits, formatLiveValue, hourRange, matchesFilter, matchesQuery, sensorLive, sensorStatus, sparkSegments, thresholdSummary } from "./sensor-list";
 
 const NOW = new Date("2026-11-18T00:00:00Z").getTime();
@@ -28,8 +28,8 @@ const reading = (sensorId: string, value: number, agoMs: number): Reading => ({ 
 
 describe("sensorLive（受信の状態）", () => {
   it("15 分以内は受信中、超えたら止まっている、受信が無ければ未受信", () => {
-    expect(sensorLive(sensor("a", "A"), reading("a", 1, STALE_MS), NOW).state).toBe("receiving");
-    expect(sensorLive(sensor("a", "A"), reading("a", 1, STALE_MS + 1000), NOW).state).toBe("stopped");
+    expect(sensorLive(sensor("a", "A"), reading("a", 1, UNKNOWN_STALE_MS), NOW).state).toBe("receiving");
+    expect(sensorLive(sensor("a", "A"), reading("a", 1, UNKNOWN_STALE_MS + 1000), NOW).state).toBe("stopped");
     expect(sensorLive(sensor("a", "A"), undefined, NOW)).toMatchObject({ state: "never", ageMs: null });
   });
   it("値がしきい値の外なら、その段階を返す", () => {
@@ -50,7 +50,7 @@ describe("検索と絞り込み", () => {
     expect(hasLimits(sensor("b", "B"))).toBe(false);
   });
   it("「止まっている」は、受信が古いものと、まだ無いものの両方", () => {
-    const stopped = sensorLive(s, reading("a", 1, STALE_MS + 1000), NOW);
+    const stopped = sensorLive(s, reading("a", 1, UNKNOWN_STALE_MS + 1000), NOW);
     const never = sensorLive(s, undefined, NOW);
     expect(matchesFilter("stopped", s, stopped)).toBe(true);
     expect(matchesFilter("stopped", s, never)).toBe(true);
@@ -66,7 +66,7 @@ describe("検索と絞り込み", () => {
     const s2 = sensor("a", "洋室 CO2", { thresholdMaxCritical: 1000 });
     expect(matchesFilter("outside", s2, sensorLive(s2, reading("a", 1052, 1000), NOW))).toBe(true);
     expect(matchesFilter("outside", s2, sensorLive(s2, reading("a", 900, 1000), NOW))).toBe(false);
-    expect(matchesFilter("outside", s2, sensorLive(s2, reading("a", 1052, STALE_MS + 1000), NOW))).toBe(false);
+    expect(matchesFilter("outside", s2, sensorLive(s2, reading("a", 1052, UNKNOWN_STALE_MS + 1000), NOW))).toBe(false);
   });
 });
 
@@ -75,7 +75,7 @@ describe("一覧の状態・しきい値・直近 1 時間", () => {
     const s = sensor("a", "A", { thresholdMaxCritical: 10 });
     expect(sensorStatus(s, sensorLive(s, reading("a", 5, 1000), NOW))).toBe("normal");
     expect(sensorStatus(s, sensorLive(s, reading("a", 12, 1000), NOW))).toBe("outside");
-    expect(sensorStatus(s, sensorLive(s, reading("a", 12, STALE_MS + 1000), NOW))).toBe("stopped");
+    expect(sensorStatus(s, sensorLive(s, reading("a", 12, UNKNOWN_STALE_MS + 1000), NOW))).toBe("stopped");
     expect(sensorStatus(s, sensorLive(s, undefined, NOW))).toBe("never");
     const off = { ...s, enabled: false };
     expect(sensorStatus(off, sensorLive(off, reading("a", 5, 1000), NOW))).toBe("disabled");

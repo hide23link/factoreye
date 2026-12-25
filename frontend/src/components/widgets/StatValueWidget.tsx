@@ -10,7 +10,8 @@ import { Line, LineChart, ResponsiveContainer } from "recharts";
 import { useSensorReadings, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
 import { useSparkline } from "../../hooks/useSparkline";
-import { formatAge, isStale } from "../../lib/overview";
+import { useCurrentReading } from "../../hooks/useCurrentReading";
+import { formatAge } from "../../lib/overview";
 import { guessSensorKind } from "../../lib/sensor-kind";
 import { classifySeverity, type Severity } from "../../lib/severity";
 import type { Widget } from "../../types";
@@ -50,6 +51,7 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
   const spark = useSparkline(widget.sensorId ?? null, hours, SPARK_POINTS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(STALE_CHECK_MS);
+  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
@@ -57,16 +59,14 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
   if (!data && isError) {
     return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
   }
-  if (isLoading || !data || !sensor) {
+  if (isLoading || current.isLoading || !data || !sensor) {
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 
-  // 最新の測定値（新しい順なので先頭）。無ければ「—」を出す
-  const latest = data.readings[0];
+  // 最新の測定値。無ければ「—」を出す
+  const { latest, stale } = current;
   const decimals = widget.config.decimals ?? defaultDecimals(sensor.unit);
   const severity = latest ? classifySeverity(latest.value, sensor) : "normal";
-  // 受信が止まっていたら、最後の値は出しつつ「受信なし」と書く（全体監視の札と同じ決まり）
-  const stale = latest !== undefined && isStale(latest, now);
   const style = SEVERITY_STYLE[severity];
   const valueText = latest ? latest.value.toFixed(decimals) : "—";
   const unit = displayUnit(sensor.unit);
@@ -89,8 +89,8 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
         </span>
         <span className="whitespace-nowrap text-base font-normal text-gray-500">{unit}</span>
       </p>
-      {!latest && <span className="text-xs font-bold text-amber-700">● 表示期間の受信なし</span>}
-      {stale && <span className="text-xs font-bold text-amber-700">● 受信なし（{formatAge(now - new Date(latest.recordedAt).getTime())}の値）</span>}
+      {!latest && <span className="text-xs font-bold text-amber-700">● まだ受信がありません</span>}
+      {stale && latest && <span className="text-xs font-bold text-amber-700">● 受信なし（{formatAge(now - new Date(latest.recordedAt).getTime())}の値）</span>}
       {style.label && <span className={`text-xs font-medium ${style.text}`}>{style.label}</span>}
       {latest && <ThresholdMeter sensor={sensor} value={latest.value} />}
       {/* 推移線は、高さ 40px（数値・しきい値バーで高さが埋まる小さいウィジェットでも、つぶれないよう最低 24px、縮めない） */}

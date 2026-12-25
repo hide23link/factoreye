@@ -11,6 +11,8 @@
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  */
 import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useNow } from "../../hooks/useNow";
+import { useCurrentReading } from "../../hooks/useCurrentReading";
 import { useSparkline } from "../../hooks/useSparkline";
 import { gaugeFraction, gaugeZones } from "../../lib/gauge";
 import { classifySeverity, type Severity } from "../../lib/severity";
@@ -22,8 +24,6 @@ import { defaultDecimals, displayUnit } from "../../lib/units";
 // 1 時間の変化に使う区間の数（直近 1 時間を 5 分ずつ）
 const TREND_BUCKETS = 12;
 
-// 最後の受信がこれより古いと「受信なし」とみなす（全体監視の札と同じ 15 分）
-const STALE_MS = 15 * 60_000;
 
 const SEVERITY_COLOR: Record<Severity, string> = { normal: "var(--fe-ink)", warning: "var(--fe-amb)", critical: "var(--fe-red)" };
 const ZONE_COLOR: Record<Severity, string> = { normal: "transparent", warning: "var(--fe-amb)", critical: "var(--fe-red)" };
@@ -39,12 +39,15 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, 1);
   const trendSeries = useSparkline(widget.sensorId ?? null, 1, TREND_BUCKETS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
+  // 受信が止まると描き直されないので、時計で見直す
+  const now = useNow(10_000);
+  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
 
   if (!widget.sensorId) return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
   if (!data && isError) return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
-  if (isLoading || !data || !sensor) return <p className="text-sm text-gray-500">読み込み中...</p>;
+  if (isLoading || current.isLoading || !data || !sensor) return <p className="text-sm text-gray-500">読み込み中...</p>;
 
-  const latest = data.readings[0]?.value;
+  const latest = current.latest?.value;
   const decimals = widget.config.decimals ?? defaultDecimals(sensor.unit);
   // 桁が多いときは、狭い枠で端が切れないように文字を縮める（下の fontSize）
   const valueText = latest === undefined ? "—" : latest.toFixed(decimals);
@@ -52,8 +55,8 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   const zones = gaugeZones(sensor, range);
   const severity = latest === undefined ? "normal" : classifySeverity(latest, sensor);
   const color = SEVERITY_COLOR[severity];
-  // 最後の受信が 15 分より古ければ「受信なし」（値は最後の値のまま出す）
-  const stale = data.readings[0] !== undefined && Date.now() - new Date(data.readings[0].recordedAt).getTime() > STALE_MS;
+  // 受信が止まっていれば「受信なし」（全体監視の札と同じ決まり。値は最後の値のまま出す）
+  const { stale } = current;
   const trend = latest === undefined ? null : hourlyTrend(trendSeries.buckets);
   const pointer = latest === undefined ? null : gaugeFraction(latest, range);
   const percent = (fraction: number) => `${fraction * 100}%`;

@@ -1,12 +1,12 @@
 /**
  * 設定 › センサーの一覧の、絞り込み・機器ごとのグループ分け・受信の状態の計算。
  *
- * 受信の状態: 最後の受信が 15 分以内なら「受信中」、それより古ければ「止まっている」、まだ受信が無ければ「未受信」。
- * 15 分は全体監視（lib/overview.ts の STALE_MS）と同じ。
+ * 受信の状態: 受信が続いていれば「受信中」、古ければ「止まっている」、まだ受信が無ければ「未受信」。
+ * 古いかどうかは全体監視と同じ決まり（lib/overview.ts の isStale。普段の送信間隔の 3 倍、最短 5 分）。
  *
  * 【誰が使うか】components/settings/SensorSettingsPanel.tsx。
  */
-import { STALE_MS } from "./overview";
+import { isStale } from "./overview";
 import { classifySeverity, type Severity } from "./severity";
 import type { Reading, Sensor } from "../types";
 
@@ -26,7 +26,7 @@ export interface SensorLive {
 export function sensorLive(sensor: Sensor, latest: Reading | undefined, now: number): SensorLive {
   if (!latest) return { state: "never", latest: null, level: "normal", ageMs: null };
   const ageMs = Math.max(0, now - new Date(latest.recordedAt).getTime());
-  return { state: ageMs > STALE_MS ? "stopped" : "receiving", latest, level: classifySeverity(latest.value, sensor), ageMs };
+  return { state: isStale(latest, now) ? "stopped" : "receiving", latest, level: classifySeverity(latest.value, sensor), ageMs };
 }
 
 /** しきい値が 1 つでも設定されているか */
