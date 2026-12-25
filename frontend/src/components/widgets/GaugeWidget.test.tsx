@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithQueryClient, screen } from "../../test/test-utils";
 import type { Sensor, Widget } from "../../types";
@@ -7,7 +7,7 @@ import { GaugeWidget } from "./GaugeWidget";
 vi.mock("../../lib/api", () => ({
   fetchSensors: vi.fn(),
   fetchSensorReadings: vi.fn(),
-  fetchLatestReadings: vi.fn(async () => ({ readings: [], total: 0 })),
+  fetchLatestReadings: vi.fn(),
 }));
 
 import * as api from "../../lib/api";
@@ -47,6 +47,9 @@ const reading = (value: number, ageMinutes = 0) => ({
   total: 1,
 });
 
+beforeEach(() => {
+  vi.mocked(api.fetchLatestReadings).mockResolvedValue({ readings: [], total: 0 });
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("GaugeWidget", () => {
@@ -77,7 +80,7 @@ describe("GaugeWidget", () => {
   it("普段 1 分ごとに送る機器は、5 分を過ぎたら「受信なし」。10 分ごとの機器は、まだ「正常」", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(65.43, 6));
-    const usual = (seconds: number) => ({ readings: [{ sensorId: "s1", value: 65.43, recordedAt: new Date().toISOString(), usualIntervalSeconds: seconds }], total: 1 });
+    const usual = (seconds: number) => ({ readings: [{ sensorId: "s1", value: 65.43, recordedAt: new Date(Date.now() - 6 * 60_000).toISOString(), usualIntervalSeconds: seconds }], total: 1 });
     vi.mocked(api.fetchLatestReadings).mockResolvedValue(usual(60));
     const first = renderWithQueryClient(<GaugeWidget widget={widget()} />);
     expect(await screen.findByText(/受信なし（6 分前の値）/)).toBeInTheDocument();
@@ -86,6 +89,26 @@ describe("GaugeWidget", () => {
     vi.mocked(api.fetchLatestReadings).mockResolvedValue(usual(600));
     renderWithQueryClient(<GaugeWidget widget={widget({ id: "w2" })} />);
     expect(await screen.findByText(/正常/)).toBeInTheDocument();
+    expect(screen.queryByText(/受信なし/)).toBeNull();
+  });
+
+  it("1 時間ごとに送る機器は、直近 1 時間に値が無くても、最後の値を「正常」で出す", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
+    const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({ readings: [{ sensorId: "s1", value: 65.43, recordedAt: twoHoursAgo, usualIntervalSeconds: 3600 }], total: 1 });
+    renderWithQueryClient(<GaugeWidget widget={widget()} />);
+    expect(await screen.findByText(/正常/)).toBeInTheDocument();
+    expect(screen.getByText("65.4")).toBeInTheDocument();
+  });
+
+  it("最新値を待つ間は、判定を出さない（開いた直後だけ「受信なし」と出さない）", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    vi.mocked(api.fetchSensorReadings).mockResolvedValue(reading(65.43, 20));
+    vi.mocked(api.fetchLatestReadings).mockReturnValue(new Promise(() => {}));
+    renderWithQueryClient(<GaugeWidget widget={widget()} />);
+    await vi.waitFor(() => expect(api.fetchSensorReadings).toHaveBeenCalled());
+    expect(await screen.findByText("読み込み中...")).toBeInTheDocument();
     expect(screen.queryByText(/受信なし/)).toBeNull();
   });
 
@@ -101,11 +124,11 @@ describe("GaugeWidget", () => {
     expect(await screen.findByText(/重故障のしきい値を超過/)).toBeInTheDocument();
   });
 
-  it("データが無いときは「直近 1 時間の受信なし」", async () => {
+  it("データが無いときは「まだ受信がありません」", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
     vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
     renderWithQueryClient(<GaugeWidget widget={widget()} />);
-    expect(await screen.findByText("● 直近 1 時間の受信なし")).toBeInTheDocument();
+    expect(await screen.findByText("● まだ受信がありません")).toBeInTheDocument();
   });
 
   it("小数の桁数の設定に従う", async () => {

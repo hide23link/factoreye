@@ -10,9 +10,9 @@ import { fetchSensorReadings, fetchSensorReadingsAggregate } from "../lib/api";
 import { classifySeverity } from "../lib/severity";
 import { guessSensorKind, type SensorKind } from "../lib/sensor-kind";
 import type { Sensor } from "../types";
+import { useCurrentReading } from "./useCurrentReading";
 import { useNow } from "./useNow";
 import { useSparkline } from "./useSparkline";
-import { useStaleCheck } from "./useStaleCheck";
 
 /** 今日の 0 時（ローカル）を、ISO 文字列で返す（本日の累計の起点） */
 function startOfToday(): string {
@@ -65,11 +65,11 @@ export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnaps
   const spark = useSparkline(enabled ? sensor.id : null, SPARK_HOURS, SPARK_POINTS, SNAPSHOT_REFRESH_MS);
   // 生産数は、区間の合計（平均 × 件数 ＝ その 10 分に作った数）。送信の間隔が揺れても、生産のペースどおりの線になる
   const series = kind === "count" ? spark.buckets.map((b) => b.avg * b.count) : spark.values;
-  const latest = data?.readings[0]?.value;
   // 古い値で「稼働中」と言わない。受信が止まると描き直されないので、時計で見直す
   const now = useNow(SNAPSHOT_REFRESH_MS);
-  const isStale = useStaleCheck();
-  const stopped = kind === "state" && latest !== undefined && isStale(data?.readings[0], now);
+  const current = useCurrentReading(sensor.id, data?.readings[0], now);
+  const latest = enabled ? current.latest?.value : undefined;
+  const stopped = kind === "state" && current.stale;
 
   const stateText = () => {
     if (latest === undefined) return "—";

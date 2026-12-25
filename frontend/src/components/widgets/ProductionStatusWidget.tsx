@@ -10,7 +10,7 @@
  */
 import { useSensorReadings, useSensorReadingsAggregate, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
-import { useStaleCheck } from "../../hooks/useStaleCheck";
+import { useCurrentReading } from "../../hooks/useCurrentReading";
 import { guessSensorKind } from "../../lib/sensor-kind";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
@@ -48,7 +48,7 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
   );
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(STALE_CHECK_MS);
-  const isStale = useStaleCheck();
+  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
   // 合計は「個数」のセンサーでだけ意味がある。温度などに置いたときに「本日累計 °C」と出さない
   const totalUnit = sensor && guessSensorKind(sensor) === "count" ? displayUnit(sensor.unit) : "（合計値）";
 
@@ -68,14 +68,14 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
   if (!data && isError) {
     return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
   }
-  if (isLoading || !data) {
+  if (isLoading || current.isLoading || !data) {
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 
   // 最新の生産数（新しい順の先頭）と、稼働判定のしきい値（既定 0）
-  const latest = data.readings[0];
+  const { latest } = current;
   const threshold = widget.config.onThreshold ?? 0;
-  const stale = isStale(latest, now);
+  const stale = latest === undefined || current.stale;
   const isRunning = !stale && (latest.value > threshold || (countsPieces && threshold === 0 && (lastMinutes?.sum ?? 0) > 0));
   const status = stale ? { mark: "? ", label: "受信なし" } : isRunning ? { mark: "▶ ", label: "稼働中" } : { mark: "⏸ ", label: "停止中" };
   const dailyTarget = widget.config.dailyTarget;

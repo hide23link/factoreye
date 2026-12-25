@@ -12,7 +12,7 @@
  */
 import { useSensorReadings, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
-import { useStaleCheck } from "../../hooks/useStaleCheck";
+import { useCurrentReading } from "../../hooks/useCurrentReading";
 import { useSparkline } from "../../hooks/useSparkline";
 import { gaugeFraction, gaugeZones } from "../../lib/gauge";
 import { classifySeverity, type Severity } from "../../lib/severity";
@@ -41,13 +41,13 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   // 受信が止まると描き直されないので、時計で見直す
   const now = useNow(10_000);
-  const isStale = useStaleCheck();
+  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
 
   if (!widget.sensorId) return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
   if (!data && isError) return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
-  if (isLoading || !data || !sensor) return <p className="text-sm text-gray-500">読み込み中...</p>;
+  if (isLoading || current.isLoading || !data || !sensor) return <p className="text-sm text-gray-500">読み込み中...</p>;
 
-  const latest = data.readings[0]?.value;
+  const latest = current.latest?.value;
   const decimals = widget.config.decimals ?? defaultDecimals(sensor.unit);
   // 桁が多いときは、狭い枠で端が切れないように文字を縮める（下の fontSize）
   const valueText = latest === undefined ? "—" : latest.toFixed(decimals);
@@ -56,7 +56,7 @@ export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   const severity = latest === undefined ? "normal" : classifySeverity(latest, sensor);
   const color = SEVERITY_COLOR[severity];
   // 受信が止まっていれば「受信なし」（全体監視の札と同じ決まり。値は最後の値のまま出す）
-  const stale = data.readings[0] !== undefined && isStale(data.readings[0], now);
+  const { stale } = current;
   const trend = latest === undefined ? null : hourlyTrend(trendSeries.buckets);
   const pointer = latest === undefined ? null : gaugeFraction(latest, range);
   const percent = (fraction: number) => `${fraction * 100}%`;

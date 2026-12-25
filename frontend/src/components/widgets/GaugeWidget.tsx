@@ -8,7 +8,7 @@
  */
 import { useSensorReadings, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
-import { useStaleCheck } from "../../hooks/useStaleCheck";
+import { useCurrentReading } from "../../hooks/useCurrentReading";
 import {
   GAUGE_CENTER_X,
   GAUGE_CENTER_Y,
@@ -42,7 +42,7 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
   const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, 1);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(10_000);
-  const isStale = useStaleCheck();
+  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
@@ -50,13 +50,13 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
   if (!data && isError) {
     return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
   }
-  if (isLoading || !data || !sensor) {
+  if (isLoading || current.isLoading || !data || !sensor) {
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 
-  const latest = data.readings[0]?.value;
+  const latest = current.latest?.value;
   // 受信が止まっていたら「正常」と書かない（全体監視の札と同じ決まり）
-  const staleAge = data.readings[0] && isStale(data.readings[0], now) ? now - new Date(data.readings[0].recordedAt).getTime() : null;
+  const staleAge = current.stale && current.latest ? now - new Date(current.latest.recordedAt).getTime() : null;
   const range = gaugeRange(sensor, widget.config, latest);
   const zones = gaugeZones(sensor, range);
   const severity = latest === undefined ? "normal" : classifySeverity(latest, sensor);
@@ -104,7 +104,7 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
       </svg>
       {staleAge !== null && <span className="text-xs font-bold text-amber-700">● 受信なし（{formatAge(staleAge)}の値）</span>}
       {(staleAge === null || severity !== "normal") && (
-        <span className={`text-xs font-medium ${latest === undefined ? "text-amber-700" : style.text}`}>{latest === undefined ? "● 直近 1 時間の受信なし" : style.label}</span>
+        <span className={`text-xs font-medium ${latest === undefined ? "text-amber-700" : style.text}`}>{latest === undefined ? "● まだ受信がありません" : style.label}</span>
       )}
     </div>
   );

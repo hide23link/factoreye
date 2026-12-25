@@ -36,7 +36,7 @@ export function staleAfterMs(usualIntervalSeconds: number | null | undefined): n
 
 /**
  * 最後の受信（無ければ undefined）が古すぎて、今の様子が分からないか。
- * 普段の送信間隔は、測定値に付いていればそれを使う。1 センサーだけを取る部品は hooks/useStaleCheck.ts を使う
+ * 普段の送信間隔は、測定値に付いていればそれを使う。1 センサーだけを取る部品は hooks/useCurrentReading.ts を使う
  */
 export function isStale(latest: Reading | undefined, now: number): boolean {
   return latest === undefined || now - new Date(latest.recordedAt).getTime() > staleAfterMs(latest.usualIntervalSeconds);
