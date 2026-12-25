@@ -531,7 +531,7 @@ export function GraphSettingsDialog({
             {multiple && (
               <Row label="凡例の表">
                 <Check id={id("legendTable")} checked={draft.showLegendTable} onChange={(v) => set("showLegendTable", v)}>
-                  最小・最大・平均の表を、グラフの下に出す
+                  センサーごとの名前と値の表を、グラフの下に出す
                 </Check>
               </Row>
             )}
