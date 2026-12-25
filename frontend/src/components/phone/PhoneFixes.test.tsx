@@ -18,6 +18,7 @@ import { useDraftGuard } from "./useDraftGuard";
 import { tileHeight } from "./widget-info";
 
 vi.mock("../../lib/api", () => ({
+  API_BASE_URL: "",
   fetchHealth: vi.fn(),
   fetchDashboard: vi.fn(),
   fetchDashboards: vi.fn(),
@@ -293,6 +294,22 @@ describe("10. 入力中の文字と、保存の失敗", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(await heading("名前と単位")).toBeInTheDocument();
+  });
+
+  it("受信キーを直して保存する。機器も書き直す注意を出す", async () => {
+    vi.mocked(api.updateSensor).mockResolvedValue({} as never);
+    const me = await openSensor();
+    await me.click(screen.getByRole("button", { name: /機器のつなぎ方/ }));
+    await me.click(screen.getByRole("button", { name: "受信キーを直す ›" }));
+    expect(screen.getByText(/書き直すまで、このセンサーは受信できません/)).toBeInTheDocument();
+    const box = screen.getByRole("textbox", { name: "新しい受信キー" });
+    await me.clear(box);
+    await me.type(box, " new-key ");
+
+    await me.click(screen.getByRole("button", { name: "保存する" }));
+
+    await waitFor(() => expect(api.updateSensor).toHaveBeenCalledWith(expect.any(String), { ingestKey: "new-key" }));
+    expect(await heading("機器のつなぎ方")).toBeInTheDocument();
   });
 
   it("名前を直したまま端末の「戻る」を押すと確かめる", async () => {

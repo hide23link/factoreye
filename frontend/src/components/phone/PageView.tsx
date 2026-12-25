@@ -12,7 +12,7 @@ import { LineEditPage, LinesPage } from "./LinePages";
 import type { Page } from "./pages";
 import { BigPage, PartPage, TablePage } from "./PartPages";
 import { PartSettingsPage } from "./PartSettings";
-import { ConnectPage, LimitsPage, NewSensorPage, SensorNamePage, SensorPage } from "./SensorPages";
+import { ConnectPage, LimitsPage, NewSensorPage, SensorKeyPage, SensorNamePage, SensorPage } from "./SensorPages";
 import { DashboardPage, DashboardsPage, DisplayPage, NotifyPage, SensorListPage } from "./SettingsPages";
 import { SortPage } from "./SortPage";
 import { DatePage, TimePage } from "./TimePages";
@@ -58,6 +58,8 @@ export function PageView({ page }: { page: Page }) {
       return <LimitsPage id={page.id} />;
     case "sensorName":
       return <SensorNamePage id={page.id} />;
+    case "sensorKey":
+      return <SensorKeyPage id={page.id} />;
     case "connect":
       return <ConnectPage id={page.id} />;
     case "newSensor":

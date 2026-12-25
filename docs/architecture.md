@@ -82,7 +82,7 @@ flowchart LR
 | GET | `/health` | 稼働確認（`ok` / `degraded`） |
 | POST | `/api/ingest/readings` | センサー値の取り込み（§5） |
 | GET / POST | `/api/sensors` | 一覧・作成 |
-| GET / PUT / DELETE | `/api/sensors/{id}` | 詳細・更新・削除 |
+| GET / PUT / DELETE | `/api/sensors/{id}` | 詳細・更新・削除。更新では受信キー（`ingestKey`）も変えられる（全体で一意。重複は 409）。測定値などは id で結び付いているので残る。`INGEST_AUTO_CREATE=on` では、機器が古いキーで送り続けると、古いキーの別のセンサーが自動でできる（先に機器を止めてから直す） |
 | GET | `/api/sensors/{id}/readings` | 測定値（`from` / `to` / `limit`）。古い分が 1 分にまとめられているときは、続けてその平均を返す |
 | GET | `/api/sensors/{id}/readings/downsampled` | グラフ用の間引き（`buckets` 既定 500・上限 1000） |
 | POST | `/api/sensors/readings/downsampled` | 間引きを複数センサー分まとめて取る（本文 `{"items": [{"sensorId", "from", "to", "buckets"}, …]}`、1 回 50 件まで。件ごとに `status` と結果を返し、1 件の失敗で全体を失敗にしない）。画面のグラフはこちらを使う（§8 グラフの時間操作） |

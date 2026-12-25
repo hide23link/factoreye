@@ -8,21 +8,30 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { deleteSensor, updateSensor } from "../../lib/api";
-import { describeActionError, describeSensorError } from "../../lib/errors";
+import { describeActionError, describeSensorError, errorStatus } from "../../lib/errors";
 import { validateSensorBasics, validateThresholds } from "../../lib/sensor-validation";
 import type { Sensor } from "../../types";
 
 export type SensorChange = Parameters<typeof updateSensor>[1];
 
-/** 保存の前に、直したあとの形を確かめる。有効・無効の切り替えは、ほかの項目を確かめない */
+/** 保存の前に、直した項目だけを確かめる（直していない項目が理由で、ほかの項目を保存できなくならないように） */
 function problemOf(sensor: Sensor, change: SensorChange): string | null {
-  if (change.enabled !== undefined) return null;
+  const changed = (...keys: (keyof SensorChange)[]) => keys.some((key) => change[key] !== undefined && change[key] !== sensor[key]);
   const next = { ...sensor, ...change };
-  if (next.thresholdDeadBand < 0) return "不感帯は 0 以上で入れてください。";
-  return (
-    validateSensorBasics({ name: next.name, unit: next.unit }) ??
-    validateThresholds({ minCritical: next.thresholdMinCritical, minWarning: next.thresholdMinWarning, maxWarning: next.thresholdMaxWarning, maxCritical: next.thresholdMaxCritical })
-  );
+  if (changed("ingestKey") && next.ingestKey.trim() === "") return "受信キーを入力してください。";
+  if (changed("thresholdDeadBand") && next.thresholdDeadBand < 0) return "不感帯は 0 以上で入れてください。";
+  // 確かめない項目には、通る値を入れて渡す
+  const basics = validateSensorBasics({ name: changed("name") ? next.name : "-", unit: changed("unit") ? next.unit : "-" });
+  if (basics) return basics;
+  if (!changed("thresholdMinCritical", "thresholdMinWarning", "thresholdMaxWarning", "thresholdMaxCritical")) return null;
+  return validateThresholds({ minCritical: next.thresholdMinCritical, minWarning: next.thresholdMinWarning, maxWarning: next.thresholdMaxWarning, maxCritical: next.thresholdMaxCritical });
+}
+
+/** 保存の失敗の理由。受信キーの重複は、名前の重複と分けて伝える */
+function reasonOf(error: Error, change: SensorChange): string {
+  if (change.enabled !== undefined) return describeActionError(error, "有効/無効の切り替え");
+  if (change.ingestKey !== undefined && errorStatus(error) === 409) return "その受信キーは、すでにほかのセンサーが使っています。";
+  return describeSensorError(error, "センサーの保存");
 }
 
 export function useSensorEdit(sensor: Sensor, onDeleted: (sensorId: string) => void) {
@@ -35,12 +44,20 @@ export function useSensorEdit(sensor: Sensor, onDeleted: (sensorId: string) => v
     scope: { id: `sensor-${sensor.id}` },
     mutationKey: ["sensor-edit", sensor.id],
     mutationFn: (change: SensorChange) => updateSensor(sensor.id, change),
+    // 圏外では、待たずに失敗を伝える（待たせると、あきらめて画面を離れたあと、つながったときに勝手に保存される）
+    networkMode: "always",
     // 返事を待たずに画面を書き換える（矢印キーを続けて押したとき、前の値から数え直さないように）
     onMutate: async (change) => {
       await queryClient.cancelQueries({ queryKey: ["sensors"] });
       const before = queryClient.getQueryData<Sensor[]>(["sensors"]);
+      // 受信キーは、保存できてから書き換える（先に替えると、キーで絞り込んだ一覧から札が消え、失敗の理由も書きかけも失われる）
+      if (change.ingestKey !== undefined) return { before };
       queryClient.setQueryData<Sensor[]>(["sensors"], (list) => list?.map((other) => (other.id === sensor.id ? { ...other, ...change } : other)));
       return { before };
+    },
+    onSuccess: (_saved, { ingestKey }) => {
+      if (ingestKey === undefined) return;
+      queryClient.setQueryData<Sensor[]>(["sensors"], (list) => list?.map((other) => (other.id === sensor.id ? { ...other, ingestKey } : other)));
     },
     onError: (e: Error, change, context) => {
       // 後から送った変更は残し、失敗した項目だけを戻す
@@ -49,7 +66,7 @@ export function useSensorEdit(sensor: Sensor, onDeleted: (sensorId: string) => v
         const restore = Object.fromEntries(Object.keys(change).map((key) => [key, old[key as keyof Sensor]]));
         queryClient.setQueryData<Sensor[]>(["sensors"], (list) => list?.map((other) => (other.id === sensor.id ? { ...other, ...restore } : other)));
       }
-      setError(change.enabled === undefined ? describeSensorError(e, "センサーの保存") : describeActionError(e, "有効/無効の切り替え"));
+      setError(reasonOf(e, change));
     },
     onSettled: () => {
       // 次の保存が待っている間に取り直すと、先に出した値が古い値に戻る
@@ -77,5 +94,5 @@ export function useSensorEdit(sensor: Sensor, onDeleted: (sensorId: string) => v
     );
   };
 
-  return { save, remove: () => remove.mutate(), removing: remove.isPending, error };
+  return { save, remove: () => remove.mutate(), removing: remove.isPending, error, clearError: () => setError(null) };
 }

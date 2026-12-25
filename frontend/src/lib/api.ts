@@ -311,6 +311,7 @@ export const updateSensor = (
   id: string,
   data: Partial<{
     name: string;
+    ingestKey: string;
     unit: string;
     thresholdMinWarning: number | null;
     thresholdMinCritical: number | null;

@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { useSensors } from "../../hooks/queries";
 import { formatAge } from "../../lib/overview";
+import { CHANGE_KEY_NOTE, UNSAFE_KEY_MESSAGE, hasUnsafeKeyLetters } from "../../lib/sensor-validation";
 import { displayUnit } from "../../lib/units";
 import { useEditorStore } from "../../store/useEditorStore";
 import { useUiStore } from "../../store/useUiStore";
@@ -195,6 +196,46 @@ function NameBody({ sensor }: { sensor: Sensor }) {
   );
 }
 
+export const SensorKeyPage = ({ id }: { id: string }) => (
+  <WithSensor id={id} title="受信キーを直す">
+    {(sensor) => <KeyBody sensor={sensor} />}
+  </WithSensor>
+);
+
+function KeyBody({ sensor }: { sensor: Sensor }) {
+  const { save, error } = useSensorEdit(sensor, () => undefined);
+  // 保存中は、先に画面の一覧が書き換わる（失敗すると戻る）ので、開いたときの値と比べる
+  const [base] = useState(sensor.ingestKey);
+  const [key, setKey] = useState(base);
+  const [saving, setSaving] = useState(false);
+  const { leave, dialog } = useDraftGuard(key !== base);
+  const submit = async () => {
+    if (key.trim() === base) return leave();
+    setSaving(true);
+    const saved = await save({ ingestKey: key.trim() });
+    setSaving(false);
+    if (!saved) return;
+    useEditorStore.getState().showToast("保存しました。機器のキーも書き直してください");
+    leave();
+  };
+  return (
+    <Screen title="受信キーを直す">
+      <Say>{CHANGE_KEY_NOTE}</Say>
+      <Field label="新しい受信キー">
+        <input aria-label="新しい受信キー" value={key} maxLength={100} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} onChange={(event) => setKey(event.target.value)} className={INPUT} />
+      </Field>
+      {hasUnsafeKeyLetters(key) && <Say>{UNSAFE_KEY_MESSAGE}</Say>}
+      <ErrorText>{error}</ErrorText>
+      <Stack>
+        <Button tone="primary" disabled={saving} onClick={() => void submit()}>
+          保存する
+        </Button>
+      </Stack>
+      {dialog}
+    </Screen>
+  );
+}
+
 export const ConnectPage = ({ id }: { id: string }) => (
   <WithSensor id={id} title="機器のつなぎ方">
     {(sensor) => <ConnectBody sensor={sensor} />}
@@ -218,6 +259,7 @@ function ConnectBody({ sensor }: { sensor: Sensor }) {
       </Say>
       <Stack>
         <Button onClick={() => void copy()}>受信キーをコピー</Button>
+        <Button onClick={() => go({ name: "sensorKey", id: sensor.id })}>受信キーを直す ›</Button>
       </Stack>
       <div className="phone-form">
         <ConnectSnippets ingestKey={sensor.ingestKey} />
