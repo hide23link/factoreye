@@ -55,11 +55,11 @@ export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnaps
   const spark = useSparkline(enabled ? sensor.id : null, SPARK_HOURS, SPARK_POINTS, SNAPSHOT_REFRESH_MS);
   // 生産数は、区間の合計（平均 × 件数 ＝ その 10 分に作った数）。送信の間隔が揺れても、生産のペースどおりの線になる
   const series = kind === "count" ? spark.buckets.map((b) => b.avg * b.count) : spark.values;
-  // 古い値で「稼働中」と言わない。受信が止まると描き直されないので、時計で見直す
+  // 古い値で「稼働中」と言わず、点も正常の緑にしない（全体監視の「受信なし」と同じ決まり）。受信が止まると描き直されないので、時計で見直す
   const now = useNow(SNAPSHOT_REFRESH_MS);
   const current = useCurrentReading(sensor.id, now, enabled ? SNAPSHOT_REFRESH_MS : false);
   const latest = enabled ? current.latest?.value : undefined;
-  const stopped = kind === "state" && current.stale;
+  const stopped = enabled && current.stale;
 
   const stateText = () => {
     if (latest === undefined) return "—";

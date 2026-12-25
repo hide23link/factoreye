@@ -97,6 +97,24 @@ describe("useSensorSnapshot", () => {
     expect(result.current.dotClass).toBe("bg-gray-400");
   });
 
+  it.each([
+    ["温度", "℃"],
+    ["間隔", "秒"],
+    ["ライン1 生産数", "個"],
+  ])("%s: 受信が止まっていれば、点は灰色（しきい値の外の値でも、正常の値でも）", async (name, unit) => {
+    const old = new Date(Date.now() - 16 * 60_000).toISOString();
+    for (const value of [50, 95]) {
+      vi.mocked(api.fetchLatestReadings).mockClear();
+      vi.mocked(api.fetchLatestReadings).mockResolvedValue({ readings: [{ sensorId: "s", value, recordedAt: old }], total: 1 });
+      const { result, unmount } = run(sensor(name, unit));
+      // 計測値は、最後の値を出したまま
+      await waitFor(() => expect(result.current.shown).toBe(unit === "個" ? "1,234" : String(value)));
+      await waitFor(() => expect(api.fetchLatestReadings).toHaveBeenCalled());
+      expect(result.current.dotClass).toBe("bg-gray-400");
+      unmount();
+    }
+  });
+
   it("生産数: 推移線は区間の合計（平均 × 件数）", async () => {
     vi.mocked(api.fetchLatestReadings).mockResolvedValue(readings(3));
     const bucket = (start: string, avg: number, count: number) => ({ start, avg, min: avg, max: avg, count });
