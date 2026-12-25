@@ -13,16 +13,12 @@ import { FREE_TIER_LIMIT_MESSAGE, isFreeTierLimitError } from "../../lib/freeTie
 import { UNSAFE_KEY_MESSAGE, hasUnsafeKeyLetters, validateSensorBasics } from "../../lib/sensor-validation";
 import type { Sensor } from "../../types";
 import { UnitSelect } from "../UnitSelect";
-
-/** 取り込みキーの仮の値（sensor-＋現在時刻の36進）。重複しにくいように時刻を使う。 */
-function generateIngestKey(): string {
-  return `sensor-${Date.now().toString(36)}`;
-}
+import { newSensorIngestKey } from "../../lib/sensor-key";
 
 export function SensorAddForm({ startUnit, onCreated }: { startUnit: string; onCreated: (sensor: Sensor) => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
-  const [ingestKey, setIngestKey] = useState(generateIngestKey);
+  const [ingestKey, setIngestKey] = useState(newSensorIngestKey);
   const [unit, setUnit] = useState(startUnit);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +29,7 @@ export function SensorAddForm({ startUnit, onCreated }: { startUnit: string; onC
       void queryClient.invalidateQueries({ queryKey: ["sensors"] });
       setName("");
       // 空欄に戻すと次の入力がまた手探りになるため、次回分の仮キーを提案し直す
-      setIngestKey(generateIngestKey());
+      setIngestKey(newSensorIngestKey());
       setUnit("°C");
       setError(null);
       onCreated(created);

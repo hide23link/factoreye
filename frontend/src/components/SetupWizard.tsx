@@ -29,6 +29,7 @@ import { useUiStore } from "../store/useUiStore";
 import { RegisterForm } from "./setup/RegisterForm";
 import { SendDataPanel } from "./setup/SendDataPanel";
 import { StepRow, type StepRowState } from "./setup/StepRow";
+import { newDemoIngestKey } from "../lib/sensor-key";
 
 /** 段階 1 の入力欄と、画面下の「次へ」をつなぐ form の id */
 const REGISTER_FORM_ID = "setup-register-form";
@@ -72,10 +73,10 @@ export function SetupWizard() {
   const [dashboardId, setDashboardId] = useState(restored.dashboardId);
   // 値を待ち始めた時刻（待ち時間の表示に使う）。再開したときは、開いた時刻から数える
   const [waitStartedAt, setWaitStartedAt] = useState(() => Date.now());
-  // 名前と Ingest Key の末尾はユニークにする（ガイドを 2 回目以降実行しても、
-  // 前回作成した「デモセンサー」と name/ingestKey が衝突して無言で失敗しないように）
+  // 名前と Ingest Key の末尾はユニークにする（キーの末尾は、推測できない乱数）。ガイドを 2 回目以降実行しても、
+  // 前回作成した「デモセンサー」と name/ingestKey が衝突して無言で失敗しないようにする
   const [name, setName] = useState(() => `デモセンサー-${Date.now().toString(36)}`);
-  const [ingestKey, setIngestKey] = useState(() => `demo-sensor-${Date.now().toString(36)}`);
+  const [ingestKey, setIngestKey] = useState(newDemoIngestKey);
   const [unit, setUnit] = useState("°C");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -176,7 +177,7 @@ export function SetupWizard() {
     clearSetupProgress();
     const suffix = Date.now().toString(36);
     setName(`デモセンサー-${suffix}`);
-    setIngestKey(`demo-sensor-${suffix}`);
+    setIngestKey(newDemoIngestKey());
     setUnit("°C");
     setSensor(null);
     setDashboardId(null);
