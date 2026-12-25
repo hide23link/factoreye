@@ -9,7 +9,7 @@ FactorEye は、工場の設備の状態を見える化する OSS です。既�
   <img src="docs/images/dashboard-mobile.png" alt="ダッシュボード（スマホ）" width="22%">
 </p>
 
-*画面は v1.1.0 のものです。値は実機のセンサー（ATOM Lite ＋ ENV ユニット）、センサーとダッシュボードの名前は例です*
+*値・センサー・ダッシュボードの名前は見本です*
 
 ## 簡単、でも自由に見える
 
@@ -27,7 +27,7 @@ Ubuntu・Debian・Raspberry Pi OS（64bit）で、次の 1 行を実行します
 curl -fsSL https://raw.githubusercontent.com/hide23link/factoreye/main/install/install.sh | sudo bash
 ```
 
-公開済みの最新の版（[リリース](https://github.com/hide23link/factoreye/releases)）が入ります。この README と仕様書は `main` の内容で、まだ公開版に入っていない機能（ラインの登録、スマホ専用の画面など）も含みます。公開版との違いは[変更履歴](CHANGELOG.md)の Unreleased を見てください。
+公開済みの最新の版（[リリース](https://github.com/hide23link/factoreye/releases)）が入ります。この README と仕様書は `main` の内容です。まだ公開版に入っていない変更は、[変更履歴](CHANGELOG.md)の Unreleased にあります。
 
 1. 表示された URL をブラウザで開く（管理パスワードは一度しか出ないので控える）
 2. 左のメニューの「セットアップガイド」（スマホは下のメニューの「使い方」）に沿って、センサーを登録する
