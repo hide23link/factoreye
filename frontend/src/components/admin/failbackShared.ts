@@ -28,6 +28,7 @@ export const TABLE_LABELS: Record<string, string> = {
   dashboards: "ダッシュボード",
   widgets: "ウィジェット",
   line_configs: "ラインの定義",
+  passkeys: "パスキー",
   webhook_subscriptions: "Webhook",
   notification_settings: "通知設定",
 };

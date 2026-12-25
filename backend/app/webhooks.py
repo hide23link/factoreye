@@ -13,7 +13,7 @@ SSRF対策: 利用者が指定したURLへサーバー側から送信するた�
 検証の流れ: URL の形（https）→ ホスト名を IP に解決 → すべての IP が公開アドレスか を確かめる。
 
 【誰が・いつ呼ぶか】
-- send_webhook(url, payload): ingest_buffer.py が、測定値の受信・アラーム発生のたびに、
+- send_webhook(url, payload, tenant): ingest_buffer.py が、測定値の受信・アラーム発生のたびに、
   バックグラウンドで呼ぶ（結果は待たない）。payload = 送る内容（dict）。失敗してもログだけ。
 - check_webhook_url / assert_webhook_url_allowed: api/webhooks.py と api/settings.py が、
   送信先の URL を登録するときに呼ぶ（危険な URL は 400 で断る）。send_webhook も、送る直前に呼ぶ。
@@ -24,26 +24,42 @@ import asyncio
 import ipaddress
 import logging
 import socket
-import time
 from typing import Any
 from urllib.parse import urlparse
+from uuid import UUID
 
 import httpx
 
 from app.config import settings
+from app.send_gate import SendGate
 
 logger = logging.getLogger(__name__)
 
 # 値の受信ごとに送るため、大量の取り込みで送信が一気に増える。同時に送る数と、
-# 送信待ちの数に上限を設け、送信先が遅いときにメモリ・スレッド・接続を使い切らないようにする
+# 送信待ちの数に上限を設け、送信先が遅いときにメモリ・スレッド・接続を使い切らないようにする。
+# SaaS 版は、ワークスペースごとの上限もある（1 つのワークスペースが全体を詰まらせないように）
 MAX_CONCURRENT_SENDS = 10
 MAX_PENDING_SENDS = 1000
-_DROP_LOG_INTERVAL_SECONDS = 60.0
+# ワークスペースごと: 同時送信は全体の半分まで
+MAX_TENANT_CONCURRENT_SENDS = 5
+# 測定値の送信待ち: 無料プランのセンサー 10 個が、1 秒ごとの値を 1 分ぶんまとめて送っても収まる数
+MAX_TENANT_PENDING_READINGS = 600
+# アラームの送信待ち: アラームは状態が変わったときだけなので、センサーごとに 10 件
+MAX_TENANT_PENDING_ALARMS = 100
 
-_send_slots = asyncio.Semaphore(MAX_CONCURRENT_SENDS)
-_pending_sends = 0
-_dropped_since_log = 0
-_last_drop_log = 0.0
+
+def _new_gate(label: str, tenant_pending: int) -> SendGate:
+    return SendGate(
+        label,
+        max_concurrent=MAX_CONCURRENT_SENDS,
+        max_pending=MAX_PENDING_SENDS,
+        tenant_concurrent=MAX_TENANT_CONCURRENT_SENDS,
+        tenant_pending=tenant_pending,
+    )
+
+
+reading_gate = _new_gate("reading webhook", MAX_TENANT_PENDING_READINGS)
+alarm_gate = _new_gate("alarm webhook", MAX_TENANT_PENDING_ALARMS)
 _client: httpx.AsyncClient | None = None
 
 
@@ -147,7 +163,8 @@ def _get_client() -> httpx.AsyncClient:
             timeout=10.0,
             # 公開URLから内部へ転送されるのを防ぐため、リダイレクトは追わない
             follow_redirects=False,
-            limits=httpx.Limits(max_connections=MAX_CONCURRENT_SENDS),
+            # 測定値とアラームは別々の枠なので、接続は 2 つ分
+            limits=httpx.Limits(max_connections=MAX_CONCURRENT_SENDS * 2),
         )
     return _client
 
@@ -160,35 +177,20 @@ async def close_client() -> None:
         _client = None
 
 
-def _record_drop() -> None:
-    """送信待ちが上限を超えて捨てた件数を数え、多くても1分に1回だけログに出す。"""
-    global _dropped_since_log, _last_drop_log
-    _dropped_since_log += 1
-    now = time.monotonic()
-    if now - _last_drop_log >= _DROP_LOG_INTERVAL_SECONDS:
-        logger.warning(
-            "webhook backlog full (%d pending): dropped %d webhooks",
-            MAX_PENDING_SENDS,
-            _dropped_since_log,
-        )
-        _dropped_since_log = 0
-        _last_drop_log = now
-
-
-async def send_webhook(url: str, payload: dict[str, Any]) -> None:
+async def send_webhook(
+    url: str, payload: dict[str, Any], *, tenant: UUID | None = None
+) -> None:
     """購読先の URL へ、イベントの内容（payload）を JSON で送る。
 
-    再試行はしない（失敗はログに残すだけ）。送信前に、もう一度 URL を検証する。
-    同時に送るのは MAX_CONCURRENT_SENDS 件まで。送信待ちが MAX_PENDING_SENDS 件を
-    超えたら、送らずに捨てる。
+    tenant はワークスペースの ID（self-hosted は None）。再試行はしない（失敗はログに残すだけ）。
+    送信前に、もう一度 URL を検証する。同時に送る数と送信待ちの数の上限（app/send_gate.py）を
+    超えた分は、送らずに捨てる。
     """
-    global _pending_sends
-    if _pending_sends >= MAX_PENDING_SENDS:
-        _record_drop()
-        return
-    _pending_sends += 1
+    gate = alarm_gate if payload.get("event") == "alarm.triggered" else reading_gate
     try:
-        async with _send_slots:
+        async with gate.slot(tenant) as admitted:
+            if not admitted:
+                return
             # 登録後に宛先が内部を指すよう変わった場合に備え、送信直前にも検証する
             await assert_webhook_url_allowed(url)
             response = await _get_client().post(url, json=payload)
@@ -199,5 +201,3 @@ async def send_webhook(url: str, payload: dict[str, Any]) -> None:
         logger.warning(
             "failed to send webhook to %s: %s", redact_url(url), describe_send_error(error)
         )
-    finally:
-        _pending_sends -= 1

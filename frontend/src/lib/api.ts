@@ -39,7 +39,7 @@ import type {
 } from "../types";
 import { getStoredRefreshToken, useAuthStore } from "../store/useAuthStore";
 import { createDownsampleBatcher, type DownsampleBatchResult, type DownsampleRequest } from "./downsample-batcher";
-import { ApiError } from "./errors";
+import { ApiError, errorStatus } from "./errors";
 import { normalizeUnit, unitForServer } from "./units";
 
 // バックエンドのアドレス。ビルド時に決まる（.env の VITE_API_URL。既定は localhost:8000）
@@ -65,7 +65,23 @@ async function rawFetch<T>(path: string, init?: RequestInit): Promise<T> {
 // 再発行の最中は、その Promise を共有する。同時に 401 になった要求は、1 回の再発行の結果をみんなで待つ
 let _refreshPromise: Promise<boolean> | null = null;
 
-/** リフレッシュトークンで再発行する本体（二重に走らないよう attemptTokenRefresh から呼ぶ）。 */
+// 再発行の応答を待つ上限。応答が無いまま、ほかのタブの再発行を待たせ続けないように
+const REFRESH_TIMEOUT_MS = 30_000;
+
+/**
+ * タブをまたいで、1 つずつ実行する。同じリフレッシュトークンを 2 つのタブが同時に送ると、
+ * 片方が 401 になるため。Web Locks が無いブラウザでは、そのまま実行する。
+ */
+function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+  if (typeof navigator === "undefined" || !navigator.locks) return task();
+  return navigator.locks.request("factoreye-refresh", task) as Promise<T>;
+}
+
+/**
+ * リフレッシュトークンで再発行する本体（二重に走らないよう attemptTokenRefresh から呼ぶ）。
+ * ログインを消すのは、サーバーが「このトークンは使えない」（401）と答えたときだけ。
+ * 5xx・通信エラーなどの一時的な失敗は、例外にして返し、ログインは残す（次の要求でやり直す）。
+ */
 async function doTokenRefresh(): Promise<boolean> {
   // 管理者が利用者として閲覧中は、再発行しない（期限が切れたら閲覧を終える。
   // 別の利用者のリフレッシュトークンで続けることにならないように）
@@ -76,26 +92,40 @@ async function doTokenRefresh(): Promise<boolean> {
   const refreshToken = getStoredRefreshToken();
   if (!refreshToken) return false;
   try {
-    const tokens = await rawFetch<AuthTokens>("/api/auth/refresh", {
-      method: "POST",
-      body: JSON.stringify({ refreshToken }),
-    });
-    useAuthStore.getState().updateTokens(tokens.accessToken, tokens.refreshToken);
+    await rotate(refreshToken);
     return true;
-  } catch {
+  } catch (error) {
+    if (errorStatus(error) !== 401) throw error;
+    // 別のタブが先に更新していた（保存されているトークンが変わった）なら、新しいほうでやり直す
+    const latest = getStoredRefreshToken();
+    if (latest && latest !== refreshToken) {
+      await rotate(latest);
+      return true;
+    }
     useAuthStore.getState().clearAuth();
     return false;
   }
 }
 
+/** 再発行して、新しいトークンを保存する。 */
+async function rotate(refreshToken: string): Promise<void> {
+  const tokens = await rawFetch<AuthTokens>("/api/auth/refresh", {
+    method: "POST",
+    body: JSON.stringify({ refreshToken }),
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+  });
+  useAuthStore.getState().updateTokens(tokens.accessToken, tokens.refreshToken);
+}
+
 /**
  * リフレッシュトークンで、アクセストークンを新しくする。
- * 成功なら true。失敗（期限切れ・トークン無し）なら、ログイン状態を消して false を返す。
+ * 成功なら true。期限切れ・失効なら、ログイン状態を消して false を返す（トークン無しも false）。
+ * 一時的な失敗（5xx・通信エラーなど）は、ログイン状態を残して例外にする。
  * 再発行の最中に呼ばれたら、新しく始めずに、その結果を待って同じ結果を返す。
  */
 function attemptTokenRefresh(): Promise<boolean> {
   if (_refreshPromise) return _refreshPromise;
-  const promise = doTokenRefresh().finally(() => {
+  const promise = withRefreshLock(doTokenRefresh).finally(() => {
     _refreshPromise = null;
   });
   _refreshPromise = promise;
@@ -107,7 +137,7 @@ function attemptTokenRefresh(): Promise<boolean> {
  * 通常の API 呼び出し。
  * - アクセストークンがあれば、Authorization ヘッダーに付ける
  * - 401 なら、トークンを再発行して、同じ要求を一度だけ再試行する
- * - 再発行もできなければ、「ログインし直してください」の例外にする
+ * - 期限切れで再発行できなければ、「ログインし直してください」の例外にする
  */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const { accessToken } = useAuthStore.getState();
@@ -271,6 +301,32 @@ export const fetchMe = (accessToken: string) =>
   rawFetch<MeResponse>("/api/me", {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
+
+/**
+ * ページを開いたときに、保存されているリフレッシュトークンでログインを復元する。
+ * - "restored": ログインした状態になった
+ * - "signed-out": 期限切れ・失効・トークン無し。ログイン画面を出す
+ * - "unavailable": サーバーに届かないなどの一時的な失敗。ログインは残っているので、あとでやり直す
+ */
+export async function restoreSession(): Promise<"restored" | "signed-out" | "unavailable"> {
+  try {
+    if (!(await attemptTokenRefresh())) {
+      useAuthStore.getState().setInitializing(false);
+      return "signed-out";
+    }
+    const accessToken = useAuthStore.getState().accessToken!;
+    const me = await fetchMe(accessToken);
+    useAuthStore.getState().setAuth(accessToken, getStoredRefreshToken()!, me);
+    return "restored";
+  } catch (error) {
+    const status = errorStatus(error);
+    if (status === 401 || status === 403 || status === 404) {
+      useAuthStore.getState().clearAuth();
+      return "signed-out";
+    }
+    return "unavailable";
+  }
+}
 
 // ── Health ────────────────────────────────────────────────────
 // バックエンドの死活監視（画面の上部に接続状態を出すため）

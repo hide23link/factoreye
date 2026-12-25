@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.db.models import AlarmSeverity, MinMax
+from app.send_gate import SendGate
 from app.webhooks import assert_webhook_url_allowed, describe_send_error, redact_url
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,16 @@ _DISCORD_FLAG_SUPPRESS_NOTIFICATIONS = 1 << 12
 
 # 通知の時刻は日本時間で表示する（利用者は日本の工場にいるため）
 _JST = ZoneInfo("Asia/Tokyo")
+
+# アラームの通知の量の上限（app/send_gate.py）。値がしきい値の上下を行き来すると通知が続くため、
+# SaaS 版では 1 つのワークスペースが全体を使い切らないようにする
+discord_gate = SendGate(
+    "discord notification",
+    max_concurrent=10,
+    max_pending=1000,
+    tenant_concurrent=2,
+    tenant_pending=100,
+)
 
 # 重要度ごとの表示（絵文字と日本語の名前）
 _SEVERITY_LABEL = {AlarmSeverity.CRITICAL: ("🚨", "重故障"), AlarmSeverity.WARNING: ("⚠️", "軽故障")}
@@ -89,11 +100,14 @@ async def send_alarm_discord(webhook_url: str, notification: AlarmNotification) 
         body["flags"] = _DISCORD_FLAG_SUPPRESS_NOTIFICATIONS
 
     try:
-        # 登録後に宛先が内部を指すよう変わった場合に備え、送信直前（DNS 解決後の IP）にも検証する
-        await assert_webhook_url_allowed(webhook_url)
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
-            response = await client.post(webhook_url, json=body)
-            response.raise_for_status()
+        async with discord_gate.slot(notification.workspace_id) as admitted:
+            if not admitted:
+                return
+            # 登録後に宛先が内部を指すよう変わった場合に備え、送信直前（解決後の IP）も検証する
+            await assert_webhook_url_allowed(webhook_url)
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+                response = await client.post(webhook_url, json=body)
+                response.raise_for_status()
     except Exception as error:
         # 通知失敗でingest/flushパイプラインを落とさない。
         # Discord の URL はトークンを含む秘密なので、例外の本文・トレースバックは出さない

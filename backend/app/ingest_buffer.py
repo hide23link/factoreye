@@ -41,7 +41,7 @@ from app.db.models import (
 from app.db.session import engine
 from app.minute_cache import mark_late_rows  # 遅れて届いた行の分を、1 分の集計の作り直しに回す
 from app.notifications import AlarmNotification, send_alarm_discord  # Discord への通知
-from app.webhooks import send_webhook  # Webhook（外部への通知）の送信
+from app.webhooks import reading_gate, send_webhook  # Webhook（外部への通知）の送信
 
 # バッファを DB に書く間隔（秒）
 FLUSH_INTERVAL_SECONDS = 1.0
@@ -170,8 +170,16 @@ async def _send_reading_webhooks(
     if not subs_by_workspace:
         return
 
+    # この回に作る送信タスクの数を、ワークスペースごとの上限までにする。超えた分は、タスクを
+    # 作っても send_webhook が捨てるだけなので、作らない（大量の取り込みでメモリを使い切らない）
+    scheduled: dict[UUID | None, int] = {}
     for p in pending:
-        for sub in subs_by_workspace.get(workspace_by_sensor.get(p.sensor_id), []):
+        workspace_id = workspace_by_sensor.get(p.sensor_id)
+        for sub in subs_by_workspace.get(workspace_id, []):
+            if scheduled.get(workspace_id, 0) >= reading_gate.limit_for(workspace_id):
+                reading_gate.record_drop()
+                continue
+            scheduled[workspace_id] = scheduled.get(workspace_id, 0) + 1
             run_in_background(
                 send_webhook(
                     sub.url,
@@ -181,6 +189,7 @@ async def _send_reading_webhooks(
                         "value": p.value,
                         "recordedAt": p.recorded_at.isoformat(),
                     },
+                    tenant=workspace_id,
                 )
             )
 
@@ -211,6 +220,7 @@ async def _send_alarm_webhooks(
                         "triggeredAt": notification.triggered_at.isoformat(),
                         "isRepeat": notification.is_repeat,
                     },
+                    tenant=notification.workspace_id,
                 )
             )
 

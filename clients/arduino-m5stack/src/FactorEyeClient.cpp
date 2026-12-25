@@ -124,6 +124,33 @@ bool FactorEyeClient::send(const String& ingestKey, float value) {
   return false;
 }
 
+// バッファを使わずに 1 回だけ送る。バックオフ中は通信せずに false
+bool FactorEyeClient::trySend(const String& ingestKey, float value, bool* rejected) {
+  if (rejected != nullptr) *rejected = false;
+  if (isnan(value) || isinf(value)) {
+    if (rejected != nullptr) *rejected = true;
+    return false;
+  }
+  if ((long)(millis() - _nextAttemptAtMs) < 0) return false;
+
+  unsigned long retryAfterMs = 0;
+  SendOutcome outcome = _postReadings(ingestKey, &value, 1, &retryAfterMs);
+  if (outcome == kOutcomeOk) {
+    SensorInfo* info = _findSensorInfo(ingestKey);
+    if (info != nullptr) info->confirmed = true;
+    _onSendResult(true, 0);
+    return true;
+  }
+  if (outcome == kOutcomeDrop) {
+    Serial.println("[FactorEye] rejected by server: " + ingestKey);
+    if (rejected != nullptr) *rejected = true;
+    _onSendResult(true, 0);  // サーバーとは通信できている
+  } else if (outcome == kOutcomeRetry) {
+    _onSendResult(false, retryAfterMs);
+  }
+  return false;
+}
+
 // 指定したセンサーの未送信が limit 件を超えていたら、古いものから捨てる（他のセンサーは触らない）。
 void FactorEyeClient::_trimBufferedFor(const String& ingestKey, size_t limit) {
   size_t total = 0;

@@ -91,6 +91,12 @@ class TableSpec:
     force_id: int | None = None
     # 入れる前に NULL にする列（書き戻し先に、参照先の行が無い外部キーなど）
     clear_columns: tuple[str, ...] = ()
+    # この書き戻しで足した利用者の行だけを足す（_NEW_USERS 参照）
+    only_new_users: bool = False
+
+
+# この書き戻しで足した利用者の ID を持つ一時テーブル（パスキーを戻す相手の判定に使う）
+_NEW_USERS = "_merge_new_users"
 
 
 def _ws(alias: str = "") -> str:
@@ -103,6 +109,12 @@ _SENSORS = f"sensor_id IN (SELECT id FROM sensors WHERE {_ws()})"
 # 外部キーの親から順に入れる
 SPECS: tuple[TableSpec, ...] = (
     TableSpec("users", "id IN (SELECT owner_id FROM workspaces WHERE id = ANY(:ids))", ("id",)),
+    # パスキー（SaaS 版のログインの鍵）は、この書き戻しで足す利用者の分だけ戻す。今の DB に
+    # いる利用者のパスキーは、本人が消した・管理者がリセットしたものを復活させないため、戻さない
+    TableSpec(
+        "passkeys", "user_id IN (SELECT owner_id FROM workspaces WHERE id = ANY(:ids))",
+        ("credential_id",), only_new_users=True,
+    ),
     TableSpec("workspaces", "id = ANY(:ids)", ("id",)),
     # 機器ごとのキー（self-hosted だけ）。sensors.device_id の参照先なので、センサーより先に入れる
     TableSpec("ingest_devices", ":self_hosted", ("id",)),
@@ -310,6 +322,15 @@ async def _merge_table(
     existing = rolled + _rowcount(
         await dst.execute(f"DELETE FROM {s_} s WHERE EXISTS (SELECT 1 FROM {t} x WHERE {match})")
     )
+    skipped_passkeys = 0
+    if spec.only_new_users:
+        skipped_passkeys = _rowcount(
+            await dst.execute(
+                f"DELETE FROM {s_} WHERE user_id NOT IN (SELECT id FROM {_NEW_USERS})"
+            )
+        )
+    if spec.table == "users":
+        await dst.execute(f"INSERT INTO {_NEW_USERS} SELECT id FROM {s_}")
     ins = ", ".join(_ident(c) for c in insert_cols)
     inserted = _rowcount(
         await dst.execute(
@@ -337,6 +358,12 @@ async def _merge_table(
         notes.append(
             f"1 分にまとめ済みの測定値 {rolled} 件は、今の DB の readings_rollup にあるため"
             "戻しません"
+        )
+    if skipped_passkeys:
+        notes.append(
+            f"今の DB にいる利用者のパスキー {skipped_passkeys} 件は戻しません"
+            "（削除・リセットしたものを復活させないため）。使えないときは、"
+            "ログイン画面から端末を再登録してください"
         )
     return TableResult(spec.table, source, inserted, existing, "。".join(notes) or None, closed)
 
@@ -471,6 +498,7 @@ async def merge_many(
         # 試算は最後に取り消すだけなので、ロックは実行のときだけ取る。取れなければ中止する
         if apply and "readings" in dst_tables:
             await _lock_readings(dst)
+        await dst.execute(f"CREATE TEMP TABLE {_NEW_USERS} (id uuid) ON COMMIT DROP")
         for j, ((src, sel), tables_in_src) in enumerate(zip(sources, src_tables, strict=True)):
             results.append(
                 MergeResult(

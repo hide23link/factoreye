@@ -417,3 +417,25 @@ async def test_alarm_list_only_shows_own_workspace_newest_first(
 
     body = (await client.get("/api/alarms", params={"limit": 2, "offset": 2})).json()
     assert [a["value"] for a in body["alarms"]] == [2, 1]
+
+
+async def test_webhook_subscriptions_are_limited_per_workspace(
+    client: httpx.AsyncClient, as_workspace: Any, session: AsyncSession
+) -> None:
+    """SaaS 版は、ワークスペースごとの購読の数に上限がある（1 件の測定値で送る回数を限る）。"""
+    ws1 = await _make_workspace(session)
+    ws2 = await _make_workspace(session)
+    body = {"eventType": "reading.received", "url": "https://hooks.example.com/x"}
+
+    as_workspace(ws1)
+    for _ in range(20):
+        assert (await client.post("/api/settings/webhooks", json=body)).status_code == 201
+    assert (await client.post("/api/settings/webhooks", json=body)).status_code == 409
+
+    as_workspace(ws2)
+    assert (await client.post("/api/settings/webhooks", json=body)).status_code == 201
+
+    # self-hosted（ワークスペースなし）は、これまでどおり上限なし
+    as_workspace(None)
+    for _ in range(21):
+        assert (await client.post("/api/settings/webhooks", json=body)).status_code == 201

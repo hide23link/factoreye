@@ -124,6 +124,7 @@ export function describeNotificationError(err: unknown): string {
 
 /** Webhook の追加・切り替えの失敗。422 は、URL が https でない・公開されていないアドレス、など */
 export function describeWebhookError(err: unknown, action: string): string {
+  if (errorStatus(err) === 409) return `${action}に失敗しました。登録できる数の上限（20 件）に達しています。使っていないものを削除してください。`;
   if (errorStatus(err) === 422) {
     return `${action}に失敗しました。URL は https:// で始まる、インターネットに公開されたアドレスにしてください（社内ネットワークのアドレスは、サーバーの設定で許可している場合だけ使えます）。`;
   }
