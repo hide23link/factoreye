@@ -10,7 +10,7 @@
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "TapeGauge" のときに出す。
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  */
-import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
 import { useCurrentReading } from "../../hooks/useCurrentReading";
 import { useSparkline } from "../../hooks/useSparkline";
@@ -36,16 +36,15 @@ function formatTickValue(value: number): string {
 export function TapeGaugeWidget({ widget }: { widget: Widget }) {
   const { data: sensors } = useSensors();
   // 今の値は最新の 1 件。1 時間の変化は区間の平均（送信の間隔が短くても出る）
-  const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, 1);
   const trendSeries = useSparkline(widget.sensorId ?? null, 1, TREND_BUCKETS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   // 受信が止まると描き直されないので、時計で見直す
   const now = useNow(10_000);
-  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
+  const current = useCurrentReading(widget.sensorId, now);
 
   if (!widget.sensorId) return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
-  if (!data && isError) return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
-  if (isLoading || current.isLoading || !data || !sensor) return <p className="text-sm text-gray-500">読み込み中...</p>;
+  if (current.isError) return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void current.refetch()} />;
+  if (current.isLoading || !sensor) return <p className="text-sm text-gray-500">読み込み中...</p>;
 
   const latest = current.latest?.value;
   const decimals = widget.config.decimals ?? defaultDecimals(sensor.unit);

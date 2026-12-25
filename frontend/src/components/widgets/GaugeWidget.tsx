@@ -6,7 +6,7 @@
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "Gauge" のときに出す。
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  */
-import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
 import { useCurrentReading } from "../../hooks/useCurrentReading";
 import {
@@ -39,18 +39,17 @@ function formatEdge(value: number): string {
 
 export function GaugeWidget({ widget }: { widget: Widget }) {
   const { data: sensors } = useSensors();
-  const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, 1);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(10_000);
-  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
+  const current = useCurrentReading(widget.sensorId, now);
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
   }
-  if (!data && isError) {
-    return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
+  if (current.isError) {
+    return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void current.refetch()} />;
   }
-  if (isLoading || current.isLoading || !data || !sensor) {
+  if (current.isLoading || !sensor) {
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 

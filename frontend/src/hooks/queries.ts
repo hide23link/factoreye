@@ -156,13 +156,14 @@ export const useSensorReadingsAggregate = (
   sensorId: string | null,
   from: string,
   to?: string,
+  intervalMs = POLL_INTERVAL_MS,
 ) => {
   const refreshChoice = useRefreshStore((s) => s.choice);
   return useQuery({
     queryKey: ["readings-aggregate", sensorId, from, to ?? null],
     queryFn: () => fetchSensorReadingsAggregate(sensorId as string, from, to),
     enabled: sensorId !== null,
-    refetchInterval: resolveRefetchMs(refreshChoice, POLL_INTERVAL_MS),
+    refetchInterval: resolveRefetchMs(refreshChoice, intervalMs),
   });
 };
 
@@ -204,9 +205,12 @@ export const useDownsampledReadings = (
   });
 };
 
-/** 全センサーの最新の測定値（全体監視の画面）。数が多くても 1 回の取得で済む。15 秒ごとに取り直す */
-export const useLatestReadings = () =>
-  useQuery({ queryKey: ["latest-readings"], queryFn: () => fetchLatestReadings(), refetchInterval: 15000 });
+/**
+ * 全センサーの最新の測定値。数が多くても 1 回の取得で済む。既定は 15 秒ごとに取り直す。
+ * 同じ画面のいくつの部品が使っても、取得は 1 回を分け合う（いちばん短い間隔に合う）。
+ */
+export const useLatestReadings = (refetchInterval: number | false = 15000) =>
+  useQuery({ queryKey: ["latest-readings"], queryFn: () => fetchLatestReadings(), refetchInterval });
 
 /** 1 時間前の値として使える古さの上限。1 時間前の時点で、すでに 15 分より前から受信が止まっていた値は使わない */
 export const HOUR_AGO_MAX_STALE_MS = 15 * 60_000;

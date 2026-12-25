@@ -23,6 +23,8 @@ OSS 版で READINGS_ROLLUP_DAYS を設定すると、古い 1 秒ごとの測定
 
 【誰が使うか】app/api/sensors.py（readings・aggregate・downsampled・gaps・latest）。
 """
+import time
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -781,6 +783,30 @@ async def usual_intervals(session: AsyncSession, workspace_id: UUID | None) -> d
         text(_USUAL_INTERVALS_SQL.format(in_workspace=in_workspace)), params
     )
     return {sensor_id: float(seconds) for sensor_id, seconds in rows.all()}
+
+
+# 普段の送信間隔を覚えておく時間（秒）。
+# 間隔はめったに変わらないのに、最新値は 5 秒ごとに取りに来るため
+_USUAL_INTERVALS_KEEP_SECONDS = 60.0
+_USUAL_INTERVALS_CACHE_SIZE = 256
+# ワークスペース → （計算した時刻, 結果）。古いものから捨てる
+usual_intervals_cache: OrderedDict[UUID | None, tuple[float, dict[UUID, float]]] = OrderedDict()
+
+
+async def recent_usual_intervals(
+    session: AsyncSession, workspace_id: UUID | None
+) -> dict[UUID, float]:
+    """usual_intervals と同じ。1 分以内に計算した結果があれば、それを返す。"""
+    now = time.monotonic()
+    kept = usual_intervals_cache.get(workspace_id)
+    if kept is not None and now - kept[0] < _USUAL_INTERVALS_KEEP_SECONDS:
+        return kept[1]
+    intervals = await usual_intervals(session, workspace_id)
+    usual_intervals_cache[workspace_id] = (now, intervals)
+    usual_intervals_cache.move_to_end(workspace_id)
+    if len(usual_intervals_cache) > _USUAL_INTERVALS_CACHE_SIZE:
+        usual_intervals_cache.popitem(last=False)
+    return intervals
 
 
 # 受信の途切れを返す最大の数。これを超えたら、新しい側だけ返す（応答が大きくなりすぎないため）

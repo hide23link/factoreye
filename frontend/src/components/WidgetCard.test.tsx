@@ -10,6 +10,7 @@ vi.mock("../lib/api", () => ({
   deleteWidget: vi.fn(),
   fetchSensors: vi.fn(),
   fetchSensorReadings: vi.fn(),
+  fetchLatestReadings: vi.fn(async () => ({ readings: [], total: 0 })),
   fetchAlarms: vi.fn(),
   addWidget: vi.fn(),
   updateWidget: vi.fn(),

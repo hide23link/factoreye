@@ -6,7 +6,7 @@ import { TapeGaugeWidget } from "./TapeGaugeWidget";
 
 vi.mock("../../lib/api", () => ({
   fetchSensors: vi.fn(),
-  fetchSensorReadings: vi.fn(),
+  fetchLatestReadings: vi.fn(),
   fetchSensorReadingsDownsampled: vi.fn(),
 }));
 
@@ -62,7 +62,7 @@ describe("TapeGaugeWidget（計器）", () => {
 
   it("今の値・1 時間の変化・重故障の外の表示を出す", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [reading(0, 1050)], total: 1 });
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({ readings: [reading(0, 1050)], total: 1 });
     // 1 時間の変化は区間の平均から（古い順）
     vi.mocked(api.fetchSensorReadingsDownsampled).mockResolvedValue({
       bucketSeconds: 300,
