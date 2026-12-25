@@ -49,13 +49,16 @@ export function AdminUserModal({ token, userId, onClose, onChanged, onAuthError 
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // 取得できたら編集フォームの初期値に反映する
+  // 取得できたら編集フォームの初期値に反映する。サーバーの値が変わったときだけにする
+  // （測定件数などが変わった再取得で、入力中の値を上書きしないように）
+  const savedEmail = detail.data?.email;
+  const savedPlan = detail.data?.plan;
   useEffect(() => {
-    if (detail.data) {
-      setEmail(detail.data.email);
-      setPlan(detail.data.plan === "pro" ? "pro" : "free");
-    }
-  }, [detail.data]);
+    if (savedEmail !== undefined) setEmail(savedEmail);
+  }, [savedEmail]);
+  useEffect(() => {
+    if (savedPlan !== undefined) setPlan(savedPlan === "pro" ? "pro" : "free");
+  }, [savedPlan]);
 
   const authFailed =
     detail.error instanceof AdminApiError && (detail.error.status === 401 || detail.error.status === 403);

@@ -6,10 +6,12 @@ pytestが無い環境でも `python3 -m unittest` で実行できる。
 """
 from __future__ import annotations
 
+import http.client
 import json
 import sys
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -109,6 +111,13 @@ class FactorEyeClientTest(unittest.TestCase):
 
         self.assertFalse(ok)
         self.assertEqual(self.client.pending_count, 1)
+
+    def test_broken_response_buffers_instead_of_raising(self) -> None:
+        for error in (http.client.BadStatusLine("x"), http.client.IncompleteRead(b"")):
+            with mock.patch("urllib.request.urlopen", side_effect=error):
+                self.client._next_attempt_at = 0.0
+                self.assertFalse(self.client.send("sensor-1", 1.0))
+        self.assertEqual(self.client.pending_count, 2)
 
     def test_backoff_defers_without_hitting_server(self) -> None:
         self.mock.next_status = 500

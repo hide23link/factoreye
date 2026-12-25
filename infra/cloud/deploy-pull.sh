@@ -43,13 +43,15 @@ log() { echo "[$(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M:%S') JST] $*"; }
 
 cd "$APP_DIR"
 
-# 同時に 2 回動かさない（長いビルドの途中に、次の回が始まらないように）。mkdir は、途中で切れない 1 回の操作
-LOCK_DIR="$APP_DIR/.deploy.lock"
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+# 同時に 2 回動かさない（長いビルドの途中に、次の回が始まらないように）。
+# ファイルのロック（flock）は、プロセスが終わると OS が外すので、強制終了や電源断のあとに残らない
+# （ファイル自体は残ってよい）。flock コマンドは macOS に無いので、同じ操作を perl で呼ぶ
+command -v perl >/dev/null || { log "エラー: perl がありません（ロックに使います）"; exit 1; }
+exec 9>"$APP_DIR/.deploy.flock"
+if ! perl -MFcntl=:flock -e 'open(my $fh, ">&=", 9) or die; flock($fh, LOCK_EX | LOCK_NB) or exit 1'; then
   log "前回のデプロイがまだ動いています。今回は何もしません"
   exit 0
 fi
-trap 'rmdir "$LOCK_DIR"' EXIT
 
 git fetch --quiet origin "$BRANCH"
 latest="$(git rev-parse "origin/$BRANCH")"

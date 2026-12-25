@@ -43,6 +43,9 @@ ras.txt
 # 負荷テストの実行ログ（loadtest/README.md の手順で生成される。都度変わる手元のログなのでコミットしない）
 /loadtest/*.log
 
+# 自動デプロイ（infra/cloud/deploy-pull.sh）の二重起動を防ぐロック
+/.deploy.flock
+
 # 外部保管（S3）の認証情報（infra/offsite-s3.sh）
 /.offsite-s3.env
 tools/recovery/walg/

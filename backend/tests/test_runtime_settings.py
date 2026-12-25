@@ -1,8 +1,11 @@
 """配布版の「API・取り込み」設定 API（app/api/runtime_settings.py）。"""
+import asyncio
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+import jwt
 import pytest
 
 from app import auth as auth_utils
@@ -181,3 +184,43 @@ async def test_reflect_refuses_broken_file(
     assert response.status_code == 422
     assert response.json()["detail"][0].startswith("INGEST_AUTH:")
     assert restarts == []
+
+
+async def test_parallel_wrong_passwords_are_locked_after_limit(
+    client: httpx.AsyncClient, env_path: Path
+) -> None:
+    responses = await asyncio.gather(
+        *(
+            client.post("/api/settings/runtime/unlock", json={"password": "nope"})
+            for _ in range(runtime_settings.MAX_FAILED_UNLOCKS * 3)
+        )
+    )
+    codes = sorted(r.status_code for r in responses)
+    assert codes.count(401) == runtime_settings.MAX_FAILED_UNLOCKS
+    assert codes.count(429) == runtime_settings.MAX_FAILED_UNLOCKS * 2
+
+
+@pytest.mark.parametrize("secret", ["change-this-in-production", "__GENERATE__"])
+async def test_token_signed_with_public_jwt_secret_is_rejected(
+    client: httpx.AsyncClient, env_path: Path, monkeypatch: pytest.MonkeyPatch, secret: str
+) -> None:
+    monkeypatch.setattr(settings, "jwt_secret", secret)
+    forged = jwt.encode(
+        {"scp": runtime_settings.TOKEN_SCOPE, "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        secret,
+        algorithm="HS256",
+    )
+    response = await client.put(
+        "/api/settings/runtime",
+        headers={"X-Settings-Token": forged},
+        json={"values": {"INGEST_AUTH": "off"}},
+    )
+    assert response.status_code == 401
+    assert env_path.read_text() == BASE
+    # 正しいパスワードで受け取った許可証は、そのまま使える
+    ok = await client.put(
+        "/api/settings/runtime",
+        headers=await _token(client),
+        json={"values": {"INGEST_AUTH": "off"}},
+    )
+    assert ok.status_code == 200

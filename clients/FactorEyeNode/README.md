@@ -30,7 +30,7 @@ WiFi の名前・送り先・センサーの種類は、**スマホの設定画�
    - 「ライブラリマネージャー」で **M5Unit-ENV** を入れる（依存するライブラリも一緒に入れる）。M5Stack Basic は **M5Unified** も入れる
    - **FactorEyeClient**: このリポジトリの [`clients/arduino-m5stack/`](../arduino-m5stack/) フォルダを、`FactorEyeClient` という名前で Arduino のライブラリフォルダ（Mac / Windows とも `ドキュメント/Arduino/libraries/`）にコピーする
 3. **スケッチを開く**: `clients/FactorEyeNode/FactorEyeNode.ino` を Arduino IDE で開く（WiFi 設定の部品は同梱しているので、追加の準備は要りません）
-4. **ボードを選ぶ**: ATOM Lite は **M5Atom**、ATOMS3 Lite は **M5AtomS3**、NanoC6 は **M5NanoC6**（パーティションは「No OTA (2MB APP/2MB SPIFFS)」。標準では入りません）、M5Stack Basic は **M5Stack-Core-ESP32**（パーティションは「No OTA (2MB APP/2MB SPIFFS)」）
+4. **ボードを選ぶ**: ATOM Lite は **M5Atom**、ATOMS3 Lite は **M5AtomS3**、NanoC6 は **M5NanoC6**（パーティションは「No OTA (2MB APP/2MB SPIFFS)」。標準では入りません）、M5StickC・Plus・Plus2 は **M5StickC** / **M5StickCPlus** / **M5StickCPlus2**、M5Stack Basic は **M5Stack-Core-ESP32**（パーティションは「No OTA (2MB APP/2MB SPIFFS)」）
 5. **書き込む**（アップロード）。シリアルモニタは 115200 bps
 
 ## 初めての設定（スマホで 3 分）
