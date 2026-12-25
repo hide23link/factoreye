@@ -4,7 +4,7 @@
  *
  * 札の状態の決め方（上ほど優先）:
  * - 警報: 重故障のアラームが未解決、または最新の値が重故障のしきい値の外
- * - 注意: 軽故障のアラームが未解決、最新の値が軽故障のしきい値の外、またはどれかのセンサーの受信が止まっている（STALE_MS より古い）
+ * - 注意: 軽故障のアラームが未解決、最新の値が軽故障のしきい値の外、またはどれかのセンサーの受信が止まっている（isStale）
  * - 未受信: どのセンサーにも、まだ受信が無い
  * - 正常: それ以外
  *
@@ -21,12 +21,25 @@ import { displayUnit } from "./units";
 
 export type StripState = "critical" | "warning" | "normal" | "never";
 
-// 最後の受信がこれより古いと「受信なし（止まっている）」とみなす。機器の多くは 1 分ごとに送るため、15 分あれば取りこぼしと見分けられる
-export const STALE_MS = 15 * 60_000;
+/** 普段の送信間隔が分からないセンサー（登録したばかりなど）を「受信なし」とみなすまでの時間 */
+export const UNKNOWN_STALE_MS = 15 * 60_000;
+/** 間隔の短い機器でも、これより早くは「受信なし」にしない（WiFi の短い切断や、まとめて送る機器で出さないため） */
+export const MIN_STALE_MS = 5 * 60_000;
+/** 普段の間隔の何倍受信が無ければ、止まったとみなすか（1、2 回の抜けでは出さない） */
+const MISSED_SENDS = 3;
 
-/** 最後の受信（無ければ undefined）が古すぎて、今の様子が分からないか */
+/** 最後の受信から、これより長くたつと「受信なし（止まっている）」とみなす時間（ミリ秒） */
+export function staleAfterMs(usualIntervalSeconds: number | null | undefined): number {
+  if (usualIntervalSeconds == null) return UNKNOWN_STALE_MS;
+  return Math.max(MIN_STALE_MS, usualIntervalSeconds * 1000 * MISSED_SENDS);
+}
+
+/**
+ * 最後の受信（無ければ undefined）が古すぎて、今の様子が分からないか。
+ * 普段の送信間隔は、測定値に付いていればそれを使う。1 センサーだけを取る部品は hooks/useStaleCheck.ts を使う
+ */
 export function isStale(latest: Reading | undefined, now: number): boolean {
-  return latest === undefined || now - new Date(latest.recordedAt).getTime() > STALE_MS;
+  return latest === undefined || now - new Date(latest.recordedAt).getTime() > staleAfterMs(latest.usualIntervalSeconds);
 }
 
 /** 札の中の 1 センサー分 */
@@ -110,7 +123,7 @@ function judgeStrip(
   const warning = withAlarm("warning");
   if (warning) return { state: "warning", reason: `${warning.sensor.name} 軽故障` };
   // 機器の中の 1 センサーだけ止まっても気づけるよう、センサーごとに見る（まだ一度も受信の無いセンサーは除く）
-  const stopped = items.find((item) => item.latest && now - new Date(item.latest.recordedAt).getTime() > STALE_MS);
+  const stopped = items.find((item) => item.latest && isStale(item.latest, now));
   if (stopped) return { state: "warning", reason: items.length > 1 ? `${stopped.sensor.name} 受信なし` : "受信なし" };
   return { state: "normal", reason: null };
 }

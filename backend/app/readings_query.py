@@ -752,6 +752,37 @@ async def latest_values(
     return readings
 
 
+# センサーごとに、最近 20 回の受信の間の長さの中央値を求める。
+# - 中央値なので、1、2 回の抜けや長い停止には引きずられない
+# - 同じ送信でまとめて届いた値は、ほぼ同じ時刻で並ぶので、0.5 秒未満の間は数えない
+# - 間が 5 つに満たないセンサー（登録したばかりなど）は返さない
+# 主キーの索引を後ろから 20 件だけ読む（LATERAL）ので、測定値の数が増えても遅くならない
+_USUAL_INTERVALS_SQL = """
+SELECT s.id, percentile_cont(0.5) WITHIN GROUP (ORDER BY gaps.seconds)
+FROM sensors s
+CROSS JOIN LATERAL (
+    SELECT EXTRACT(EPOCH FROM recorded_at - lag(recorded_at) OVER (ORDER BY recorded_at)) AS seconds
+    FROM (
+        SELECT recorded_at FROM readings
+        WHERE sensor_id = s.id ORDER BY recorded_at DESC LIMIT 20
+    ) recent
+) gaps
+WHERE gaps.seconds >= 0.5 {in_workspace}
+GROUP BY s.id
+HAVING count(*) >= 5
+"""
+
+
+async def usual_intervals(session: AsyncSession, workspace_id: UUID | None) -> dict[UUID, float]:
+    """センサーの ID → 普段の送信間隔（秒）。分からないセンサーは入らない。"""
+    in_workspace = "" if workspace_id is None else "AND s.workspace_id = :workspace_id"
+    params = {} if workspace_id is None else {"workspace_id": workspace_id}
+    rows = await session.execute(
+        text(_USUAL_INTERVALS_SQL.format(in_workspace=in_workspace)), params
+    )
+    return {sensor_id: float(seconds) for sensor_id, seconds in rows.all()}
+
+
 # 受信の途切れを返す最大の数。これを超えたら、新しい側だけ返す（応答が大きくなりすぎないため）
 MAX_RECEIPT_GAPS = 5000
 

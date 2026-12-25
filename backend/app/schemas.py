@@ -280,6 +280,19 @@ class ReadingListResponse(CamelModel):
     total: int
 
 
+class LatestReading(ReadingRead):
+    """センサーごとの最新の測定値 1 件と、そのセンサーの普段の送信間隔。"""
+
+    # 普段の送信間隔（秒）。受信が少なくて分からないとき・before を付けたときは null。
+    # 画面が、受信が止まったとみなすまでの時間を決めるのに使う（frontend の lib/overview.ts）
+    usual_interval_seconds: float | None = None
+
+
+class LatestReadingsResponse(CamelModel):
+    readings: list[LatestReading]
+    total: int
+
+
 class ReadingAggregate(CamelModel):
     """期間の集計（合計と件数）。ダッシュボードの「本日累計」などに使う。"""
 

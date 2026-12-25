@@ -8,6 +8,7 @@
  */
 import { useSensorReadings, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
+import { useStaleCheck } from "../../hooks/useStaleCheck";
 import {
   GAUGE_CENTER_X,
   GAUGE_CENTER_Y,
@@ -18,7 +19,7 @@ import {
   gaugeRange,
   gaugeZones,
 } from "../../lib/gauge";
-import { formatAge, isStale } from "../../lib/overview";
+import { formatAge } from "../../lib/overview";
 import { classifySeverity, type Severity } from "../../lib/severity";
 import type { Widget } from "../../types";
 import { ErrorNotice } from "../ErrorNotice";
@@ -41,6 +42,7 @@ export function GaugeWidget({ widget }: { widget: Widget }) {
   const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, 1, 1);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(10_000);
+  const isStale = useStaleCheck();
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;

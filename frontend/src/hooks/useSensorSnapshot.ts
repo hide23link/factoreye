@@ -7,12 +7,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchSensorReadings, fetchSensorReadingsAggregate } from "../lib/api";
-import { isStale } from "../lib/overview";
 import { classifySeverity } from "../lib/severity";
 import { guessSensorKind, type SensorKind } from "../lib/sensor-kind";
 import type { Sensor } from "../types";
 import { useNow } from "./useNow";
 import { useSparkline } from "./useSparkline";
+import { useStaleCheck } from "./useStaleCheck";
 
 /** 今日の 0 時（ローカル）を、ISO 文字列で返す（本日の累計の起点） */
 function startOfToday(): string {
@@ -68,6 +68,7 @@ export function useSensorSnapshot(sensor: Sensor, enabled: boolean): SensorSnaps
   const latest = data?.readings[0]?.value;
   // 古い値で「稼働中」と言わない。受信が止まると描き直されないので、時計で見直す
   const now = useNow(SNAPSHOT_REFRESH_MS);
+  const isStale = useStaleCheck();
   const stopped = kind === "state" && latest !== undefined && isStale(data?.readings[0], now);
 
   const stateText = () => {

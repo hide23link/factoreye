@@ -121,6 +121,8 @@ export interface Reading {
   sensorId: string;
   value: number;
   recordedAt: string;
+  /** 普段の送信間隔（秒）。全センサーの最新値の取得だけに付く。分からないときは null */
+  usualIntervalSeconds?: number | null;
 }
 
 /** 期間の集計（合計と件数）。「本日累計」などに使う。 */

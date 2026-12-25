@@ -10,7 +10,8 @@ import { Line, LineChart, ResponsiveContainer } from "recharts";
 import { useSensorReadings, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
 import { useSparkline } from "../../hooks/useSparkline";
-import { formatAge, isStale } from "../../lib/overview";
+import { useStaleCheck } from "../../hooks/useStaleCheck";
+import { formatAge } from "../../lib/overview";
 import { guessSensorKind } from "../../lib/sensor-kind";
 import { classifySeverity, type Severity } from "../../lib/severity";
 import type { Widget } from "../../types";
@@ -50,6 +51,7 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
   const spark = useSparkline(widget.sensorId ?? null, hours, SPARK_POINTS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(STALE_CHECK_MS);
+  const isStale = useStaleCheck();
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
