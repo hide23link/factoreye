@@ -3,7 +3,8 @@
  * センサーが多いときは、先頭の SHOWN_LIMIT 個まで出す（残りは、さがすか一覧の窓で）。
  *
  * 【誰が使うか】DashboardTray。
- * 【引数（props）】suited=先頭に並べるセンサーの種類（選んだ部品に向くもの。無ければ null）、children=行の後ろに足す札（ライン）。
+ * 並びは、選んだ部品に向くもの → 新しく登録したもの（lib/shelf-order.ts）。
+ * 【引数（props）】widget=選んだ部品（無ければ undefined）、children=行の後ろに足す札（ライン）。
  */
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -12,12 +13,12 @@ import { useAlertLevels } from "../../../hooks/useAlertLevels";
 import { useInView } from "../../../hooks/useInView";
 import { useSensorSnapshot } from "../../../hooks/useSensorSnapshot";
 import { useWordFilter } from "../../../hooks/useWordFilter";
-import { guessSensorKind, type SensorKind } from "../../../lib/sensor-kind";
 import { matchesQuery, matchesWord } from "../../../lib/sensor-groups";
 import { addWord, defaultWordFilter, removeWord } from "../../../lib/sensor-words";
+import { sortForShelf } from "../../../lib/shelf-order";
 import { TRAY_KIND } from "../../../lib/tray-payload";
 import { useEditorStore } from "../../../store/useEditorStore";
-import type { Sensor } from "../../../types";
+import type { Sensor, Widget } from "../../../types";
 import { Chip } from "../../grab/Chip";
 import { useTextPopup } from "../../grab/TextPopup";
 import { TrayRow } from "../../grab/Tray";
@@ -42,7 +43,7 @@ function SensorChip({ sensor }: { sensor: Sensor }) {
   );
 }
 
-export function SensorChips({ suited, children }: { suited: SensorKind | null; children?: ReactNode }) {
+export function SensorChips({ widget, children }: { widget: Widget | undefined; children?: ReactNode }) {
   const { data: sensors } = useSensors();
   const alertLevels = useAlertLevels();
   const [wordFilter, changeWordFilter] = useWordFilter();
@@ -56,9 +57,8 @@ export function SensorChips({ suited, children }: { suited: SensorKind | null; c
     const found = (sensors ?? []).filter(
       (s) => (!alertOnly || alertLevels.has(s.id)) && matchesWord(s, wordFilter.selected) && matchesQuery(s, needle),
     );
-    // 向いている種類を先に（並びはそれ以外そのまま）
-    return suited ? [...found].sort((a, b) => Number(guessSensorKind(b) === suited) - Number(guessSensorKind(a) === suited)) : found;
-  }, [sensors, alertOnly, alertLevels, wordFilter.selected, query, suited]);
+    return sortForShelf(found, widget);
+  }, [sensors, alertOnly, alertLevels, wordFilter.selected, query, widget]);
 
   const askAt = (element: Element, label: string, value: string, onDone: (text: string) => void) => {
     const box = element.getBoundingClientRect();

@@ -9,12 +9,11 @@
  */
 import { useEffect, type ReactNode } from "react";
 
-import { guessSensorKind } from "../../../lib/sensor-kind";
 import { isLinePart } from "../../../lib/widget-catalog";
 import { TRAY_KIND, type ToolId } from "../../../lib/tray-payload";
 import { useEditorStore } from "../../../store/useEditorStore";
 import { useNewSensorStore } from "../../../store/useNewSensorStore";
-import type { DashboardDetail, Widget } from "../../../types";
+import type { DashboardDetail } from "../../../types";
 import { Chip } from "../../grab/Chip";
 import { Tray, TrayRow } from "../../grab/Tray";
 import { LineChips } from "./LineChips";
@@ -44,13 +43,6 @@ function NewsChips({ editing }: { editing: boolean }) {
       ))}
     </>
   );
-}
-
-/** 選んだ部品に向くセンサーの種類（向き先が決まっていなければ null） */
-function suitedKind(widget: Widget | undefined) {
-  if (widget?.type === "ProductionStatus") return "state" as const;
-  if (widget?.type === "ProductionPlan") return "count" as const;
-  return widget ? guessSensorKind({ name: "", unit: "℃" }) : null;
 }
 
 export function DashboardTray({
@@ -86,7 +78,7 @@ export function DashboardTray({
         </TrayRow>
       )}
       {editing && (
-        <SensorChips suited={suitedKind(selected)}>
+        <SensorChips widget={selected}>
           {selected && isLinePart(selected.type) && selected.type !== "LineList" && <LineChips />}
         </SensorChips>
       )}
