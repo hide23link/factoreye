@@ -10,7 +10,7 @@ curl -fsSL https://raw.githubusercontent.com/hide23link/factoreye/main/install/i
 
 | やりたいこと | 方法 |
 |---|---|
-| 設定を変える | 画面の **設定 → API・取り込み**（管理パスワードが必要）。または `/opt/factoreye/config/.env` を編集し、同じ画面の「ファイルの内容を反映」を押す |
+| 設定を変える | 画面の **設定 › 受信の設定**（v1.1.0 では「API・取り込み」。管理パスワードが必要）。または `/opt/factoreye/config/.env` を編集し、同じ画面の「ファイルの内容を反映」を押す |
 | 管理コマンド | `cd /opt/factoreye && ./factoreye.sh`（`status` / `logs` / `update` / `backup` / `set-password` / `restore-env`） |
 | 動作確認 | `./smoke-test.sh http://<IP>:3001 '<管理パスワード>'` |
 | 削除 | `cd /opt/factoreye && docker compose --env-file config/.env down -v && cd / && sudo rm -rf /opt/factoreye /etc/cron.d/factoreye`（データも消えます） |
