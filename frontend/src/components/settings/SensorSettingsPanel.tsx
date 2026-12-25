@@ -150,7 +150,8 @@ export function SensorSettingsPanel() {
         </div>
       </div>
 
-      {justCreated && <SensorConnectGuide key={justCreated.id} sensor={justCreated} onClose={() => setJustCreated(null)} />}
+      {/* 登録したあとに名前や受信キーを直したら、案内も今の値にする（古いキーを機器に書かせない） */}
+      {justCreated && <SensorConnectGuide key={justCreated.id} sensor={sensors?.find((sensor) => sensor.id === justCreated.id) ?? justCreated} onClose={() => setJustCreated(null)} />}
 
       <div {...drop.props} role="group" aria-label="センサーの一覧" className={`rounded-xl ${drop.className}`}>
         {addOpen && (

@@ -393,19 +393,49 @@ describe("SensorSettingsPanel", () => {
     const box = screen.getByRole("textbox", { name: "新しい受信キー" });
     await me.clear(box);
     await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
-    expect(await screen.findByText("Ingest Key を入力してください。")).toBeInTheDocument();
+    expect(await screen.findByText("受信キーを入力してください。")).toBeInTheDocument();
     expect(api.updateSensor).not.toHaveBeenCalled();
 
     await me.type(box, "boiler-1");
     vi.mocked(api.updateSensor).mockRejectedValueOnce(Object.assign(new Error("used"), { status: 409 }));
     await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
-    expect(await screen.findByText(/すでに使われています/)).toBeInTheDocument();
+    expect(await screen.findByText(/すでにほかのセンサーが使っています/)).toBeInTheDocument();
     expect(box).toHaveValue("boiler-1");
 
     vi.mocked(api.updateSensor).mockResolvedValueOnce({ ...sensor, ingestKey: "boiler-1" });
     await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "新しい受信キー" })).toBeNull());
     expect(api.updateSensor).toHaveBeenLastCalledWith("s1", { ingestKey: "boiler-1" });
+  });
+
+  it("単位が未設定でも、しきい値の大小が合っていなくても、受信キーは直せる", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([{ ...sensor, unit: "", thresholdMaxWarning: 90, thresholdMaxCritical: 10 }]);
+    vi.mocked(api.updateSensor).mockResolvedValueOnce(sensor);
+    renderWithQueryClient(<SensorSettingsPanel />);
+    const me = userEvent.setup();
+    await me.click(await screen.findByRole("button", { name: /を詳しく見る/ }));
+    await me.click(screen.getByRole("button", { name: "受信キーを直す" }));
+    await me.type(screen.getByRole("textbox", { name: "新しい受信キー" }), "-2");
+    await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
+    await waitFor(() => expect(api.updateSensor).toHaveBeenCalledWith("s1", { ingestKey: "sensor-abc-2" }));
+  });
+
+  it("受信キーで絞り込んだまま重複で失敗しても、理由と書きかけが残る", async () => {
+    vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
+    let fail: (error: Error) => void = () => {};
+    vi.mocked(api.updateSensor).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    renderWithQueryClient(<SensorSettingsPanel />);
+    const me = userEvent.setup();
+    await me.click(await screen.findByRole("button", { name: /を詳しく見る/ }));
+    await me.type(screen.getByRole("searchbox"), "sensor-abc");
+    await me.click(screen.getByRole("button", { name: "受信キーを直す" }));
+    const box = screen.getByRole("textbox", { name: "新しい受信キー" });
+    await me.clear(box);
+    await me.type(box, "used");
+    await me.click(screen.getByRole("button", { name: "受信キーを保存" }));
+    fail(Object.assign(new Error("used"), { status: 409 }));
+    expect(await screen.findByText(/すでにほかのセンサーが使っています/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "新しい受信キー" })).toHaveValue("used");
   });
 
   it("詳しい表示に、しきい値の帯の説明と受信キー・つなぎ方を出す（しきい値が無ければ「しきい値なし」）", async () => {

@@ -43,7 +43,7 @@ export function DetailChart({ sensor }: { sensor: Sensor }) {
 
 /** 受信キー。コピーと、書き直し（機器側も書き直すまで受信できないので、注意を出してから保存する） */
 function IngestKey({ sensor }: { sensor: Sensor }) {
-  const { save, error } = useSensorEdit(sensor, () => undefined);
+  const { save, error, clearError } = useSensorEdit(sensor, () => undefined);
   const [message, setMessage] = useState("📋 コピー");
   // 書き直している途中のキー（null は、書き直していない）
   const [draft, setDraft] = useState<string | null>(null);
@@ -57,9 +57,13 @@ function IngestKey({ sensor }: { sensor: Sensor }) {
       setMessage("コピーできません。選んでコピーしてください");
     }
   };
+  const close = () => {
+    setDraft(null);
+    clearError();
+  };
   const submit = async () => {
     const next = (draft ?? "").trim();
-    if (next === sensor.ingestKey) return setDraft(null);
+    if (next === sensor.ingestKey) return close();
     setSaving(true);
     const saved = await save({ ingestKey: next });
     setSaving(false);
@@ -105,7 +109,7 @@ function IngestKey({ sensor }: { sensor: Sensor }) {
         <button type="submit" disabled={saving} className="min-h-10 rounded bg-blue-600 px-4 text-sm text-white hover:bg-blue-700 disabled:opacity-50">
           受信キーを保存
         </button>
-        <button type="button" disabled={saving} onClick={() => setDraft(null)} className={button}>
+        <button type="button" disabled={saving} onClick={close} className={button}>
           やめる
         </button>
       </div>
