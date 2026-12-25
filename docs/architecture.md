@@ -465,6 +465,7 @@ NaN・Infinity・数値でない値は、送る前に捨てる。
 - **復旧ツール**（`tools/recovery`）: バックアップを今の DB と見比べ、閲覧・CSV の書き出し・無い行だけの書き戻しをする Web 画面（[`tools/recovery/README.md`](../tools/recovery/README.md)）
 - **配布版**: GHCR のイメージ（amd64 / arm64）を使う。手順は [`install/README.md`](../install/README.md)
 - **外部への公開**: 配布版の nginx（3001 番）は HTTPS 非対応。Cloudflare Tunnel・AWS・VPN・Caddy などを前段に置く。方法と注意は [`install/README.md`](../install/README.md#インターネットへの公開)
+- **CSP（Content-Security-Policy）**: クラウド版だけ、`infra/cloud/Caddyfile` で付ける。スクリプト・通信は自分のサイトだけを許す（例外は Cloudflare のアクセス解析）。画面に外のスクリプトや通信先を足すときは、ここにも足す。配布版は、API を別のアドレスに置く構成があるので付けない
 
 ### 測定値のまとめ（ロールアップ）
 

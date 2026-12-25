@@ -66,7 +66,7 @@ docker compose up -d
 
 `main` が変わると、本番のサーバーが 1 分以内に自分で更新します。**サーバーから外へ見に行くだけ**で、外から入る口（SSH・自己ホスト型のランナー）は要りません（公開リポジトリで自己ホスト型のランナーを本番に置くと、外部の人の PR の中身が本番で動くおそれがあるため）。
 
-- `cloud/deploy-pull.sh`: `git fetch` → 前回デプロイした版から `backend/`・`frontend/`・`infra/cloud/`・`docker-compose.cloud.yml` が変わっていれば、変わったサービスだけを作り直す。失敗したら記録せず、次の回にもう一度試す。手元でコードが書き換えられていたら止まる
+- `cloud/deploy-pull.sh`: `git fetch` → 前回デプロイした版から `backend/`・`frontend/`・`infra/cloud/`・`docker-compose.cloud.yml` が変わっていれば、変わったサービスだけを作り直す。`Caddyfile` は、文法を確かめてから caddy だけを作り直す。失敗したら記録せず、次の回にもう一度試す。手元でコードが書き換えられていたら止まる
 - `cloud/factoreye-deploy.service` / `.timer`: systemd が 60 秒ごとに実行する。ログは `journalctl -u factoreye-deploy`
 - 導入: 2 つの unit を `/etc/systemd/system/` に置き、`systemctl daemon-reload && systemctl enable --now factoreye-deploy.timer`。止めるときは `systemctl disable --now factoreye-deploy.timer`
 - 試験: `infra/tests/test-deploy-pull.sh`
