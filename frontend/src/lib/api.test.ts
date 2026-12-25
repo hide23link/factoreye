@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   acknowledgeAlarm,
+  changeRuntimePassword,
   createSensor,
   deleteSensor,
   fetchDashboard,
@@ -9,6 +10,7 @@ import {
   fetchSensorReadingsDownsampled,
   fetchSensors,
   logout,
+  saveRuntimeSettings,
 } from "./api";
 import { ApiError } from "./errors";
 import { useAuthStore } from "../store/useAuthStore";
@@ -253,5 +255,48 @@ describe("廃止した計器グラフ（TrendStack）の読み替え", () => {
       { id: "w1", type: "SensorGraph", config: { sensorIds: ["a", "b"], thresholdMode: "line" } },
       { id: "w2", type: "Gauge", config: {} },
     ]);
+  });
+});
+
+describe("追加のヘッダーを渡す呼び出し", () => {
+  // init の headers が、組み立てたヘッダー全体を上書きしないこと。
+  // Content-Type が消えると、サーバーは本文を読めず 422 を返す
+  const sentHeaders = (call: number) => vi.mocked(fetch).mock.calls[call][1]?.headers;
+
+  afterEach(() => useAuthStore.setState({ accessToken: null }));
+
+  it.each([
+    ["受信の設定の保存", () => saveRuntimeSettings({ A: "1" }, "unlock-token")],
+    ["管理パスワードの変更", () => changeRuntimePassword("new-password", "unlock-token")],
+  ])("%sは、Content-Type と許可証の両方を送る", async (_name, call) => {
+    useAuthStore.setState({ accessToken: "access" });
+    mockFetchOnce(200, { restarting: true });
+    await call();
+    expect(sentHeaders(0)).toEqual({
+      "Content-Type": "application/json",
+      Authorization: "Bearer access",
+      "X-Settings-Token": "unlock-token",
+    });
+  });
+
+  it("401 のあとの再試行でも、同じヘッダーを新しいトークンで送る", async () => {
+    useAuthStore.setState({ accessToken: "old" });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementationOnce(() => {
+          // 別の要求が、この間にトークンを更新した状況
+          useAuthStore.setState({ accessToken: "new" });
+          return Promise.resolve({ ok: false, status: 401, text: () => Promise.resolve("") });
+        })
+        .mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ restarting: true }) }),
+    );
+    await saveRuntimeSettings({ A: "1" }, "unlock-token");
+    expect(sentHeaders(1)).toEqual({
+      "Content-Type": "application/json",
+      Authorization: "Bearer new",
+      "X-Settings-Token": "unlock-token",
+    });
   });
 });

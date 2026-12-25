@@ -49,8 +49,9 @@ export const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:80
 /** 認証もリトライもせず、JSON を送って受け取る。失敗（HTTP エラー）は例外にする。 */
 async function rawFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...init?.headers },
     ...init,
+    // headers は ...init より後に書く。先に書くと init.headers が全体を上書きして Content-Type が消える
+    headers: { "Content-Type": "application/json", ...init?.headers },
   });
   if (!response.ok) {
     const body = await response.text();
@@ -115,8 +116,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (accessToken) authHeaders["Authorization"] = `Bearer ${accessToken}`;
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...authHeaders, ...init?.headers },
     ...init,
+    headers: { "Content-Type": "application/json", ...authHeaders, ...init?.headers },
   });
 
   if (response.status === 401 && accessToken) {
@@ -126,12 +127,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (refreshed) {
       const newToken = useAuthStore.getState().accessToken!;
       const retryResponse = await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${newToken}`,
           ...init?.headers,
         },
-        ...init,
       });
       if (!retryResponse.ok) {
         const body = await retryResponse.text();
