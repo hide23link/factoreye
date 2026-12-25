@@ -16,7 +16,11 @@ from app.db.models import Sensor, User, Workspace
 from app.db.session import engine
 from app.ingest_buffer import PendingReading, buffer, flush_once
 from app.main import app
-from app.readings_query import usual_intervals
+from app.readings_query import (
+    recent_usual_intervals,
+    usual_intervals,
+    usual_intervals_cache,
+)
 
 
 async def _make_sensor(session: AsyncSession, workspace_id: UUID | None, name: str) -> UUID:
@@ -183,3 +187,17 @@ async def test_usual_interval_is_limited_to_own_workspace(session: AsyncSession)
     for sensor_id in (my_sensor, other_sensor):
         await _send_at(sensor_id, [60.0 * n for n in range(8)])
     assert set(await usual_intervals(session, mine)) == {my_sensor}
+
+
+async def test_usual_interval_is_kept_for_a_minute(session: AsyncSession) -> None:
+    """1 分以内は計算し直さない。1 分たったら計算し直す。ワークスペースは混ざらない。"""
+    mine, other = await _make_workspace(session), await _make_workspace(session)
+    sensor_id = await _make_sensor(session, mine, "自分")
+    assert await recent_usual_intervals(session, mine) == {}
+    await _send_at(sensor_id, [60.0 * n for n in range(8)])
+    assert await recent_usual_intervals(session, mine) == {}
+
+    kept_at, kept = usual_intervals_cache[mine]
+    usual_intervals_cache[mine] = (kept_at - 61, kept)
+    assert set(await recent_usual_intervals(session, mine)) == {sensor_id}
+    assert await recent_usual_intervals(session, other) == {}

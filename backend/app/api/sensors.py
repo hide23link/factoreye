@@ -260,7 +260,9 @@ async def list_latest_readings(
     """
     readings = await readings_query.latest_values(session, workspace_id, before)
     intervals = (
-        await readings_query.usual_intervals(session, workspace_id) if before is None else {}
+        await readings_query.recent_usual_intervals(session, workspace_id)
+        if before is None
+        else {}
     )
     latest = [
         LatestReading(

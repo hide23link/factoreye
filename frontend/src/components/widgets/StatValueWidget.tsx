@@ -7,7 +7,7 @@
  */
 import { Line, LineChart, ResponsiveContainer } from "recharts";
 
-import { useSensorReadings, useSensors } from "../../hooks/queries";
+import { useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
 import { useSparkline } from "../../hooks/useSparkline";
 import { useCurrentReading } from "../../hooks/useCurrentReading";
@@ -47,19 +47,18 @@ export function StatValueWidget({ widget }: { widget: Widget }) {
   const configuredHours = widget.config.timeRangeHours;
   const hours = configuredHours !== undefined && configuredHours > 0 ? configuredHours : 1;
   // 今の値は最新の 1 件、推移線は期間を 60 区間に分けた平均（送信の間隔が短くても、期間の全体を描く）
-  const { data, isLoading, isError, refetch } = useSensorReadings(widget.sensorId, hours, 1);
   const spark = useSparkline(widget.sensorId ?? null, hours, SPARK_POINTS);
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(STALE_CHECK_MS);
-  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
+  const current = useCurrentReading(widget.sensorId, now);
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
   }
-  if (!data && isError) {
-    return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
+  if (current.isError) {
+    return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void current.refetch()} />;
   }
-  if (isLoading || current.isLoading || !data || !sensor) {
+  if (current.isLoading || !sensor) {
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 

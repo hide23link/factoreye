@@ -8,7 +8,7 @@
  * 【誰が使うか】WidgetCard.tsx が、ウィジェットの種類が "ProductionStatus" のときに出す。
  * 【引数（props）】widget = このウィジェット（センサーの ID や設定を持つ）。WidgetCard が渡す。
  */
-import { useSensorReadings, useSensorReadingsAggregate, useSensors } from "../../hooks/queries";
+import { useSensorReadingsAggregate, useSensors } from "../../hooks/queries";
 import { useNow } from "../../hooks/useNow";
 import { useCurrentReading } from "../../hooks/useCurrentReading";
 import { guessSensorKind } from "../../lib/sensor-kind";
@@ -17,8 +17,8 @@ import { ErrorNotice } from "../ErrorNotice";
 import { GearIcon } from "./GearIcon";
 import { displayUnit } from "../../lib/units";
 
-// 稼働判定に使うのは最新の 1 件だけなので、1 件だけ取る
-const LATEST_ONLY = 1;
+// 合計は測定値をまとめて数えるので重い。今の値（5 秒）より長い間隔で取り直す
+const TOTALS_REFRESH_MS = 15_000;
 
 // 受信が止まると測定値は変わらず、描き直されないので、古くなったかは時計で見直す
 const STALE_CHECK_MS = 10_000;
@@ -41,14 +41,9 @@ function startOfTodayLocal(): string {
 /** 生産状況のウィジェット本体。 */
 export function ProductionStatusWidget({ widget }: { widget: Widget }) {
   const { data: sensors } = useSensors();
-  const { data, isLoading, isError, refetch } = useSensorReadings(
-    widget.sensorId,
-    1,
-    LATEST_ONLY,
-  );
   const sensor = sensors?.find((s) => s.id === widget.sensorId);
   const now = useNow(STALE_CHECK_MS);
-  const current = useCurrentReading(widget.sensorId, data?.readings[0], now);
+  const current = useCurrentReading(widget.sensorId, now);
   // 合計は「個数」のセンサーでだけ意味がある。温度などに置いたときに「本日累計 °C」と出さない
   const totalUnit = sensor && guessSensorKind(sensor) === "count" ? displayUnit(sensor.unit) : "（合計値）";
 
@@ -56,19 +51,19 @@ export function ProductionStatusWidget({ widget }: { widget: Widget }) {
 
   const lastHourFrom = startOfCurrentMinute(60 * 60 * 1000);
   const todayFrom = startOfTodayLocal();
-  const { data: lastHour } = useSensorReadingsAggregate(widget.sensorId, lastHourFrom);
+  const { data: lastHour } = useSensorReadingsAggregate(widget.sensorId, lastHourFrom, undefined, TOTALS_REFRESH_MS);
   // 通過センサー（個）は、物が通る合間は 0 になる。今の値だけで見ると数秒ごとに稼働と停止が入れ替わるので、直近 5 分の合計で見る
   const countsPieces = sensor !== undefined && guessSensorKind(sensor) === "count";
-  const { data: lastMinutes } = useSensorReadingsAggregate(countsPieces ? widget.sensorId : null, startOfCurrentMinute(5 * 60 * 1000));
-  const { data: today } = useSensorReadingsAggregate(widget.sensorId, todayFrom);
+  const { data: lastMinutes } = useSensorReadingsAggregate(countsPieces ? widget.sensorId : null, startOfCurrentMinute(5 * 60 * 1000), undefined, TOTALS_REFRESH_MS);
+  const { data: today } = useSensorReadingsAggregate(widget.sensorId, todayFrom, undefined, TOTALS_REFRESH_MS);
 
   if (!widget.sensorId) {
     return <p className="text-sm text-gray-500">センサーが設定されていません</p>;
   }
-  if (!data && isError) {
-    return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void refetch()} />;
+  if (current.isError) {
+    return <ErrorNotice message="測定値を取得できませんでした。" onRetry={() => void current.refetch()} />;
   }
-  if (isLoading || current.isLoading || !data) {
+  if (current.isLoading) {
     return <p className="text-sm text-gray-500">読み込み中...</p>;
   }
 

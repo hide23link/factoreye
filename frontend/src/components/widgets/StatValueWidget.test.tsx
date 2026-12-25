@@ -6,7 +6,7 @@ import { StatValueWidget } from "./StatValueWidget";
 
 vi.mock("../../lib/api", () => ({
   fetchSensors: vi.fn(),
-  fetchSensorReadings: vi.fn(),
+  fetchLatestReadings: vi.fn(),
   fetchSensorReadingsDownsampled: vi.fn(),
 }));
 
@@ -57,14 +57,13 @@ afterEach(() => {
 });
 
 describe("StatValueWidget", () => {
-  it("最新値は 1 件だけ読み、推移線は設定の期間を 60 区間に分けた平均で頼む", async () => {
+  it("推移線は設定の期間を 60 区間に分けた平均で頼む", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [makeReading(5.0)], total: 1 });
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({ readings: [makeReading(5.0)], total: 1 });
 
     renderWithQueryClient(<StatValueWidget widget={makeWidget({ config: { timeRangeHours: 24, decimals: 1 } })} />);
 
     expect(await screen.findByText("5.0")).toBeInTheDocument();
-    expect(vi.mocked(api.fetchSensorReadings).mock.calls[0][2]).toBe(1);
     await waitFor(() => expect(api.fetchSensorReadingsDownsampled).toHaveBeenCalled());
     const [sensorId, from, to, buckets] = vi.mocked(api.fetchSensorReadingsDownsampled).mock.calls[0];
     expect(sensorId).toBe("s1");
@@ -74,7 +73,7 @@ describe("StatValueWidget", () => {
 
   it("sensorIdがnullのときメッセージを表示する", () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({ readings: [], total: 0 });
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({ readings: [], total: 0 });
 
     renderWithQueryClient(<StatValueWidget widget={makeWidget({ sensorId: null })} />);
 
@@ -83,7 +82,7 @@ describe("StatValueWidget", () => {
 
   it("正常値はセンサー名・値・単位を通常スタイルで表示する", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({
       readings: [makeReading(5.0)],
       total: 1,
     });
@@ -97,7 +96,7 @@ describe("StatValueWidget", () => {
 
   it("軽故障しきい値超過のとき警告ラベルを表示する", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({
       readings: [makeReading(9.0)], // thresholdMaxWarning=8 超過
       total: 1,
     });
@@ -109,7 +108,7 @@ describe("StatValueWidget", () => {
 
   it("重故障しきい値超過のとき重故障ラベルを表示する", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({
       readings: [makeReading(12.0)], // thresholdMaxCritical=10 超過
       total: 1,
     });
@@ -121,7 +120,7 @@ describe("StatValueWidget", () => {
 
   it("下限を下回る重故障のとき重故障ラベルを表示する", async () => {
     vi.mocked(api.fetchSensors).mockResolvedValue([sensor]);
-    vi.mocked(api.fetchSensorReadings).mockResolvedValue({
+    vi.mocked(api.fetchLatestReadings).mockResolvedValue({
       readings: [makeReading(-1.0)], // thresholdMinCritical=0 未満
       total: 1,
     });

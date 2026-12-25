@@ -41,10 +41,11 @@ async def _clean_tables() -> AsyncGenerator[None, None]:
 
 @pytest.fixture(autouse=True)
 def _clear_ingest_cache() -> None:
-    """取り込みの照合のキャッシュ（app/ingest_cache.py）を、テストごとに空にする。"""
-    from app import ingest_cache
+    """取り込みの照合（app/ingest_cache.py）と送信間隔のキャッシュを、テストごとに空にする。"""
+    from app import ingest_cache, readings_query
 
     ingest_cache.clear()
+    readings_query.usual_intervals_cache.clear()
 
 
 @pytest_asyncio.fixture
