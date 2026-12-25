@@ -39,7 +39,7 @@ describe("GraphSettingsDialog（⚙ のチャート設定）", () => {
   it("見出しは、基本・データ・縦軸の範囲・見た目。Ambient のように、ラベルつきの項目が並ぶ", () => {
     open(widget());
     expect(groups()).toEqual(["基本", "データ", "縦軸の範囲", "見た目"]);
-    for (const label of ["グラフ名", "グラフの種類", "表示期間の既定", "集計", "更新の間隔", "目盛りの線", "点", "線の太さ", "凡例", "値の札"]) {
+    for (const label of ["グラフ名", "グラフの種類", "表示期間の既定", "集計", "更新の間隔", "目盛りの線", "点", "線の太さ", "凡例", "マウスで値を表示"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     expect(screen.getByRole("button", { name: "設定を変更" })).toBeInTheDocument();

@@ -50,7 +50,8 @@ function graphToggles(widget: Widget): WidgetToggle[] {
     ...(count > 1 ? [flag("legendTable", "凡例の表", "showLegendTable", config.showLegendTable !== false)] : []),
     flag("points", "点", "showPoints", style.showPoints),
     flag("grid", "目盛りの線", "showGrid", style.showGrid),
-    flag("tooltip", "値の札", "showTooltip", style.showTooltip),
+    // 「札」と呼ぶと、付いている札そのものと紛れて気づかずに外されるので、何が起きるかを名前にする
+    flag("tooltip", "マウスで値を表示", "showTooltip", style.showTooltip),
     { id: "reverse", label: "上下を逆に", isOn: config.yReverse === true, on: { yReverse: true }, off: { yReverse: undefined } },
     { id: "ownTime", label: "時間を同期しない", isOn: config.independentTime === true, on: { independentTime: true }, off: { independentTime: undefined } },
   ];
