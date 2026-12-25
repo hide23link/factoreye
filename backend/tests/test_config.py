@@ -180,3 +180,14 @@ def test_db_pool_total_within_limit_is_accepted() -> None:
 def test_db_pool_total_over_postgres_limit_is_rejected() -> None:
     with pytest.raises(ValidationError, match="max_connections"):
         Settings(_env_file=None, db_pool_size=60, db_max_overflow=31)
+
+
+def test_production_rejects_unfilled_template_value() -> None:
+    """配布版のひな形の __GENERATE__ のままでは、起動させない。"""
+    with pytest.raises(ValidationError, match="INGEST_API_KEY"):
+        _make(environment="production", ingest_api_key="__GENERATE__")
+
+
+def test_production_self_hosted_starts_with_default_jwt_secret() -> None:
+    """self-hosted は、JWT_SECRET が既定値でも起動する（既存の利用者を止めない）。"""
+    assert _make(environment="production", ingest_api_key="x" * 32).jwt_secret == DEFAULT_SECRET

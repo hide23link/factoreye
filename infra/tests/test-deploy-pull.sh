@@ -108,8 +108,19 @@ n="$(deploys)"
 run >/dev/null 2>&1 && fail "食い違っているのに続行した"
 [ "$(deploys)" = "$n" ] || fail "食い違っているのに作り直した"
 
-# 7. 前回の実行が残っている（ロック中）なら、何もしない
-mkdir "$T/app/.deploy.lock"
+# 7. 前回の実行がまだ動いている（ロック中）なら、何もしない
+(cd "$T/app" && git reset -q --hard origin/main)   # 6 の手元の書き換えを戻す
+push_change backend/app.py v4
+n="$(deploys)"
+perl -MFcntl=:flock -e 'open(F, ">>", $ARGV[0]) or die; flock(F, LOCK_EX) or die; open(R, ">", $ARGV[1]); close R; sleep 60' \
+  "$T/app/.deploy.flock" "$T/locked" & holder=$!
+for _ in $(seq 1 50); do [ -e "$T/locked" ] && break; sleep 0.1; done
 run >/dev/null || fail "ロック中は、正常終了（何もしない）のはず"
-rmdir "$T/app/.deploy.lock"
+[ "$(deploys)" = "$n" ] || fail "ロック中なのに作り直した"
+
+# 8. 実行中に強制終了されても（以前の版が残した .deploy.lock があっても）、次の回は動く
+kill -9 "$holder"; wait "$holder" 2>/dev/null || true
+mkdir "$T/app/.deploy.lock"
+run >/dev/null
+[ "$(deploys)" = "$((n + 1))" ] || fail "強制終了のあとに、デプロイされない"
 echo "OK: deploy-pull.sh の試験にすべて合格"

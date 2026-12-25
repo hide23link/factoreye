@@ -6,6 +6,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 T="$(mktemp -d)"; P="walgtest$$"
+export PREFIX="" BUCKET=""
 export COMPOSE_PROJECT_NAME="$P" COMPOSE_FILE="$T/compose.yml" POSTGRES_USER=factoreye POSTGRES_DB=factoreye WALG_DIR="$T/walgdir" WEBHOOK_FILE="$T/no-webhook"
 cleanup() { docker compose -f "$T/compose.yml" --profile restore down -v >/dev/null 2>&1 || true; docker rmi "${P}-postgres" >/dev/null 2>&1 || true; rm -rf "$T"; }
 trap cleanup EXIT
@@ -51,6 +52,16 @@ echo "$OUT" | grep -q 'WAL-G の設定がコンテナにありません' || fail
 
 OUT=$(PG_SERVICE=postgres bash -c 'source "$1/common.sh"; in_pg() { echo s3://shared-bucket/foo; }; require_dedicated_prefix' _ "$HERE" 2>&1 || true)
 echo "$OUT" | grep -q '専用バケットではありません' || fail "共有バケットの置き場で、delete を拒否しない"; ok "置き場が専用バケットでなければ、full（delete を伴う）を拒否する"
+# 自分の名前の専用バケットは、WALG_DEDICATED_BUCKET に書いたときだけ、直下を許す
+dedicated() { # 引数: 置き場 宣言したバケット名
+  PG_SERVICE=postgres bash -c 'source "$1/common.sh"; in_pg() { case "$3" in *WALG_DEDICATED_BUCKET*) echo "$BUCKET" ;; *) echo "$PREFIX" ;; esac; }; require_dedicated_prefix' _ "$HERE" >/dev/null 2>&1
+}
+PREFIX=s3://my-db BUCKET=my-db dedicated || fail "宣言した専用バケットの直下を拒否する"
+PREFIX=s3://my-db BUCKET= dedicated && fail "宣言していないバケットを許してしまう"
+PREFIX=s3://my-db/sub BUCKET=my-db dedicated && fail "宣言したバケットの直下でない置き場を許してしまう"
+PREFIX=s3://shared BUCKET=my-db dedicated && fail "宣言と違うバケットを許してしまう"
+ok "別の名前の専用バケットは、宣言したときだけ、直下を許す"
+
 # 1. 初期化（2 回実行しても安全）
 step "$HERE/init.sh" || fail "init.sh が失敗"; ok "init.sh（接続確認・archive 設定・再起動・WAL が届くか確認）"
 step "$HERE/init.sh" || fail "init.sh の 2 回目が失敗"; ok "init.sh を 2 回実行しても安全"

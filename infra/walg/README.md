@@ -18,7 +18,7 @@ OSS 版（`docker-compose.yml`）も同じ PostgreSQL のイメージ（`infra/c
 
 ## 入れる手順
 
-1. 鍵のファイル（`AWS_ACCESS_KEY_ID`・`AWS_SECRET_ACCESS_KEY`・`AWS_ENDPOINT_URL` の 3 行）を `/opt/factoreye/walg/r2.env`（権限 600）に置き、`sudo infra/walg/make-conf.sh` で `walg.env` を作る。`WALG_S3_PREFIX` を自分のバケットにする。自動デプロイのユーザーが読めるよう、`walg.env` はそのユーザーのグループで 640 にする
+1. 鍵のファイル（`AWS_ACCESS_KEY_ID`・`AWS_SECRET_ACCESS_KEY`・`AWS_ENDPOINT_URL` の 3 行）を `/opt/factoreye/walg/r2.env`（権限 600）に置き、`sudo infra/walg/make-conf.sh` で `walg.env` を作る。`factoreye-db` 以外の名前のバケットを使うときは、できた `walg.env` の `WALG_S3_PREFIX` を `s3://<バケット名>` にし、`WALG_DEDICATED_BUCKET=<バケット名>` の行も足す（`backup.sh full` の安全確認。`FORCE=1` で作り直したら、もう一度直す）。自動デプロイのユーザーが読めるよう、`walg.env` はそのユーザーのグループで 640 にする
 2. `docker compose -f docker-compose.cloud.yml up -d postgres`（`walg.env` がコンテナに渡る）
 3. バケットが空なことを確かめてから、`infra/walg/init.sh` → `infra/walg/backup.sh full` → `infra/walg/check.sh`（OK と出ること）
 4. cron を設定する:

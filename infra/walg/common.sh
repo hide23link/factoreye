@@ -28,17 +28,20 @@ notify() {
   now=$(date +%s); last=$(cat "$2" 2>/dev/null || echo 0)
   [ $((now - last)) -ge 3600 ] || return 0
   body=$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')
-  if curl -s -m 10 -o /dev/null -H 'Content-Type: application/json' -d "{\"content\":\"🔴 ${body}\"}" "$(cat "$WEBHOOK_FILE")"; then echo "$now" > "$2"; else log "Discord への通知に失敗しました"; fi
+  if curl -fsS -m 10 -o /dev/null -H 'Content-Type: application/json' -d "{\"content\":\"🔴 ${body}\"}" "$(cat "$WEBHOOK_FILE")"; then echo "$now" > "$2"; else log "Discord への通知に失敗しました"; fi
 }
 # 失敗したら（終了コードが 0 でも 2 でもない）通知する。2 は monitor.sh が異常を通知済みの印。cron で動かすスクリプトの先頭で呼ぶ
 notify_on_failure() {
   NOTIFY_NAME="$1"
   trap '_rc=$?; if [ "$_rc" -ne 0 ] && [ "$_rc" -ne 2 ]; then notify "factoreye 本番の DB のバックアップの処理（${NOTIFY_NAME}）が失敗しました（終了コード ${_rc}）。ログ /var/log/factoreye-walg.log と infra/walg/README.md の「異常のとき」を確認" "/var/tmp/factoreye-walg-fail-${NOTIFY_NAME}"; fi' EXIT
 }
-# WAL-G の置き場が、専用バケット（factoreye-db）か。delete は置き場の下の WAL をすべて対象にするので、共有バケットでは実行しない（試験用のローカルの置き場は許す）
+# WAL-G の置き場が、専用バケット（factoreye-db）か。delete は置き場の下の WAL をすべて対象にするので、共有バケットでは実行しない（試験用のローカルの置き場は許す）。
+# 別の名前のバケットを使うときは、walg.env の WALG_DEDICATED_BUCKET にその名前を書く（WAL-G 専用だという宣言。許すのは、そのバケットの直下だけ）
 require_dedicated_prefix() {
   local p; p="$(in_pg sh -c 'printenv WALG_S3_PREFIX || printenv WALG_FILE_PREFIX' 2>/dev/null | tr -d '\r')"
-  case "$p" in s3://factoreye-db|s3://factoreye-db/|s3://factoreye-oss-db|s3://factoreye-oss-db/|/var/lib/walg-repo) ;; *) die "WAL-G の置き場が専用バケットではありません（${p:-未設定}）。delete が他のバックアップを消すので、実行しません。WALG_S3_PREFIX=s3://factoreye-db にしてください" ;; esac
+  local own; own="$(in_pg sh -c 'printenv WALG_DEDICATED_BUCKET' 2>/dev/null | tr -d '\r' || true)"
+  if [ -n "$own" ] && { [ "$p" = "s3://$own" ] || [ "$p" = "s3://$own/" ]; }; then return 0; fi
+  case "$p" in s3://factoreye-db|s3://factoreye-db/|s3://factoreye-oss-db|s3://factoreye-oss-db/|/var/lib/walg-repo) ;; *) die "WAL-G の置き場が専用バケットではありません（${p:-未設定}）。delete が他のバックアップを消すので、実行しません。WALG_S3_PREFIX=s3://factoreye-db にしてください（別の名前の専用バケットは、walg.env の WALG_DEDICATED_BUCKET にも名前を書く）" ;; esac
 }
 
 wait_ready() {

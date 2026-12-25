@@ -1562,3 +1562,23 @@ async def test_recover_finish_requires_the_link_email_to_match_the_user(
     )
     assert resp.status_code == 410
     assert len(await _passkeys_of("owner@example.com")) == 1
+
+
+async def test_login_link_to_old_address_is_rejected_after_email_change(
+    api: httpx.AsyncClient, mails: list[SentMail]
+) -> None:
+    await _signup(api, mails, FakeAuthenticator(), "old@example.com")
+    await api.post("/api/auth/email/login-request", json={"email": "old@example.com"})
+    purpose, link_token = _link_of(mails[-1])
+    assert purpose == "login"
+
+    admin = await _admin_headers(api)
+    changed = await api.patch(
+        f"/api/admin/users/{await _user_id('old@example.com')}",
+        json={"email": "new@example.com"},
+        headers=admin,
+    )
+    assert changed.status_code == 200, changed.text
+
+    resp = await api.post("/api/auth/email/login", json={"token": link_token})
+    assert resp.status_code == 410

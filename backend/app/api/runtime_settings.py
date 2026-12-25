@@ -20,6 +20,7 @@
 import asyncio
 import logging
 import os
+import secrets
 import signal
 import time
 from datetime import UTC, datetime, timedelta
@@ -32,7 +33,7 @@ from pydantic import Field
 from app import auth as auth_utils
 from app import env_file
 from app.auth import MAX_PASSWORD_BYTES
-from app.config import IngestAuth, settings
+from app.config import IngestAuth, is_placeholder_secret, settings
 from app.schemas import CamelModel
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,8 @@ RESTART_DELAY_SECONDS = 1.0
 MAX_FAILED_UNLOCKS = 5
 LOCKOUT_SECONDS = 60
 MIN_PASSWORD_LENGTH = 6
+# JWT_SECRET がひな形の値（公開されている値）のときに、許可証の署名に使う乱数。再起動すると変わる
+_FALLBACK_SIGNING_KEY = secrets.token_hex(32)
 
 
 class _FailureCounter:
@@ -56,6 +59,8 @@ class _FailureCounter:
     def __init__(self) -> None:
         self.count = 0
         self.locked_until = 0.0
+        # 照合を 1 件ずつにする（並列の依頼が、失敗を数える前にロックの確認を通り抜けないように）
+        self.lock = asyncio.Lock()
 
     def seconds_locked(self) -> int:
         return max(0, int(self.locked_until - time.monotonic()))
@@ -141,9 +146,16 @@ def schedule_restart() -> None:
     loop.call_later(RESTART_DELAY_SECONDS, os.kill, os.getpid(), signal.SIGTERM)
 
 
+def _signing_key() -> str:
+    """許可証の署名の鍵。JWT_SECRET がひな形の値なら、誰でも許可証を作れるので使わない。"""
+    if is_placeholder_secret(settings.jwt_secret):
+        return _FALLBACK_SIGNING_KEY
+    return settings.jwt_secret
+
+
 def _create_token() -> str:
     expire = datetime.now(UTC) + timedelta(minutes=UNLOCK_MINUTES)
-    return jwt.encode({"scp": TOKEN_SCOPE, "exp": expire}, settings.jwt_secret, algorithm="HS256")
+    return jwt.encode({"scp": TOKEN_SCOPE, "exp": expire}, _signing_key(), algorithm="HS256")
 
 
 def require_unlocked(
@@ -156,7 +168,7 @@ def require_unlocked(
     if x_settings_token is None:
         raise unauthorized
     try:
-        payload = jwt.decode(x_settings_token, settings.jwt_secret, algorithms=["HS256"])
+        payload = jwt.decode(x_settings_token, _signing_key(), algorithms=["HS256"])
     except jwt.PyJWTError:
         raise unauthorized from None
     if payload.get("scp") != TOKEN_SCOPE:
@@ -178,16 +190,19 @@ async def unlock(body: UnlockRequest) -> UnlockResponse:
                 "サーバーで ./factoreye.sh set-password を実行してください"
             ),
         )
-    wait = _failures.seconds_locked()
-    if wait > 0:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"失敗が続いたため、{wait} 秒後にやり直してください",
-        )
-    if not await auth_utils.verify_password_async(body.password, settings.admin_password_hash):
-        _failures.record_failure()
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="パスワードが違います")
-    _failures.reset()
+    async with _failures.lock:
+        wait = _failures.seconds_locked()
+        if wait > 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"失敗が続いたため、{wait} 秒後にやり直してください",
+            )
+        if not await auth_utils.verify_password_async(body.password, settings.admin_password_hash):
+            _failures.record_failure()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="パスワードが違います"
+            )
+        _failures.reset()
     return UnlockResponse(token=_create_token(), expires_in_seconds=UNLOCK_MINUTES * 60)
 
 

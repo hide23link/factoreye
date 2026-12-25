@@ -16,6 +16,7 @@ M5Stack向けArduinoライブラリ（clients/arduino-m5stack/）と同じ設計
 """
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import math
@@ -193,7 +194,8 @@ class FactorEyeClient:
         except urllib.error.HTTPError as exc:  # URLError の派生なので、先に判定する
             retry_after = _parse_retry_after(exc.headers) if exc.code == 429 else None
             return _classify_http_error(exc.code), retry_after
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError):
+            # HTTPException: 応答が途中で切れた・壊れていた（IncompleteRead・BadStatusLine など）
             return _RETRY, None
 
     def _on_result(self, success: bool, retry_after: float | None = None) -> None:

@@ -69,7 +69,13 @@ def main() -> None:
     client = FactorEyeClient(FACTOREYE_HOST, INGEST_API_KEY)
 
     while True:
-        value = _read_temperature_c(sensor_path)
+        try:
+            value = _read_temperature_c(sensor_path)
+        except (RuntimeError, OSError, ValueError) as exc:
+            # CRC の失敗などは、たまに起きる。止めずに、次の回にもう一度読む
+            print(f"読み取り失敗（次の回にもう一度読みます）: {exc}")
+            time.sleep(SEND_INTERVAL_SECONDS)
+            continue
         ok = client.send(INGEST_KEY, value)
         status = "送信成功" if ok else "送信失敗/バッファ待機中"
         print(f"value={value:.3f}  {status}  (未送信バッファ: {client.pending_count}件)")

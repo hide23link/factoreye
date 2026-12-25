@@ -21,9 +21,12 @@ DB_POOL_TOTAL_MAX = 90
 
 
 def is_placeholder_secret(value: str) -> bool:
-    """配布物のひな形の値（change-this-... や CHANGE_ME_...）か空かどうか。大小文字は区別しない。"""
+    """配布物のひな形の値（change-this-...・CHANGE_ME_...・__GENERATE__）か空かどうか。
+
+    大小文字は区別しない。
+    """
     text = value.strip().lower()
-    return text == "" or text.startswith(("change-this", "change_me", "change-me"))
+    return text == "" or text.startswith(("change-this", "change_me", "change-me", "__generate__"))
 
 
 class AuthMode(StrEnum):
@@ -193,6 +196,8 @@ class Settings(BaseSettings):
 
         INGEST_API_KEY は self-hosted（disabled）で、JWT_SECRET は SaaS（multi_tenant）で使う。
         使わない側の値は検査しない（片方だけ変えた既存の構成を壊さないため）。
+        self-hosted の JWT_SECRET がひな形の値のときは、起動は止めず、設定画面の許可証の署名に
+        乱数を使う（app/api/runtime_settings.py）。
         INGEST_AUTH=off のときは、INGEST_API_KEY を使わないので検査しない。
         """
         if self.environment != "production":

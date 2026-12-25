@@ -325,13 +325,14 @@ async def login_with_link(
     )
     if token is None:
         raise gone
-    token_id, user_id = token.id, token.user_id
+    token_id, user_id, sent_to = token.id, token.user_id, token.email
     # 同時に同じリンクを開いても、片方だけが通る
     if not await service.mark_email_token_used(session, token_id):
         await session.rollback()
         raise gone
     user = await session.get(User, user_id)
-    if user is None:
+    # メールアドレスを変えたあとは、前のアドレスに送ったリンクを使わせない
+    if user is None or auth_utils.normalize_email(user.email) != sent_to:
         await session.rollback()
         raise gone
     try:
