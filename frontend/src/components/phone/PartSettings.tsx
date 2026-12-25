@@ -311,7 +311,7 @@ function GraphSettings({ widget, save }: SettingsProps) {
           />
         </>
       )}
-      <Choices label="値の札（押した点の値）" options={ON_OFF} value={style.showTooltip} onChange={(showTooltip) => save({ showTooltip })} />
+      <Choices label="押した点の値を表示" options={ON_OFF} value={style.showTooltip} onChange={(showTooltip) => save({ showTooltip })} />
       <Choices
         label="期間をほかのグラフとそろえる"
         options={[

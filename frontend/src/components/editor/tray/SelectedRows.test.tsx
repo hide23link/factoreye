@@ -223,7 +223,7 @@ describe("下の棚: グラフの数字と付ける札", () => {
     expect(screen.getByRole("button", { name: "しきい値の帯" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("線の形・太さは数字の札、点・目盛り・値の札は付いた札を外して変える", async () => {
+  it("線の形・太さは数字の札、点・目盛り・マウスで値を表示は付いた札を外して変える", async () => {
     const user = userEvent.setup();
     show(widget("SensorGraph", { sensorId: "s1", config: { graphType: "line" } }));
     press("線の形", "ArrowUp");
@@ -234,7 +234,7 @@ describe("下の棚: グラフの数字と付ける札", () => {
     screen.getByRole("button", { name: "目盛りの線" }).focus();
     await user.keyboard("{Delete}");
     await waitFor(() => expect(lastConfig()).toMatchObject({ showGrid: false }));
-    screen.getByRole("button", { name: "値の札" }).focus();
+    screen.getByRole("button", { name: "マウスで値を表示" }).focus();
     await user.keyboard("{Delete}");
     await waitFor(() => expect(lastConfig()).toMatchObject({ showTooltip: false }));
   });
