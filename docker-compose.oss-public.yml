@@ -1,0 +1,54 @@
+# OSS 版（self-hosted）を Cloudflare Tunnel でインターネットに公開するための追加設定。
+# SaaS 版（docker-compose.cloud.yml）と同じ形: Caddy が Web と API を同じドメインで振り分ける。
+#
+# 使い方: docker compose -f docker-compose.yml -f docker-compose.oss-public.yml up -d --build
+#
+# 前提（.env）:
+#   DOMAIN=<公開ドメイン>                  … 例 factoreye.example.com。画面・API・CORS の許可オリジンに使う
+#   INGEST_API_KEY / JWT_SECRET            … 既定値のままだと起動しない（ENVIRONMENT=production）
+#   INGEST_AUTH=key                        … 公開では off にしない（off は LAN 限定の運用向け）
+#
+# Cloudflare Tunnel の ingress は、公開ドメインを http://localhost:8080 に向ける（Caddy は 127.0.0.1 だけで待つ）。
+#
+# 重要: OSS 版の API は、取り込み以外に認証がない。公開ドメインには Cloudflare Access をかけること。
+#   - 公開ドメインの全パスを Access（メール OTP など）で保護する。Bypass は作らない
+#   - 機器の取り込み（/api/ingest*）は、公開側の Caddy が 404 にする。機器は LAN 限定の窓口へ送る
+#
+# 機器の取り込み（LAN の中）: infra/lan-ingest/ の窓口（nginx）を足して起動する。
+#   LAN_INGEST_BIND=<このホストの LAN の IP> docker compose \
+#     -f docker-compose.yml -f docker-compose.oss-public.yml -f infra/lan-ingest/docker-compose.lan-ingest.yml up -d --build
+#   機器の送信先: http://<このホストの LAN の IP>:8001/api/ingest/readings
+# backend の 8000 は 127.0.0.1 だけに開く（LAN に開くと CF-Connecting-IP の偽装でレート制限を避けられる）。
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      # 127.0.0.1 だけで待つ。外部からは Cloudflare Tunnel（cloudflared）経由でのみ届く
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./infra/oss-public/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - backend
+      - frontend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    environment:
+      - ENVIRONMENT=production
+      # CORS の許可オリジン（画面のアドレス）。公開ドメインと同じにする
+      - FRONTEND_URL=https://${DOMAIN:?DOMAIN を .env に設定してください}
+    ports: !override
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      args:
+        # /api/* は Caddy が backend:8000 へ振り分けるため、画面と同じドメインを指定する
+        VITE_API_URL: https://${DOMAIN:?DOMAIN を .env に設定してください}
+    ports: !override
+      - "127.0.0.1:3001:3001"
