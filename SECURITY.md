@@ -12,7 +12,7 @@
 
 ## 報告の前に（想定された動作）
 
-- **self-hosted の REST API は、取り込み（Ingest）以外に認証がありません。** 社内 LAN や VPN の中で使う前提です。インターネットへ直接公開しないでください
+- **self-hosted の REST API は、取り込み（Ingest）以外に認証がありません。** 社内 LAN や VPN の中で使う前提です。インターネットへ直接公開しないでください。公開するときは、Cloudflare Access などの認証を、公開ドメインの全パスにかけてください
 - **Webhook の送信先は SSRF 対策済み**です（`https` で、公開 IP のみ）。`WEBHOOK_ALLOW_PRIVATE_NETWORKS=true` のときだけ社内向けを許可します
 - **管理者アカウント**（SaaS 版の `/admin`）は DB ではなくサーバー上のファイルで管理します
 

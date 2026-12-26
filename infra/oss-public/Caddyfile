@@ -1,0 +1,47 @@
+# OSS 版（self-hosted）を Cloudflare Tunnel でインターネットに公開するための Caddy 設定。
+# SaaS 版（infra/cloud/Caddyfile）と同じ形: Web と API を同じドメインで公開し、Caddy が振り分ける。
+# TLS は Tunnel が処理するため、ここは :80 の HTTP のみ。
+#
+# 注意: OSS 版の API は、取り込み以外に認証がない（docs/architecture.md §11）。
+# 公開するドメインは、全パスに Cloudflare Access をかけること（Bypass は作らない。infra/oss-public/README.md）。
+
+:80 {
+    # セキュリティヘッダー（HSTS と nosniff は Cloudflare 側で付く）
+    header {
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    }
+
+    # データ移行の「取り込み」は、全データを書き換えられる。認証がないので、インターネットからは通さない
+    # （画面の「データ移行 → 取り込み」もここで止まる。取り込みはホスト上の CLI: python -m app.migrate_saas_to_oss）
+    # 末尾の * は、/import/ や /import?… など、細工したパスの抜け道を作らないため
+    handle /api/settings/migration/import* {
+        respond 404
+    }
+
+    # 機器の取り込みは LAN の中だけ（infra/lan-ingest/ の窓口）。インターネットからは通さない。
+    # これで、Cloudflare Access の Bypass は要らない（全パスを Access で守れる）
+    handle /api/ingest* {
+        respond 404
+    }
+
+    # REST API（FastAPI）
+    # 本文の上限は 8MB（backend の MAX_BODY_BYTES と同じ。超えると 413）。Content-Length が無い送信も止める
+    handle /api/* {
+        request_body {
+            max_size 8MB
+        }
+        reverse_proxy backend:8000
+    }
+
+    # ヘルスチェック
+    handle /health {
+        reverse_proxy backend:8000
+    }
+
+    # React フロントエンド（それ以外の全パス）
+    handle {
+        reverse_proxy frontend:3001
+    }
+}
