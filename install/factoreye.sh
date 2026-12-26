@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # FactorEye の管理コマンド（install.sh が /opt/factoreye に置く）。
 #
-# 使い方: ./factoreye.sh <コマンド>
+# 使い方: sudo ./factoreye.sh <コマンド>
 #   status        各コンテナの状態を表示する
 #   logs [名前]   ログを表示する（例: ./factoreye.sh logs backend）
 #   restart       設定ファイル（config/.env）を直接編集したあとに、反映する
@@ -56,7 +56,7 @@ cmd_update() {
   cmd_backup
   compose pull
   compose up -d
-  echo "更新しました。確認: ./factoreye.sh status"
+  echo "更新しました。確認: sudo ./factoreye.sh status"
 }
 
 cmd_set_password() {
@@ -81,6 +81,14 @@ cmd_restore_env() {
   compose restart backend
   echo ".env を直前の内容に戻しました"
 }
+
+# 設定ファイルは root だけが読める。一般ユーザーで実行すると docker compose の分かりにくいエラーになるので、先に案内する
+case "${1:-}" in
+  status|logs|restart|update|backup|set-password|restore-env)
+    [ -r "$ENV_FILE" ] || [ "$(id -u)" -eq 0 ] \
+      || die "設定ファイル（${ENV_FILE}）を読めません。sudo を付けて実行してください: sudo ./factoreye.sh $*"
+    ;;
+esac
 
 case "${1:-}" in
   status)       compose ps ;;
