@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### 追加
+
+- **ソースから動かす構成を、Cloudflare Tunnel で公開するための設定を足しました**（[`infra/oss-public/README.md`](infra/oss-public/README.md)）。公開側では、機器の取り込みとデータ移行の取り込みは使えません。公開ドメインの全パスに Cloudflare Access をかけることが前提です
+
 ## [1.2.2] - 2026-12-26
 
 配布版の使い勝手を直した版です。DB の構造は変わりません。
