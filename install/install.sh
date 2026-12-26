@@ -188,7 +188,7 @@ main() {
   install_backup_cron
 
   say "起動を待っています（最大 ${HEALTH_WAIT_SECONDS} 秒）..."
-  wait_for_health || die "起動を確認できません。'cd $INSTALL_DIR && ./factoreye.sh logs' で原因を確認してください"
+  wait_for_health || die "起動を確認できません。'cd $INSTALL_DIR && sudo ./factoreye.sh logs' で原因を確認してください"
 
   local url
   url="http://$(detect_ip):${PORT}"
@@ -200,10 +200,10 @@ main() {
     say "   管理パスワード（設定画面の変更に必要。今回だけ表示します。必ず控えてください）:"
     say "     ${ADMIN_PASSWORD}"
   else
-    say "   既存の設定を引き継ぎました。管理パスワードを変えるには: cd $INSTALL_DIR && ./factoreye.sh set-password"
+    say "   既存の設定を引き継ぎました。管理パスワードを変えるには: cd $INSTALL_DIR && sudo ./factoreye.sh set-password"
   fi
   say "   設定ファイル: $INSTALL_DIR/config/.env"
-  say "   管理コマンド: cd $INSTALL_DIR && ./factoreye.sh   （update / backup / status / logs / set-password）"
+  say "   管理コマンド: cd $INSTALL_DIR && sudo ./factoreye.sh   （update / backup / status / logs / set-password）"
   say "=========================================="
 }
 
